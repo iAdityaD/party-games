@@ -213,7 +213,8 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 .suspect-card.sus { box-shadow: 0 6px 14px #000a, inset 0 0 0 2px #c8102e88; }
 .suspect-card.sus .mini i { background: var(--red); }
 .suspect-card.picked { transform: rotate(-1.5deg); box-shadow: 0 10px 24px #000c, inset 0 0 0 3px var(--red); }
-.suspect-card .stamp { right: 6px; top: 8px; font-size: 20px; animation: stamp .3s cubic-bezier(.2,1.6,.4,1) both; }
+.suspect-card .stamp { right: 6px; top: 8px; font-size: 20px; opacity: 0; transform: rotate(-12deg) scale(2.2); transition: opacity .15s, transform .3s cubic-bezier(.2,1.6,.4,1); }
+.suspect-card.picked .stamp { opacity: .9; transform: rotate(-12deg) scale(1); }
 @keyframes stamp { from { opacity: 0; transform: rotate(-12deg) scale(2.2); } }
 .wchip { display: inline-flex; align-items: baseline; gap: 4px; font-family: var(--type); font-size: 14px; padding: 2px 7px; border-radius: 4px; background: #ffffff12; border: 1px solid #ffffff14; }
 .wchip small { font-family: var(--font); font-size: 11px; color: var(--amber); font-weight: 800; }
@@ -235,10 +236,12 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 .flipcard .back em { font-style: normal; font-weight: 800; }
 .flipcard.imp .back { background: linear-gradient(180deg, #3a0c14, #1a0509); color: #ffd6d6; }
 .flipcard.imp .back .stamp { color: #ff4d5e; mix-blend-mode: normal; }
-.flipcard.shake .front { animation: tremble .12s linear infinite; will-change: transform; }
+.flipcard.shake .front { animation: tremble .12s linear infinite; }
+.flipcard .front, .flipcard .back { will-change: transform; }
 @keyframes tremble { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(-2px, 1px) rotate(-.6deg); } 75% { transform: translate(2px, -1px) rotate(.6deg); } }
 .drum { font-size: 30px; animation: tremble .1s linear infinite; }
-.verdict-sub { font-weight: 800; font-size: 17px; animation: rise .4s ease .9s both; }
+.verdict-sub { font-weight: 800; font-size: 17px; min-height: 1.3em; opacity: 0; transform: translateY(10px); transition: opacity .4s ease .9s, transform .4s ease .9s; }
+.verdict-sub.show { opacity: 1; transform: none; }
 .guessres { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 26px 24px; border-radius: 8px; background: linear-gradient(180deg, var(--paper), var(--paper2)); color: var(--paperInk); }
 .guessres b { font-family: var(--type); font-size: 30px; font-weight: 400; }
 .guessres .stamp { position: static; margin-top: 6px; animation: stamp .35s cubic-bezier(.2,1.6,.4,1) .4s both; }

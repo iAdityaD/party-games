@@ -442,7 +442,8 @@ function render() {
   document.body.dataset.screen = screen;
   if (screen === 'game') renderGame(v);
   else {
-    const key = screen + JSON.stringify(v || {}) + S.busy + S.joinError + S.soloTotal;
+    // The results screen is drawn once per game, so its animations don't replay on later updates.
+    const key = screen === 'over' ? 'over:' + v.game.gid + ':' + S.mode : screen + JSON.stringify(v || {}) + S.busy + S.joinError + S.soloTotal;
     if (key !== shown || screen === 'menu') {
       const keepName = document.getElementById('name')?.value;
       if (screen === 'menu') $app.innerHTML = header() + menuHtml();
@@ -577,34 +578,79 @@ function renderGame(v) {
   renderBoard(v, g);
 }
 
+// The stage is built once per phase or turn. Changes within it (who's ready, your rating, your vote,
+// the card flip) are patched in place, so entry animations don't replay and nothing flickers.
 function stageKeyOf(v, g) {
-  const base = g.gid + ':' + g.phase + ':' + g.round + ':' + g.turn;
+  const base = g.gid + ':' + g.round + ':' + g.turn + ':';
   switch (g.phase) {
-    case 'word': return base + ':' + (g.ready.includes(v.you) ? 'r' : '') + g.ready.length;
-    case 'rate': { const c = g.clues[g.rating]; return base + ':' + g.rating + ':' + c?.mine; }
-    case 'vote': case 'revote': return base + ':' + v.game.myVote + ':' + g.voted.length;
-    case 'clue': case 'tieclue': return base + ':' + g.clues.length;
-    default: return base;
+    case 'rate': return base + 'rate:' + g.rating;
+    case 'drum': case 'flip': return base + 'verdict:' + g.accused;
+    default: return base + g.phase;
   }
 }
 
 function renderStage(v, g) {
   const key = stageKeyOf(v, g);
-  if (S.stageKey === key) return;
-  const prevPhase = S.stagePhase;
-  S.stageKey = key;
-  S.stagePhase = g.phase + g.turn + g.round;
-  const el = document.getElementById('gStage');
-  const hadFocus = document.activeElement?.id === 'clueIn' || document.activeElement?.id === 'stealIn';
-  const keepText = document.getElementById('clueIn')?.value || document.getElementById('stealIn')?.value || '';
-  el.className = 'stage st-' + g.phase;
-  el.innerHTML = stageHtml(v, g);
-  const inp = document.getElementById('clueIn') || document.getElementById('stealIn');
-  if (inp) {
-    if (prevPhase === S.stagePhase && keepText) inp.value = keepText;
-    if (hadFocus || matchMedia('(pointer: fine)').matches) inp.focus({ preventScroll: true });
+  const phaseKey = g.gid + g.phase + g.turn + g.round;
+  if (S.stageKey !== key) {
+    S.stageKey = key;
+    const el = document.getElementById('gStage');
+    const hadFocus = document.activeElement?.id === 'clueIn' || document.activeElement?.id === 'stealIn';
+    el.className = 'stage st-' + g.phase;
+    el.innerHTML = stageHtml(v, g);
+    const inp = document.getElementById('clueIn') || document.getElementById('stealIn');
+    if (inp && (hadFocus || matchMedia('(pointer: fine)').matches)) inp.focus({ preventScroll: true });
   }
-  if (prevPhase !== S.stagePhase) phaseSound(v, g);
+  patchStage(v, g);
+  if (S.soundKey !== phaseKey) { S.soundKey = phaseKey; phaseSound(v, g); }
+}
+
+const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+const setClass = (el, c, on) => { if (el && el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); };
+
+function patchStage(v, g) {
+  const st = document.getElementById('gStage');
+  switch (g.phase) {
+    case 'word': {
+      const r = g.ready.includes(v.you);
+      const b = st.querySelector('[data-act=ready]');
+      if (b) { if (b.disabled !== r) b.disabled = r; setText(b, r ? 'Waiting for others…' : 'Got it ✓'); }
+      st.querySelectorAll('.dots i').forEach((d, i) => setClass(d, 'on', g.ready.includes(g.players[i]?.id)));
+      break;
+    }
+    case 'rate': {
+      const c = g.clues[g.rating];
+      if (!c) break;
+      st.querySelectorAll('.sbtn').forEach((b) => {
+        const n = +b.dataset.v;
+        setClass(b, 'on', c.mine === n);
+        setClass(b, 'lit', c.mine !== undefined && n > 0 && n <= c.mine);
+      });
+      const h = st.querySelector('.ratehint');
+      if (h) h.innerHTML = c.mine === undefined ? 'How well does it fit <b>your</b> word?' : `You gave ${c.mine} ★`;
+      break;
+    }
+    case 'vote':
+    case 'revote':
+      setText(st.querySelector('.votecount'), `${g.voted.length}/${g.players.length} voted`);
+      st.querySelectorAll('.suspect-card').forEach((b) => setClass(b, 'picked', b.dataset.id === g.myVote));
+      break;
+    case 'drum':
+    case 'flip': {
+      const card = st.querySelector('.flipcard');
+      if (!card || g.phase !== 'flip' || card.classList.contains('flipped')) break;
+      const back = card.querySelector('.back');
+      back.innerHTML = `${avatar(v, g.accused, 'lg')}<b>${esc(youOr(v, g.accused))}</b>${g.isImp ? '<span class="stamp big">IMPOSTER</span><em>🕵 Caught!</em>' : '<span class="stamp big ok">INNOCENT</span><em>😇 Wrong person…</em>'}`;
+      card.classList.add(g.isImp ? 'imp' : 'inno');
+      card.classList.remove('shake');
+      void card.offsetWidth; // start the flip from the face-up pose
+      card.classList.add('flipped');
+      const sub = st.querySelector('.verdict-sub');
+      setText(sub, g.isImp ? 'One last chance: can they guess the real word?' : 'The real imposter gets away!');
+      sub?.classList.add('show');
+      break;
+    }
+  }
 }
 
 function phaseSound(v, g) {
@@ -624,7 +670,6 @@ function stageHtml(v, g) {
   const playing = g.word !== undefined;
   switch (g.phase) {
     case 'word': {
-      const r = g.ready.includes(me);
       const text = g.spy ? "You don't have the word. Listen closely, give clues that sound right, and don't get caught."
         : g.mode === 'none' ? 'One player has no word at all. Give clues that prove you know it, without giving it away.'
         : "One player has a slightly different word, and they don't know it. Maybe it's you! Give clues that fit, but not too obvious.";
@@ -633,8 +678,8 @@ function stageHtml(v, g) {
         <div class="k">${g.spy ? 'Your role' : 'Your secret word'}</div>
         <div class="bigword">${g.spy ? '🕵 Imposter' : esc(g.word || '')}</div>
         <p>${text}</p>
-        ${playing ? `<button class="btn primary" data-act="ready" ${r ? 'disabled' : ''}>${r ? 'Waiting for others…' : 'Got it ✓'}</button>` : ''}
-        <div class="dots">${g.players.map((p) => `<i class="${g.ready.includes(p.id) ? 'on' : ''}"></i>`).join('')}</div>
+        ${playing ? `<button class="btn primary" data-act="ready">Got it ✓</button>` : ''}
+        <div class="dots">${g.players.map(() => '<i></i>').join('')}</div>
       </div>`;
     }
     case 'clue':
@@ -653,11 +698,11 @@ function stageHtml(v, g) {
     case 'rate': {
       const c = g.clues[g.rating];
       const own = c.pid === me;
-      const stars = [0, 1, 2, 3, 4, 5].map((n) => `<button class="sbtn ${c.mine === n ? 'on' : ''} ${c.mine !== undefined && n <= c.mine && n > 0 ? 'lit' : ''}" data-act="rate" data-v="${n}" aria-label="${n} stars">${n === 0 ? '0' : '★'}</button>`).join('');
+      const stars = [0, 1, 2, 3, 4, 5].map((n) => `<button class="sbtn" data-act="rate" data-v="${n}" aria-label="${n} stars">${n === 0 ? '0' : '★'}</button>`).join('');
       return `<div class="rate">
         <div class="said">${avatar(v, c.pid)} <span>${esc(youOr(v, c.pid))} said</span></div>
         <div class="clueword">“${esc(c.word)}”</div>
-        ${own ? '<p class="muted">The others are rating your word…</p>' : playing ? `<div class="stars">${stars}</div><p class="muted small">${c.mine === undefined ? 'How well does it fit <b>your</b> word?' : `You gave ${c.mine} ★`}</p>` : ''}
+        ${own ? '<p class="muted">The others are rating your word…</p>' : playing ? `<div class="stars">${stars}</div><p class="muted small ratehint"></p>` : ''}
       </div>`;
     }
     case 'silence':
@@ -671,17 +716,17 @@ function stageHtml(v, g) {
       const pool = rev ? g.tied : g.players.map((p) => p.id);
       const rows = Object.fromEntries(g.chart.map((r) => [r.id, r]));
       const max = Math.max(1, ...g.chart.map((r) => r.avg || 0));
-      return `<div class="votehead"><b>${rev ? "It's still close. Vote again!" : "Who's the odd one out?"}</b><span class="muted small">${g.voted.length}/${g.players.length} voted</span></div>
+      return `<div class="votehead"><b>${rev ? "It's still close. Vote again!" : "Who's the odd one out?"}</b><span class="muted small votecount"></span></div>
         <div class="suspects">${pool.map((id) => {
           const ws = wordsOf(g, id).map((c) => `<span class="wchip ${c.word ? '' : 'mute'} ${c.r === 'tie' ? 'tie' : ''}">${c.word ? esc(c.word) : '🤐'}</span>`).join('');
           const r = rows[id];
           const sus = g.sus.includes(id);
           const can = opts.has(id) && playing;
-          return `<button class="suspect-card ${g.myVote === id ? 'picked' : ''} ${sus ? 'sus' : ''}" ${can ? `data-act="vote" data-id="${esc(id)}"` : 'disabled'}>
+          return `<button class="suspect-card ${sus ? 'sus' : ''}" data-id="${esc(id)}" ${can ? 'data-act="vote"' : 'disabled'}>
             ${avatar(v, id)}<span class="nm">${esc(youOr(v, id))}</span>
             <span class="ws">${ws}</span>
             <span class="mini"><i style="transform:scaleX(${((r?.avg || 0) / max).toFixed(3)})"></i></span><span class="sv">${starsTxt(r?.avg)} ★${sus ? ' 👀' : ''}</span>
-            ${g.myVote === id ? '<span class="stamp">ACCUSED</span>' : ''}</button>`;
+            <span class="stamp">ACCUSED</span></button>`;
         }).join('')}</div>`;
     }
     case 'drum':
@@ -691,11 +736,11 @@ function stageHtml(v, g) {
       const flip = g.phase === 'flip';
       return `<div class="verdict">
         <p class="muted">${n} vote${n === 1 ? '' : 's'} for</p>
-        <div class="flipcard ${flip ? 'flipped' : 'shake'} ${flip ? (g.isImp ? 'imp' : 'inno') : ''}">
+        <div class="flipcard ${flip ? '' : 'shake'}">
           <div class="face front">${avatar(v, id, 'lg')}<b>${esc(youOr(v, id))}</b><span class="drum">🥁</span></div>
-          <div class="face back">${avatar(v, id, 'lg')}<b>${esc(youOr(v, id))}</b>${g.isImp ? '<span class="stamp big">IMPOSTER</span><em>🕵 Caught!</em>' : '<span class="stamp big ok">INNOCENT</span><em>😇 Wrong person…</em>'}</div>
+          <div class="face back"></div>
         </div>
-        ${flip ? `<p class="verdict-sub">${g.isImp ? 'One last chance: can they guess the real word?' : 'The real imposter gets away!'}</p>` : ''}
+        <p class="verdict-sub"></p>
       </div>`;
     }
     case 'steal':
