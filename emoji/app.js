@@ -15,7 +15,7 @@ const MAIN_SETS = ['hollywood', 'hindi', 'telugu'];
 const AV_COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#e0a400', '#7c5cff', '#ff4d9d', '#00b3c7', '#9a6b3f'];
 const RULES_HTML = `<ul>
   <li>Everyone sees the same emojis. Type the movie's name and press <b>Guess</b>.</li>
-  <li>The blanks show how many words and letters the title has. As the clock runs down you get the <b>year</b>, then a <b>clue</b>, then <b>letters</b> start to appear.</li>
+  <li>The blanks show how many words and letters the title has. At half time a <b>clue</b> appears, and then <b>letters</b> start to fill in.</li>
   <li><b>🎬 Title</b> puzzles spell out the name. <b>📖 Story</b> puzzles show the plot or an iconic scene instead.</li>
   <li>Spelling doesn't need to be perfect. Small typos, missing punctuation, and other spellings (Bahubali, Baahubali) all count.</li>
   <li>Faster answers score more, and the first to get it earns a bonus. Stuck? Press <b>Skip</b>.</li>
@@ -100,7 +100,7 @@ function startRound() {
   const p = puzzleOf(ref);
   const now = Date.now();
   const T = S.hs.settings.time * 1000;
-  g.round = { ...ref, startAt: now, endsAt: now + T, T, order: revealOrder(p.t, Math.floor(Math.random() * 1e9)), shown: 0, year: false, clue: false, solved: {}, passed: {}, feed: [] };
+  g.round = { ...ref, startAt: now, endsAt: now + T, T, order: revealOrder(p.t, Math.floor(Math.random() * 1e9)), shown: 0, clue: false, solved: {}, passed: {}, feed: [] };
   S.hs.phase = 'play';
   if (S.mode !== 'client') markSeen(p.t);
 }
@@ -111,7 +111,7 @@ function hintState(r, now = Date.now()) {
   const slots = r.order.length;
   const maxLetters = slots <= 3 ? 1 : Math.floor(slots * 0.5);
   const shown = f < 0.35 ? 0 : Math.min(maxLetters, Math.floor(maxLetters * Math.min(1, (f - 0.35) / 0.5)) + 1);
-  return { year: f >= 0.15, clue: f >= 0.5, shown };
+  return { clue: f >= 0.5, shown };
 }
 
 function points(r, now) {
@@ -162,7 +162,6 @@ function makeView(cid) {
       key: g.gid + ':' + g.i,
       e: p.e, k: p.k, set: r.set,
       left: Math.max(0, r.endsAt - Date.now()), T: r.T,
-      year: reveal || r.year ? p.y : null,
       clue: reveal || r.clue ? p.c : null,
       cells: blanks(p.t, reveal || mine ? letterSlots(p.t) : r.order.slice(0, r.shown)),
       solved: Object.entries(r.solved).map(([id, s]) => ({ id, pts: s.pts })).sort((a, b) => b.pts - a.pts),
@@ -303,7 +302,7 @@ setInterval(() => {
   if (hs.phase === 'play' && r) {
     if (now >= r.endsAt) return endRound();
     const h = hintState(r, now);
-    if (h.year !== r.year || h.clue !== r.clue || h.shown !== r.shown) {
+    if (h.clue !== r.clue || h.shown !== r.shown) {
       if (h.clue && !r.clue) feedPush(r, { kind: 'hint', text: '💡 Clue unlocked' });
       Object.assign(r, h);
       changed();
@@ -580,6 +579,13 @@ function cellsHtml(cells, solvedLook) {
 function nameOf(v, id) { return v.seats.find((s) => s.id === id)?.name || 'Someone'; }
 function colorOf(v, id) { return avColor(Math.max(0, v.seats.findIndex((s) => s.id === id))); }
 
+/** Replace an element's HTML only when it changed, so open letters don't re-animate. */
+function setHtml(id, html) {
+  const el = document.getElementById(id);
+  if (el && el._html !== html) { el.innerHTML = html; el._html = html; }
+  return el;
+}
+
 function renderGame(v) {
   const r = v.round;
   if (!r) return;
@@ -601,9 +607,9 @@ function renderGame(v) {
   if (reveal) S.total = REVEAL_MS;
   const set = SETS[r.set];
   const kind = r.k === 'title' ? '🎬 Title in emojis' : '📖 Story & icons';
-  document.getElementById('gTop').innerHTML = `<span class="rnd">Puzzle <b>${v.n}</b>/${v.total}</span><span class="setname">${set.icon} ${esc(set.name)}</span>
+  setHtml('gTop', `<span class="rnd">Puzzle <b>${v.n}</b>/${v.total}</span><span class="setname">${set.icon} ${esc(set.name)}</span>
     <span class="grow"></span>
-    <span class="timer ${reveal ? 'paused' : ''}" data-timer><span class="tlabel"></span></span>`;
+    <span class="timer ${reveal ? 'paused' : ''}" data-timer><span class="tlabel"></span></span>`);
   const cardKey = r.key + reveal;
   const card = document.getElementById('gCard');
   if (card.dataset.key !== cardKey) {
@@ -612,12 +618,10 @@ function renderGame(v) {
     card.innerHTML = `<span class="kind">${kind}</span><div class="emojis">${[...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(r.e)].map((s, i) => `<span style="animation-delay:${i * 0.12}s">${s.segment}</span>`).join('')}</div>
       ${reveal ? `<div class="answer">${esc(r.title)}</div>${r.flop ? '<div class="flop">💣 Famous flop</div>' : ''}` : ''}`;
   }
-  document.getElementById('gBlanks').innerHTML = reveal ? '' : cellsHtml(r.cells, r.youSolved);
+  setHtml('gBlanks', reveal ? '' : cellsHtml(r.cells, r.youSolved));
   const hints = [];
-  hints.push(r.year ? `<span class="hint">📅 ${r.year}</span>` : `<span class="hint locked">📅 Year soon</span>`);
-  hints.push(`<span class="hint">🗣️ ${esc(set.lang)}</span>`);
   hints.push(r.clue ? `<span class="hint clue">💡 ${esc(r.clue)}</span>` : `<span class="hint locked">💡 Clue at half time</span>`);
-  document.getElementById('gHints').innerHTML = hints.join('');
+  setHtml('gHints', hints.join(''));
 
   const me = v.you;
   const mySolve = r.solved.find((s) => s.id === me);
@@ -670,8 +674,8 @@ function renderGame(v) {
 
   const solvedIds = new Set(r.solved.map((s) => s.id));
   const passed = new Set(r.passed);
-  document.getElementById('gScores').innerHTML = [...v.seats].map((s, i) => ({ ...s, i: v.seats.indexOf(s) })).sort((a, b) => b.score - a.score).map((s) =>
-    `<span class="sc ${solvedIds.has(s.id) ? 'got' : ''} ${s.online ? '' : 'off'}"><span class="av" style="background:${avColor(s.i)}">${esc((s.name[0] || '?').toUpperCase())}</span>${esc(s.id === me ? 'You' : s.name)} <b>${s.score}</b>${solvedIds.has(s.id) ? ' ✔' : passed.has(s.id) ? ' 🏳️' : ''}</span>`).join('');
+  setHtml('gScores', [...v.seats].map((s, i) => ({ ...s, i: v.seats.indexOf(s) })).sort((a, b) => b.score - a.score).map((s) =>
+    `<span class="sc ${solvedIds.has(s.id) ? 'got' : ''} ${s.online ? '' : 'off'}"><span class="av" style="background:${avColor(s.i)}">${esc((s.name[0] || '?').toUpperCase())}</span>${esc(s.id === me ? 'You' : s.name)} <b>${s.score}</b>${solvedIds.has(s.id) ? ' ✔' : passed.has(s.id) ? ' 🏳️' : ''}</span>`).join(''));
   shownScreen = 'game';
 }
 
