@@ -69,6 +69,17 @@
   .guess span:nth-child(2) { animation-delay: .7s; } .guess span:nth-child(3) { animation-delay: 1.4s; background: var(--moss); color: #fff; }
   @keyframes pop { 0%, 30% { opacity: 0; transform: scale(.5); } 40%, 85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 
+  /* Emoji Movie Guess preview */
+  .game:nth-child(3) { --tilt: -1deg; --c: var(--pink); }
+  .emoji-stage { background: radial-gradient(circle at 50% 0%, #4a1d3f, #160d1c 75%); display: grid; place-items: center; }
+  .emoji-stage .screen { position: relative; padding: 12px 16px; border-radius: 14px; border: 3px dashed #ffd75a; background: #241631; font-size: 34px; letter-spacing: 4px; min-width: 210px; height: 66px; text-align: center; }
+  .emoji-stage .screen span { position: absolute; inset: 12px 0 0; opacity: 0; animation: reel 9s infinite; }
+  .emoji-stage .screen span:nth-child(2) { animation-delay: 3s; } .emoji-stage .screen span:nth-child(3) { animation-delay: 6s; }
+  @keyframes reel { 0% { opacity: 0; transform: scale(.4) rotate(-10deg); } 4%, 30% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: scale(.8); } }
+  .emoji-stage .ans { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; }
+  .emoji-stage .ans i { width: 14px; height: 4px; border-radius: 2px; background: #ffffffaa; }
+  .emoji-stage .pop { position: absolute; top: 8px; right: 10px; font-size: 28px; animation: bob 2.4s ease-in-out infinite; }
+  .game:nth-child(4) { --tilt: 1deg; --c: #d98c00; }
   /* Ludo Knights preview */
   .ludo-stage { background: radial-gradient(circle at 50% 130%, #4a3f70, #1c1730 72%); }
   .lpath { position: absolute; left: 5%; right: 5%; bottom: 18px; display: flex; gap: 5px; }
@@ -147,7 +158,17 @@
       <p>One player draws a secret word while everyone races to guess it. Faster guesses score more points.</p>
       <span class="go">Play Doodlebop →</span>
     </a>
-    <a class="game" href="./ludo/" style="--tilt:1deg;--c:#d98c00">
+    <a class="game" href="./emoji/">
+      <span class="sticker" style="background:#ff9ccf">Guess the movie!</span>
+      <div class="stage emoji-stage" aria-hidden="true">
+        <span class="pop">🍿</span>
+        <div class="screen"><span>🚢🧊💔🎻</span><span>3️⃣🤪</span><span>🦁👑🐗</span></div>
+        <div class="ans"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <h2>Emoji Movie Guess</h2>
+      <p>Emojis spell a title or tell the story. Race to name the movie from Hollywood, Bollywood, Tollywood and more.</p>
+      <span class="go">Play Emoji Guess →</span>
+    <a class="game" href="./ludo/">
       <span class="sticker" style="background:#ffb3c7">Up to 8 knights!</span>
       <div class="stage ludo-stage" aria-hidden="true">
         <div class="lpath"><i></i><i class="st"></i><i></i><i></i><i class="sf">🛡️</i><i></i><i></i></div>
@@ -172,7 +193,7 @@
     <h3>Got a room code? Jump in 👇</h3>
     <form id="joinForm">
       <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code">
-      <select id="which" aria-label="Game"><option value="cards">Color Clash</option><option value="draw">Doodlebop</option><option value="ludo">Ludo Knights</option></select>
+      <select id="which" aria-label="Game"><option value="cards">Color Clash</option><option value="draw">Doodlebop</option><option value="emoji">Emoji Movie Guess</option><option value="ludo">Ludo Knights</option></select>
       <button type="submit">Join!</button>
     </form>
   </section>
@@ -195,7 +216,7 @@
 
   // Floating party bits.
   const bg = document.getElementById('bg');
-  const BITS = ['🃏', '✏️', '🎲', '⭐', '🎈', '🖍️', '🎉', '💥', '🟥', '🟦', '🟩', '🟨', '⚔️'];
+  const BITS = ['🃏', '✏️', '🎲', '⭐', '🎈', '🖍️', '🎉', '💥', '🟥', '🟦', '🟩', '🟨', '🍿', '⚔️'];
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (let i = 0; i < 16; i++) {
       const f = document.createElement('span');
