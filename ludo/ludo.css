@@ -32,10 +32,10 @@ details.rules li, .modal.rules li { margin: 6px 0; }
 .screen.game { gap: 8px; padding: 2px 8px max(8px, env(safe-area-inset-bottom)); align-items: center; justify-content: center; }
 .players { will-change: transform; width: 100%; max-width: 640px; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 5px; }
 .pchip { position: relative; display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 3px; border-radius: 12px; background: var(--bg2);
-  border: 2px solid color-mix(in srgb, var(--pc) 35%, transparent); min-width: 0; transition: transform .2s, box-shadow .2s, border-color .2s; }
+  border: 2px solid color-mix(in srgb, var(--pc) 35%, transparent); min-width: 0; }
 .pchip.turn { border-color: var(--pc); box-shadow: 0 0 16px color-mix(in srgb, var(--pc) 60%, transparent); transform: translateY(-1px); }
 .pchip.away { opacity: .55; }
-.pchip .pk { position: relative; width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: color-mix(in srgb, var(--pc) 22%, transparent); }
+.pchip .pk { will-change: transform; position: relative; width: 28px; height: 28px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; background: color-mix(in srgb, var(--pc) 22%, transparent); }
 .pchip .pk[data-timer]::after { content: ""; position: absolute; inset: -3px; border-radius: 50%;
   background: conic-gradient(var(--ok) calc(var(--t, 1) * 360deg), #ffffff1a 0);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
@@ -90,7 +90,7 @@ svg.board .keep-ico { dominant-baseline: middle; }
 .banner { font-weight: 800; font-size: 16px; line-height: 1.2; }
 .banner b { color: #fff; }
 .timerbar { height: 6px; border-radius: 999px; background: #ffffff1a; overflow: hidden; }
-.timerbar i { display: block; height: 100%; width: 100%; transform-origin: 0 50%; transform: scaleX(var(--t, 1)); background: linear-gradient(90deg, var(--ok), #8ff0c4); border-radius: inherit; transition: transform .1s linear; will-change: transform; }
+.timerbar i { display: block; height: 100%; width: 100%; transform-origin: 0 50%; background: linear-gradient(90deg, var(--ok), #8ff0c4); border-radius: inherit; will-change: transform; }
 .timerbar.low i { background: linear-gradient(90deg, var(--bad), var(--warn)); }
 
 .diebtn { position: relative; flex: 0 0 auto; width: 64px; height: 64px; padding: 0; border: 0; background: none; cursor: default; perspective: 300px; }
