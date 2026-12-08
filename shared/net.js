@@ -48,7 +48,7 @@ function newPeer(id) {
   return new Promise((resolve, reject) => {
     const opts = { debug: 1, ...(window.PG_PEER_OPTS || {}) };
     const p = id ? new window.Peer(id, opts) : new window.Peer(opts);
-    const to = setTimeout(() => { fail(new Error('Timed out reaching the matchmaking server')); }, 12000);
+    const to = setTimeout(() => { fail(new Error("Couldn't connect. Check your internet and try again.")); }, 12000);
     const fail = (e) => { clearTimeout(to); try { p.destroy(); } catch {} reject(e); };
     p.once('open', () => { clearTimeout(to); p.off('error', onErr); resolve(p); });
     const onErr = (e) => fail(e);
@@ -234,7 +234,7 @@ export class Room {
     peer.on('connection', (c) => this._hostConn(c));
     peer.on('disconnected', () => {
       if (this.closed || this.peer !== peer) return;
-      this._status('warn', 'Reconnecting to server…');
+      this._status('warn', 'Reconnecting…');
       setTimeout(() => { if (!peer.destroyed && peer.disconnected) try { peer.reconnect(); } catch {} }, 800);
     });
     peer.on('open', () => { if (this.peer === peer) this._status('ok', 'Hosting'); });
