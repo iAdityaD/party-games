@@ -141,6 +141,16 @@ export class Link {
     return true;
   }
 
+  /** Look at a party we belong to without joining it. Resolves its meta, or null. */
+  async peek() {
+    this.fb = await firebase();
+    try {
+      const s = await withTimeout(F.get(this.r('meta')), 10000, OFFLINE_MSG);
+      const m = s.val();
+      return m && this.fb.now() - m.beat < TTL_MS ? m : null;
+    } catch { return null; }
+  }
+
   /** Re-enter a party we are a member of. Resolves false if we are not (yet) a member. */
   async enter() {
     this.fb = await firebase();
@@ -416,6 +426,15 @@ export class Link {
   kick(uid) {
     if (this.role !== 'host' || uid === this.uid) return Promise.resolve();
     return F.update(this.r(), { [`members/${uid}`]: null, [`requests/${uid}`]: null, [`views/${uid}`]: null, [`mail/${uid}`]: null }).catch((e) => console.warn('[fire] kick', e?.message));
+  }
+
+  /** Host: close the party for everyone and delete it. */
+  async end() {
+    if (this.role !== 'host') return;
+    const upd = { [`rooms/${this.rid}`]: null };
+    if (this._bucket) upd[`roomIndex/${this._bucket}/${this.rid}`] = null;
+    this._hostOff();
+    await F.update(F.ref(this.fb.db), upd).catch((e) => console.warn('[fire] end', e?.message));
   }
 
   /** Host: record a win for the night leaderboard. */
