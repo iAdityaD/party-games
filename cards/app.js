@@ -1,6 +1,7 @@
 import * as E from './engine.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 
 const GAME = 'cards';
 const SAVE_KEY = 'pg_cards_host';
@@ -447,6 +448,20 @@ function hashRot(id, span = 22) {
   return ((Math.abs(h) % 1000) / 1000 - 0.5) * span;
 }
 
+const CYCLE_SVG = (() => {
+  const P = (t) => [100 + 94 * Math.cos(t), 62.5 + 56 * Math.sin(t)];
+  let d = '', heads = '';
+  for (let k = 0; k < 3; k++) {
+    const a0 = (k * 120 + 20) * Math.PI / 180, a1 = a0 + 85 * Math.PI / 180;
+    for (let i = 0; i <= 24; i++) { const [x, y] = P(a0 + (a1 - a0) * i / 24); d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1) + ' '; }
+    const [ex, ey] = P(a1), [bx, by] = P(a1 - 0.08);
+    const ang = Math.atan2(ey - by, ex - bx), L = 9;
+    const w1 = [ex - L * Math.cos(ang - 0.5), ey - L * Math.sin(ang - 0.5)], w2 = [ex - L * Math.cos(ang + 0.5), ey - L * Math.sin(ang + 0.5)];
+    heads += `M${w1[0].toFixed(1)} ${w1[1].toFixed(1)} L${ex.toFixed(1)} ${ey.toFixed(1)} L${w2[0].toFixed(1)} ${w2[1].toFixed(1)} `;
+  }
+  return `<svg viewBox="0 0 200 125" preserveAspectRatio="none"><path class="arcs" d="${d}"/><path class="heads" d="${heads}"/></svg>`;
+})();
+
 function seatFan(count) {
   const m = Math.min(count, 12);
   const spread = Math.min(9, 70 / Math.max(m, 1));
@@ -485,6 +500,8 @@ function gameHtml(v) {
   const turnKey = g.gid + ':' + g.turn + ':' + (g.log.at(-1)?.n ?? 0);
   if (S.turnKey !== turnKey) { S.turnKey = turnKey; S.turnDeadline = Date.now() + (g.turnLeft ?? E.TURN_MS); }
   S.clashDeadline = g.vulnerable ? Date.now() + (g.clashLeft || 0) : 0;
+  const dirFlip = S.lastDirGid === g.gid && S.lastDir !== undefined && S.lastDir !== g.dir;
+  if (S.lastDirGid !== g.gid || S.lastDir !== g.dir) { S.lastDir = g.dir; S.lastDirGid = g.gid; S.dirFlipUntil = dirFlip ? Date.now() + 700 : S.dirFlipUntil; }
   const canDraw = myTurn && !g.drew;
   const felt = FELT[g.color] || '#7c5cff';
   let banner = '';
@@ -509,7 +526,7 @@ function gameHtml(v) {
 
   return `<div class="screen game2">
     <div class="arena" id="arena">
-      <div class="felt2" style="--felt:${felt}"><div class="dir ${g.dir < 0 ? 'ccw' : ''}"><span>${g.dir < 0 ? '↺' : '↻'}</span></div></div>
+      <div class="felt2" style="--felt:${felt}"><div class="cycle ${g.dir < 0 ? 'ccw' : 'cw'} ${dirFlip ? 'flip' : ''}" aria-label="Play direction: ${g.dir < 0 ? 'counter-clockwise' : 'clockwise'}">${CYCLE_SVG}</div></div>
       ${seats}
       <div class="center2">
         <button class="drawbtn pile ${canDraw ? 'can' : ''}" id="deck" data-act="${canDraw ? 'draw' : ''}" ${canDraw ? '' : 'disabled'} aria-label="Draw a card">${backHtml()}${backHtml()}${backHtml()}</button>
@@ -690,15 +707,21 @@ function renderModal() {
   } else if (v?.game && v.phase === 'over') {
     const w = v.game.players.find((p) => p.id === v.game.winner);
     const mine = v.game.winner === v.you;
+    if (S._celebrated !== v.game.gid) {
+      S._celebrated = v.game.gid;
+      S._celebrateUntil = Date.now() + 3600;
+      setTimeout(() => celebrate(mine ? 'You!' : (w?.name || ''), { sub: mine ? 'You win the round!' : 'wins the round!', duration: 3000 }), 450);
+      setTimeout(renderModal, 3700);
+    }
+    if (Date.now() < S._celebrateUntil) return;
     const isHost = S.mode === 'host' || S.mode === 'solo';
     const standings = v.game.players.slice().sort((a, b) => a.count - b.count)
       .map((p) => `<div class="row"><span class="grow">${esc(p.name)}${p.id === v.you ? ' (you)' : ''}</span><b>${p.count} left</b></div>`).join('');
-    html = `<div class="modal panel col winner"><div style="text-align:center;font-size:44px">${mine ? '🏆' : '✦'}</div>
-      <h2>${mine ? 'You win!' : `${esc(w?.name)} wins!`}</h2>
+    html = `<div class="modal panel col winner"><h2 style="font-size:40px">${winnerNameHtml(w?.name || '')}</h2><p style="text-align:center;margin:0;font-weight:800">${mine ? 'You win the round!' : 'wins the round!'}</p>
       <div class="col" style="gap:6px">${standings}</div>
       ${isHost ? `<button class="btn primary" data-act="again">Play again</button>${S.mode === 'host' ? '<button class="btn" data-act="toLobby">Back to lobby</button>' : ''}` : '<p class="muted" style="text-align:center;margin:0">Waiting for the host to start the next round…</p>'}
       <button class="btn ghost" data-act="leave">Leave</button></div>`;
-    if (mine) confetti(v.game.lastPlay?.n);
+
   }
   if (!html) return;
   const bg = document.createElement('div');
