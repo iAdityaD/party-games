@@ -1,23 +1,22 @@
-// Shared room layer for Party Games, on the Firebase Realtime Database
-// (see fire.js). The host's browser still runs the game: players send actions,
-// the host applies them and writes each player's own view. Because everything
-// goes through the database, players can be on any network.
+// Room layer for the games, on the shared Firebase party core (fire.js).
 //
-// Host handoff: the host writes a backup of the game state with every update.
-// If the host is gone for ~20s, the next player in line takes over hosting
-// with that backup; a host that comes back simply rejoins as a player.
+// Online games always run inside a party (see /party/): the party code is the
+// room code, only players the host let in can join, and when the host picks
+// another game every page follows. The host's browser runs the game: players
+// send actions, the host applies them and writes each player's own view.
+//
+// Host handoff: the host writes a backup of the game with every update. If
+// the host is gone for ~20s, the next player in line takes over with that
+// backup; a host that comes back simply rejoins as a player.
 
-import { Link } from './fire.js';
+import { Link, partyUrl, gameUrl, normalizePartyCode } from './fire.js';
 
-const ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const normalizeCode = normalizePartyCode;
 
-export function makeCode(n = 5) {
+export function makeCode(n = 6) {
+  const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const b = crypto.getRandomValues(new Uint8Array(n));
-  return Array.from(b, (x) => ALPH[x % ALPH.length]).join('');
-}
-
-export function normalizeCode(c) {
-  return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  return Array.from(b, (x) => A[x % A.length]).join('');
 }
 
 export function getClientId() {
@@ -29,13 +28,16 @@ export function getClientId() {
   return id;
 }
 
+const never = () => new Promise(() => {});
+
 export class Room {
   /**
    * opts: { game, code, name, handlers }
    * handlers (all optional):
-   *   host side:  onAction(cid, action), getView(cid), exportState(), onJoin(cid, name), onLeave(cid), canJoin(cid)
+   *   host side:  onAction(cid, action), getView(cid), exportState(), onJoin(cid, name), onLeave(cid), canJoin(cid),
+   *               onFresh() (host of a brand-new round: set up fresh state)
    *   client side: onState(view), onReject(reason)
-   *   both:       onStatus({level, text}), onRole(role), onPromote(state), onDemote()
+   *   both:       onStatus({level, text}), onRole(role), onPromote(state, {resumed}), onDemote()
    */
   constructor(opts) {
     this.game = opts.game;
@@ -46,80 +48,80 @@ export class Room {
     this.role = null;
     this.members = new Map(); // host: cid -> { uid, name, connected, joinedAt }
     this.closed = false;
+    this.navigating = false;
     this._sent = new Map(); // uid -> last view string written
     this._rejected = new Set();
     this._ready = false;
+    this._onWin = (e) => this._win(e.detail?.name);
+    window.addEventListener('pg:win', this._onWin);
     this.link = new Link({
-      game: this.game, code: this.code, cid: this.cid, name: this.name,
+      code: this.code, chan: this.game, cid: this.cid, name: this.name,
       h: {
         role: (role, old) => this._onRole(role, old),
+        meta: (m) => this._onMeta(m),
         members: (m) => this._onMembers(m),
         inbox: (uid, a) => this._onInbox(uid, a),
         view: (v) => this._onView(v),
         status: (st) => this._onStatus(st),
-        gone: () => { this.h.onReject?.('This room has closed.'); this.close(); },
+        gone: () => this.go(partyUrl(this.code)),
       },
     });
   }
 
   get epoch() { return this.link.epoch; }
+  get round() { return this.link.round; }
   get isHost() { return this.role === 'host'; }
 
-  static async create(opts) {
-    for (let i = 0; i < 5; i++) {
-      const code = opts.code ? normalizeCode(opts.code) : makeCode();
-      const r = new Room({ ...opts, code });
-      r._status('warn', 'Connecting…');
-      if (await r._open(() => r.link.create())) return r;
-      r.close();
-      if (opts.code) break;
-    }
-    throw new Error('Could not create a room. Try again.');
+  /** Online rooms are parties now: start one on the party page. */
+  static async create() {
+    location.assign(partyUrl());
+    return never();
   }
 
   static async join(opts) {
     const r = new Room(opts);
     r._status('warn', 'Connecting…');
-    if (await r._open(() => r.link.enter())) {
-      // This device is still the room's host (e.g. its save was cleared): pick up the backup.
-      if (r.role === 'host') {
-        const state = await r.link.readState();
-        if (state) r.h.onPromote?.(state);
-      }
-      return r;
+    let ok;
+    try { ok = await r.link.enter(); } catch (e) { r.close(); throw e; }
+    if (!ok) {
+      // Not let in yet (or no such party): the party page asks the host.
+      r.close();
+      location.assign(partyUrl(r.code));
+      return never();
     }
-    r.close();
-    throw new Error(`Room ${r.code} not found. Check the code, or ask the host to open the game.`);
-  }
-
-  /** Re-open a room this device was hosting (after a reload). Ends as host or client. */
-  static async resume(opts) {
-    const r = new Room(opts);
-    r._status('warn', 'Reopening room…');
-    if (await r._open(() => r.link.enter())) return r;
-    r.close();
-    // The room expired or was removed: open it again with the same code.
-    return Room.create({ ...opts, code: opts.code });
-  }
-
-  async _open(fn) {
-    try {
-      const ok = await fn();
-      // Start greeting players once the caller has set up its own state.
-      if (ok) setTimeout(() => { this._ready = true; this._onMembers(this.link.members); }, 0);
-      return ok;
-    } catch (e) {
-      this.close();
-      throw e;
+    const game = r.link.meta?.game;
+    if (game !== r.game) { r.go(gameUrl(game || 'lobby', r.code)); return never(); }
+    if (r.role === 'host') {
+      const state = await r.link.readState();
+      if (state) r.h.onPromote?.(state, { resumed: true });
+      else r.h.onFresh?.(r.code);
     }
+    // Start greeting players once the caller has set up its own state.
+    setTimeout(() => { r._ready = true; r._onMembers(r.link.members); }, 0);
+    return r;
   }
 
-  shareUrl() {
-    const u = new URL(location.href);
-    u.search = '';
-    u.hash = '';
-    u.searchParams.set('room', this.code);
-    return u.toString();
+  static resume(opts) { return Room.join(opts); }
+
+  shareUrl() { return partyUrl(this.code); }
+
+  /** Go to another page of the party, without the "leave this page?" prompt. */
+  go(url) {
+    this.navigating = true;
+    this.close();
+    location.assign(url);
+  }
+
+  /** Leave this game for the party lobby. The host takes everyone back. */
+  exitToParty() {
+    if (this.navigating) return true;
+    if (this.role === 'host') {
+      this.navigating = true;
+      this.link.setGame('lobby').finally(() => this.go(partyUrl(this.code)));
+    } else {
+      this.go(partyUrl(this.code));
+    }
+    return true;
   }
 
   /** Send a game action. On the host it is applied locally. */
@@ -135,13 +137,14 @@ export class Room {
     for (const [cid, m] of this.members) {
       if (!m.connected) continue;
       let s;
-      try { s = JSON.stringify({ v: this.h.getView(cid) }); } catch (e) { console.warn('[net] view', e); continue; }
-      if (this._sent.get(m.uid) !== s) { views[m.uid] = s; this._sent.set(m.uid, s); }
+      try { s = JSON.stringify(this.h.getView(cid)); } catch (e) { console.warn('[net] view', e); continue; }
+      if (this._sent.get(m.uid) !== s) { views[m.uid] = { v: JSON.parse(s) }; this._sent.set(m.uid, s); }
     }
-    let state = null;
+    let state;
     if (this.h.exportState) {
-      try { state = JSON.stringify(this.h.exportState()); } catch {}
-      if (state === this._lastState) state = null; else this._lastState = state;
+      let s;
+      try { s = JSON.stringify(this.h.exportState()); } catch {}
+      if (s && s !== this._lastState) { this._lastState = s; state = JSON.parse(s); }
     }
     this.link.writeViews(views, state);
   }
@@ -154,6 +157,7 @@ export class Room {
   close() {
     if (this.closed) return;
     this.closed = true;
+    window.removeEventListener('pg:win', this._onWin);
     this.link.close();
   }
 
@@ -173,6 +177,18 @@ export class Room {
     else this._status('ok', 'Connected');
   }
 
+  _onMeta(m) {
+    if (this.closed || this.navigating || !this._ready) return;
+    if (m.game !== this.game) this.go(gameUrl(m.game, this.code));
+  }
+
+  _win(name) {
+    if (this.role !== 'host' || this.closed || !name) return;
+    if (Date.now() - (this._wonAt || 0) < 8000) return;
+    this._wonAt = Date.now();
+    this.link.reportWin(name === 'You!' ? this.name : name);
+  }
+
   async _onRole(role, old) {
     if (this.closed) return;
     this.role = role;
@@ -186,7 +202,8 @@ export class Room {
       const queued = this._queue;
       this._queue = null;
       if (this.closed || this.role !== 'host') return;
-      if (state) this.h.onPromote?.(state);
+      if (state) this.h.onPromote?.(state, { resumed: false });
+      else this.h.onFresh?.(this.code);
       this._onMembers(this.link.members);
       for (const [uid, a] of queued) this._onInbox(uid, a);
       this.broadcast();
@@ -206,14 +223,11 @@ export class Room {
       if (uid === me || !m || !m.cid || m.cid === this.cid || this._rejected.has(uid)) continue;
       const prev = this.members.get(m.cid);
       const name = String(m.name || 'Player').slice(0, 16);
-      if (prev && prev.uid !== uid) {
-        // Same player id from a different sign-in: only allowed once the old one is gone.
-        if (prev.connected || !m.online) continue;
-      }
+      if (prev && prev.uid !== uid && (prev.connected || !m.online)) continue;
       if (m.online && !prev?.connected) {
         if (!prev && this.h.canJoin && !this.h.canJoin(m.cid)) {
           this._rejected.add(uid);
-          this.link.writeViews({ [uid]: JSON.stringify({ reject: 'This room is full.' }) });
+          this.link.writeViews({ [uid]: { reject: 'A game is already running. You can join the next one.' } });
           continue;
         }
         this.members.set(m.cid, { uid, name, connected: true, joinedAt: prev?.joinedAt ?? m.joined ?? Date.now() });
@@ -224,9 +238,11 @@ export class Room {
         prev.connected = false;
         this.h.onLeave?.(m.cid);
         changed = true;
-      } else if (prev && prev.name !== name && m.online) {
-        prev.name = name;
       }
+    }
+    // Removed from the party by the host.
+    for (const [cid, m] of this.members) {
+      if (m.connected && !all?.[m.uid]) { m.connected = false; this.h.onLeave?.(cid); changed = true; }
     }
     if (changed) this.broadcast();
   }
@@ -241,12 +257,17 @@ export class Room {
     this.h.onAction?.(m.cid, a);
   }
 
-  _onView(v) {
-    if (this.closed || !v) return;
-    if (v.reject) { this.h.onReject?.(v.reject); this.close(); return; }
-    if (!('v' in v)) return;
+  _onView(o) {
+    if (this.closed || !o) return;
+    if (o.reject) {
+      try { sessionStorage.setItem('pg_wait', `${this.code}:${this.round}`); } catch {}
+      this.h.onReject?.(o.reject);
+      if (!this.navigating) this.go(partyUrl(this.code));
+      return;
+    }
+    if (!('v' in o)) return;
     // A burst of updates (e.g. after reconnecting) becomes one render per frame.
-    this._pendingView = v.v;
+    this._pendingView = o.v;
     if (this._raf) return;
     const flush = () => {
       this._raf = 0;

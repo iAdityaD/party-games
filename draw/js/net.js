@@ -11,18 +11,16 @@
 // Methods: host(code, seq), join(code, pid), send(msg), sendTo(pid, msg),
 //          broadcast(msg, exceptPid), isOnline(pid), destroy()
 
-import { Link } from '../../shared/fire.js';
+import { Link, partyUrl, gameUrl, normalizePartyCode } from '../../shared/fire.js';
 
 const GAME = 'draw';
 
-export function makeCode() {
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const b = crypto.getRandomValues(new Uint8Array(4));
-  return Array.from(b, (x) => A[x % A.length]).join('');
-}
+export const normalizeCode = normalizePartyCode;
+export { makePartyCode as makeCode } from '../../shared/fire.js';
+const never = () => new Promise(() => {});
 
-// The app keeps its player id in sessionStorage; use the same one for the room.
-const myPid = () => sessionStorage.getItem('doodlebop.pid') || 'p' + Math.random().toString(36).slice(2, 12);
+// The player id shared by every game and the party.
+const myPid = () => localStorage.getItem('pg_cid') || 'p' + Math.random().toString(36).slice(2, 12);
 
 export class Room {
   constructor() {
@@ -34,16 +32,24 @@ export class Room {
     this.destroyed = false;
     this.successorRank = () => -1; // kept for the app; the database decides the line now
     this._online = new Map(); // pid -> uid, players currently online
+    this.navigating = false;
+    this._onWin = (e) => {
+      const n = e.detail?.name;
+      if (this.role !== 'host' || !n || Date.now() - (this._wonAt || 0) < 8000) return;
+      this._wonAt = Date.now();
+      this.link?.reportWin(n);
+    };
+    window.addEventListener('pg:win', this._onWin);
   }
 
   on(e, f) { (this._h[e] ||= []).push(f); return this; }
   emit(e, ...a) { (this._h[e] || []).forEach((f) => { try { f(...a); } catch (err) { console.error(err); } }); }
 
   _make(code, pid, name) {
-    this.code = code;
+    this.code = normalizePartyCode(code);
     this.pid = pid;
     this.link = new Link({
-      game: GAME, code, cid: pid, name,
+      chan: GAME, code: this.code, cid: pid, name,
       h: {
         role: (role, old) => this._onRole(role, old),
         members: (m) => this._onMembers(m),
@@ -53,24 +59,44 @@ export class Room {
         },
         mail: (msg) => { if (this.role === 'client') this.emit('message', 'host', msg); },
         status: (st) => this._onStatus(st),
-        gone: () => { this.emit('status', 'lost'); },
+        meta: (m) => { if (this._ready && !this.navigating && m.game !== GAME) this.go(gameUrl(m.game, this.code)); },
+        gone: () => this.go(partyUrl(this.code)),
       },
     });
   }
 
-  async host(code, seq = 0) {
-    this._make(code, myPid(), '');
-    const ok = await this.link.create();
-    if (!ok) { this.link.close(); throw Object.assign(new Error('Code taken'), { type: 'unavailable-id' }); }
-    this.seq = seq;
+  /** Online rooms are parties now: start one on the party page. */
+  async host() {
+    location.assign(partyUrl());
+    return never();
   }
 
-  async join(code, pid) {
-    this._make(code, pid || myPid(), '');
+  async join(code, pid, name) {
+    this._make(code, pid || myPid(), name || '');
     let ok = false;
     try { ok = await this.link.enter(); } catch (e) { this.link.close(); throw Object.assign(e, { type: 'network' }); }
-    if (!ok) { this.link.close(); this.role = null; throw Object.assign(new Error('Room not found'), { type: 'peer-unavailable' }); }
+    if (!ok) { this.link.close(); this.role = null; location.assign(partyUrl(this.code)); return never(); }
+    const game = this.link.meta?.game;
+    if (game !== GAME) { this.go(gameUrl(game || 'lobby', this.code)); return never(); }
+    this._ready = true;
     if (this.role === 'host') this.emit('promoted', this.seq);
+  }
+
+  /** Go to another page of the party. */
+  go(url) {
+    this.navigating = true;
+    this.destroy();
+    location.assign(url);
+  }
+
+  /** Leave this game for the party lobby. The host takes everyone back. */
+  exitToParty() {
+    if (this.navigating) return true;
+    if (this.role === 'host') {
+      this.navigating = true;
+      this.link.setGame('lobby').finally(() => this.go(partyUrl(this.code)));
+    } else this.go(partyUrl(this.code));
+    return true;
   }
 
   _onRole(role, old) {
@@ -126,6 +152,7 @@ export class Room {
 
   destroy() {
     this.destroyed = true;
+    window.removeEventListener('pg:win', this._onWin);
     this.role = null;
     try { this.link && this.link.close(); } catch { }
   }

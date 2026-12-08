@@ -106,6 +106,16 @@
   .step b { display: block; font-size: 15px; margin-top: 4px; }
   .step small { font-weight: 600; color: #4a4166; font-size: 13px; }
 
+  .party { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--ink); color: #fff; border-radius: 26px; padding: 20px; border: 4px solid var(--ink); box-shadow: 0 8px 0 #0004; margin: 0 0 24px; }
+  .party .ptext { flex: 1 1 260px; }
+  .party h2 { margin: 0 0 6px; font-family: "Bungee", var(--font); font-weight: 400; font-size: 26px; }
+  .party p { margin: 0; font-weight: 700; opacity: .9; }
+  .pact { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; }
+  .pbtn { display: block; text-align: center; text-decoration: none; font-weight: 900; font-size: 20px; color: #fff; background: var(--ember); border: 3px solid #fff; border-radius: 999px; padding: 12px 20px; box-shadow: 0 5px 0 #fff4; }
+  .pact form { display: flex; gap: 8px; }
+  .pact input { flex: 1; min-width: 0; font: inherit; font-weight: 900; border: 3px solid #fff; border-radius: 16px; padding: 10px 12px; background: #fff; color: var(--ink); font-size: 18px; text-transform: uppercase; letter-spacing: .2em; }
+  .pact button { font: inherit; font-weight: 900; font-size: 18px; border: 3px solid #fff; border-radius: 16px; padding: 10px 18px; background: var(--pink); color: #fff; cursor: pointer; }
+  .solo-h { text-align: center; margin: 0 0 14px; font-size: 20px; }
   .join { margin-top: 26px; background: var(--ink); color: #fff; border-radius: 26px; padding: 18px; border: 4px solid var(--ink); box-shadow: 0 8px 0 #0004; }
   .join h3 { margin: 0 0 10px; font-size: 22px; }
   .join form { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -168,9 +178,18 @@
       <span class="w" aria-hidden="true"></span>
     </h1>
   </div>
-  <p class="tagline">Grab your friends and your phones. One person hosts a room, everyone joins with a link, and the party starts.</p>
-  <div class="chips"><span class="chip">👥 1 to 8 players</span><span class="chip">📱 Any device</span><span class="chip">🙅 No sign-up</span><span class="chip">🤖 Bots fill seats</span></div>
+  <p class="tagline">Grab your friends and your phones. Start a party, let your friends in, and play game after game all night.</p>
+  <div class="chips"><span class="chip">👥 1 to 8 players</span><span class="chip">📱 Any device</span><span class="chip">🔒 Friends only</span><span class="chip">🤖 Bots fill seats</span></div>
 
+  <section class="party">
+    <div class="ptext"><h2>🎉 Party room</h2><p>Friends join once with a code, you let them in, then pick any game. Tonight's scores carry across every game.</p></div>
+    <div class="pact">
+      <a class="pbtn" href="./party/">Start a party</a>
+      <form id="joinForm"><input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Party code"><button type="submit">Join</button></form>
+    </div>
+  </section>
+
+  <h3 class="solo-h">Or try a game on your own 👇</h3>
   <div class="games">
     <a class="game t-neon" href="./cards/">
       <span class="sticker">Bots included!</span>
@@ -243,14 +262,6 @@
     <div class="step"><span class="e">🎉</span><div><b>Play!</b><small>Reconnects on its own if a phone naps.</small></div></div>
   </div>
 
-  <section class="join">
-    <h3>Got a room code? Jump in 👇</h3>
-    <form id="joinForm">
-      <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code">
-      <select id="which" aria-label="Game"><option value="cards">Color Clash</option><option value="draw">Doodlebop</option><option value="emoji">Emoji Movie Guess</option><option value="ludo">Ludo Knights</option><option value="odd">Odd One Out</option></select>
-      <button type="submit">Join!</button>
-    </form>
-  </section>
 
   <footer>Made for game nights 🎉 Free to play, always.</footer>
 </main>
@@ -288,7 +299,7 @@
     e.preventDefault();
     const code = document.getElementById('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!code) { document.getElementById('code').focus(); return; }
-    location.href = `./${document.getElementById('which').value}/?room=${code}`;
+    location.href = `./party/?code=${code}`;
   });
 </script>
 </body>

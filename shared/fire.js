@@ -1,20 +1,25 @@
-// Shared room core for Party Games, on the Firebase Realtime Database.
+// Shared party core for Party Games, on the Firebase Realtime Database.
 //
-// Every player talks to the database, never directly to each other, so a room
-// works across any mix of Wi-Fi and mobile networks.
+// A party is one room for the whole night. Friends join it once (the host
+// lets each one in), then the host picks a game and every page follows.
+// Every player talks to the database, never directly to each other, so a
+// party works across any mix of Wi-Fi and mobile networks.
 //
-// Layout under rooms/<game>_<CODE>/ (see database.rules.json):
-//   meta            { host uid, hostCid, epoch, beat, game, created }
-//   members/<uid>   { cid, name, online, joined, seen }  (online via onDisconnect)
-//   inbox/<push>    { u: uid, a: JSON }      player -> host actions
-//   views/<uid>     JSON                     host -> one player's latest view
-//   mail/<uid>/<push> JSON                   host -> one player, in order
-//   state           JSON                     host's backup, read by a new host
+// Layout under rooms/<CODE>/ (see database.rules.json):
+//   meta              { host uid, hostCid, epoch, beat, created, game, round }
+//   key               passcode check, written once when the party is made (unreadable)
+//   members/<uid>     { cid, name, online, joined, seen }   only the host adds members
+//   requests/<uid>    { cid, name, at, ok? }                "let me in"
+//   inbox/<push>      { u, g, a }          player -> host actions for game g
+//   views/<uid>       JSON {g, r, v}       host -> one player's latest view
+//   mail/<uid>/<push> JSON {g, m}          host -> one player, in order
+//   state/<game>      JSON {r, s}          host's backup, read by a new host
+//   results/<push>    { g, n, r }          winners, for the night leaderboard
 //
-// The database is the source of truth for who is host. If the host's
-// presence has been offline for HOST_GONE_MS (or its heartbeat is stale), the
-// first online player in join order claims meta with a transaction; the rules
-// only allow that claim once the host really is gone.
+// The database decides who is host. If the host's presence has been offline
+// for HOST_GONE_MS (or its heartbeat is stale), the first online player in
+// join order claims meta with a transaction; the rules only allow that claim
+// once the host really is gone.
 
 import * as F from './vendor/firebase.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
@@ -25,6 +30,32 @@ const INDEX_MS = 60000;
 const HOST_GONE_MS = 18000; // rules allow a claim after 12s
 const BEAT_DEAD_MS = 40000; // rules allow a claim after 30s
 const STEP_MS = 5000; // extra wait per place in line
+// The cleanup index is split into hourly buckets; only buckets older than the
+// TTL can be read, so live party codes are never listed.
+const bucket = (t) => 'h' + Math.floor(t / 3600000);
+
+export const GAMES = ['lobby', 'cards', 'draw', 'emoji', 'ludo', 'odd'];
+const CODE_ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+export function makePartyCode() {
+  const b = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(b, (x) => CODE_ALPH[x % CODE_ALPH.length]).join('');
+}
+export function normalizePartyCode(c) {
+  return String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+}
+
+/** Site root (the folder that holds /shared/). */
+export const SITE_ROOT = new URL('../', import.meta.url);
+export const partyUrl = (code) => new URL(`party/${code ? '?code=' + encodeURIComponent(code) : ''}`, SITE_ROOT).toString();
+export const gameUrl = (game, code) => (game === 'lobby' ? partyUrl(code) : new URL(`${game}/?room=${encodeURIComponent(code)}`, SITE_ROOT).toString());
+
+/** The passcode is never stored as typed: this salted hash is what the rules compare. */
+export async function passKey(passcode) {
+  const data = new TextEncoder().encode('pg-party-v1:' + String(passcode || '').trim());
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  return Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
+}
 
 let boot = null;
 
@@ -58,18 +89,19 @@ export function firebase() {
 const denied = (e) => /permission/i.test(String(e?.code || e?.message || e));
 
 /**
- * One player's link to one room.
- * h: { role(newRole, oldRole), meta(meta), members(obj), inbox(uid, action),
- *      view(json), mail(json), status({up, hostAway}), gone() }
+ * One page's link to one party.
+ * chan: which game this page runs ('lobby' for the party page).
+ * h: { role(newRole, oldRole), meta(meta, prev), members(obj), requests(obj),
+ *      results(list), inbox(uid, action), view(v), mail(m), status({up, hostAway}), gone(why) }
  */
 export class Link {
-  constructor({ game, code, cid, name, h }) {
-    this.game = game;
-    this.code = code;
+  constructor({ code, chan, cid, name, h }) {
+    this.code = normalizePartyCode(code);
+    this.chan = chan;
     this.cid = cid;
     this.name = String(name || 'Player').slice(0, 16);
     this.h = h || {};
-    this.rid = `${game}_${code}`;
+    this.rid = this.code;
     this.role = null;
     this.meta = null;
     this.members = {};
@@ -82,22 +114,25 @@ export class Link {
 
   get uid() { return this.fb?.uid; }
   get epoch() { return this.meta?.epoch || 0; }
+  get round() { return this.meta?.round || 0; }
   r(p) { return F.ref(this.fb.db, `rooms/${this.rid}${p ? '/' + p : ''}`); }
 
   _me(joined) {
     return { cid: this.cid, name: this.name, online: true, joined, seen: F.serverTimestamp() };
   }
 
-  /** Make a new room. Resolves false if the code is taken. */
-  async create() {
+  /** Start a new party. Resolves true, or false when the passcode is wrong. */
+  async create(key) {
     this.fb = await firebase();
     const TS = F.serverTimestamp();
     const room = {
-      meta: { host: this.uid, hostCid: this.cid, epoch: 0, beat: TS, game: this.game, created: TS },
+      meta: { host: this.uid, hostCid: this.cid, epoch: 0, beat: TS, created: TS, game: 'lobby', round: 0 },
+      key,
       members: { [this.uid]: this._me(TS) },
     };
     try {
-      await withTimeout(F.update(F.ref(this.fb.db), { [`rooms/${this.rid}`]: room, [`roomIndex/${this.rid}`]: TS }), 15000, OFFLINE_MSG);
+      this._bucket = bucket(Date.now());
+      await withTimeout(F.update(F.ref(this.fb.db), { [`rooms/${this.rid}`]: room, [`roomIndex/${this._bucket}/${this.rid}`]: true }), 15000, OFFLINE_MSG);
     } catch (e) {
       if (denied(e)) return false;
       throw e;
@@ -106,14 +141,18 @@ export class Link {
     return true;
   }
 
-  /** Join (or rejoin) a room. Resolves false if there is no such room. */
+  /** Re-enter a party we are a member of. Resolves false if we are not (yet) a member. */
   async enter() {
     this.fb = await firebase();
-    let joined = F.serverTimestamp();
+    let s;
     try {
-      const s = await withTimeout(F.get(this.r(`members/${this.uid}`)), 10000, OFFLINE_MSG);
-      if (s.exists() && typeof s.val().joined === 'number') joined = s.val().joined;
-    } catch (e) { if (!denied(e)) throw e; }
+      s = await withTimeout(F.get(this.r(`members/${this.uid}`)), 10000, OFFLINE_MSG);
+    } catch (e) {
+      if (denied(e)) return false;
+      throw e;
+    }
+    if (!s.exists()) return false;
+    const joined = typeof s.val().joined === 'number' ? s.val().joined : F.serverTimestamp();
     try {
       await withTimeout(F.set(this.r(`members/${this.uid}`), this._me(joined)), 15000, OFFLINE_MSG);
     } catch (e) {
@@ -122,6 +161,31 @@ export class Link {
     }
     await this._start();
     return true;
+  }
+
+  /**
+   * Ask the host to let us in. onWait() is called once the request is sent.
+   * Resolves true (let in), false (said no) or 'none' (no such party).
+   */
+  async request(onWait) {
+    this.fb = await firebase();
+    const me = this.r(`requests/${this.uid}`);
+    try {
+      await withTimeout(F.set(me, { cid: this.cid, name: this.name, at: F.serverTimestamp() }), 15000, OFFLINE_MSG);
+    } catch (e) {
+      if (denied(e)) return 'none';
+      throw e;
+    }
+    onWait?.();
+    F.onDisconnect(me).remove().catch(() => {});
+    return new Promise((resolve) => {
+      const off = F.onValue(me, (s) => {
+        const v = s.val();
+        if (v && v.ok === true) { off(); F.onDisconnect(me).cancel().catch(() => {}); resolve(true); }
+        else if (!v || v.ok === false) { off(); resolve(false); }
+      }, () => resolve(false));
+      this._cancelRequest = () => { off(); F.remove(me).catch(() => {}); resolve(false); };
+    });
   }
 
   async _start() {
@@ -134,33 +198,51 @@ export class Link {
       this._emitStatus();
     };
     this.fb.conn.subs.add(this._conn);
+    // When moving between pages, the old page's "gone" mark can land late: say "here" again.
+    setTimeout(() => { if (!this.closed) F.update(me, { online: true, seen: F.serverTimestamp() }).catch(() => {}); }, 2500);
 
+    const lost = (what) => (e) => {
+      console.warn('[fire]', what, e?.message || e);
+      if (!this.closed && denied(e)) this.h.gone?.('removed');
+    };
     let ready;
     const first = new Promise((res) => { ready = res; });
     this._unsubs.push(F.onValue(this.r('members'), (s) => {
       this.members = s.val() || {};
       this.h.members?.(this.members);
       this._emitStatus();
-    }, (e) => console.warn('[fire] members', e)));
-    this._unsubs.push(F.onValue(this.r('meta'), (s) => { this._onMeta(s.val()); ready(); }, (e) => { console.warn('[fire] meta', e); ready(); }));
+    }, lost('members')));
+    this._unsubs.push(F.onValue(this.r('meta'), (s) => { this._onMeta(s.val()); ready(); }, (e) => { lost('meta')(e); ready(); }));
     this._unsubs.push(F.onValue(this.r(`views/${this.uid}`), (s) => {
       const v = s.val();
       if (typeof v !== 'string' || this.role === 'host') return;
-      try { this.h.view?.(JSON.parse(v)); } catch (e) { console.warn('[fire] view', e); }
-    }));
+      let o;
+      try { o = JSON.parse(v); } catch { return; }
+      if (o.g !== this.chan || o.r !== this.round) return;
+      this.h.view?.(o);
+    }, () => {}));
     this._unsubs.push(F.onChildAdded(this.r(`mail/${this.uid}`), (s) => {
       F.remove(s.ref).catch(() => {});
       const v = s.val();
       if (typeof v !== 'string') return;
-      try { this.h.mail?.(JSON.parse(v)); } catch (e) { console.warn('[fire] mail', e); }
-    }));
+      let o;
+      try { o = JSON.parse(v); } catch { return; }
+      if (o.g === this.chan) this.h.mail?.(o.m);
+    }, () => {}));
+    if (this.h.results) {
+      this._unsubs.push(F.onValue(this.r('results'), (s) => {
+        const list = [];
+        s.forEach((c) => { list.push(c.val()); });
+        this.h.results(list);
+      }, () => {}));
+    }
     await withTimeout(first, 15000, OFFLINE_MSG);
     this._timer = setInterval(() => this._tick(), 1000);
   }
 
   _onMeta(meta) {
     if (this.closed) return;
-    if (!meta) { if (this.meta) this.h.gone?.(); return; }
+    if (!meta) { if (this.meta) this.h.gone?.('closed'); return; }
     const prev = this.meta;
     this.meta = meta;
     const want = meta.host === this.uid ? 'host' : 'client';
@@ -173,22 +255,35 @@ export class Link {
     } else if (prev && prev.host !== meta.host) {
       this.h.role?.(want, want); // a different player took over hosting
     }
-    this.h.meta?.(meta);
+    this.h.meta?.(meta, prev);
     this._emitStatus();
   }
 
   _hostOn() {
     this._hostOff();
     this._hostUnsubs.push(F.onChildAdded(this.r('inbox'), (s) => {
-      F.remove(s.ref).catch(() => {});
       const v = s.val();
       if (!v || typeof v.a !== 'string' || this.role !== 'host') return;
+      // An action for the game that is on now belongs to that game's page.
+      if (v.g !== this.chan && v.g === this.meta?.game) return;
+      F.remove(s.ref).catch(() => {});
+      if (v.g !== this.chan) return;
       let a;
       try { a = JSON.parse(v.a); } catch { return; }
       this.h.inbox?.(v.u, a);
-    }, (e) => console.warn('[fire] inbox', e)));
+    }, (e) => console.warn('[fire] inbox', e?.message)));
+    if (this.h.requests) {
+      this._hostUnsubs.push(F.onValue(this.r('requests'), (s) => this.h.requests(s.val() || {}), () => {}));
+    }
     const beat = () => F.update(this.r('meta'), { beat: F.serverTimestamp() }).catch(() => {});
-    const index = () => F.set(F.ref(this.fb.db, `roomIndex/${this.rid}`), F.serverTimestamp()).catch(() => {});
+    const index = () => {
+      const b = bucket(this.fb.now());
+      if (b === this._bucket) return;
+      const upd = { [`roomIndex/${b}/${this.rid}`]: true };
+      if (this._bucket) upd[`roomIndex/${this._bucket}/${this.rid}`] = null;
+      this._bucket = b;
+      F.update(F.ref(this.fb.db), upd).catch(() => {});
+    };
     beat(); index();
     const b = setInterval(beat, BEAT_MS);
     const i = setInterval(index, INDEX_MS);
@@ -198,16 +293,22 @@ export class Link {
 
   _hostOff() { this._hostUnsubs.forEach((f) => { try { f(); } catch {} }); this._hostUnsubs = []; }
 
-  /** Remove a few rooms nobody has used for TTL_MS. */
+  /** Remove parties nobody has used for TTL_MS (from the last day of old buckets). */
   async _sweep() {
-    try {
-      const old = this.fb.now() - TTL_MS - 60000;
-      const q = F.query(F.ref(this.fb.db, 'roomIndex'), F.orderByValue(), F.endAt(old), F.limitToFirst(20));
-      const s = await F.get(q);
-      const upd = {};
-      s.forEach((c) => { if (c.key !== this.rid) { upd[`rooms/${c.key}`] = null; upd[`roomIndex/${c.key}`] = null; } });
-      if (Object.keys(upd).length) await F.update(F.ref(this.fb.db), upd);
-    } catch (e) { console.warn('[fire] sweep', e?.message || e); }
+    const h = Math.floor((this.fb.now() - TTL_MS) / 3600000) - 1;
+    for (let b = h; b > h - 24 && !this.closed; b--) {
+      try {
+        const s = await F.get(F.ref(this.fb.db, `roomIndex/h${b}`));
+        const jobs = [];
+        s.forEach((c) => {
+          if (c.key === this.rid) return;
+          // Fails (and is skipped) if that party is still in use.
+          jobs.push(F.update(F.ref(this.fb.db), { [`rooms/${c.key}`]: null, [`roomIndex/h${b}/${c.key}`]: null }).catch(() =>
+            F.update(F.ref(this.fb.db), { [`roomIndex/h${b}/${c.key}`]: null }).catch(() => {})));
+        });
+        await Promise.all(jobs);
+      } catch (e) { /* bucket not readable yet */ }
+    }
   }
 
   hostAway() {
@@ -269,39 +370,71 @@ export class Link {
   /** Player -> host. */
   send(action) {
     if (this.closed || !this.fb) return;
-    F.push(this.r('inbox'), { u: this.uid, a: JSON.stringify(action) }).catch((e) => console.warn('[fire] send', e?.message));
+    F.push(this.r('inbox'), { u: this.uid, g: this.chan, a: JSON.stringify(action) }).catch((e) => console.warn('[fire] send', e?.message));
   }
 
-  /** Host: write several views (uid -> JSON string) and the backup in one go. */
+  /** Host: write several views (uid -> object) and the backup in one go. */
   writeViews(views, state) {
     if (this.role !== 'host' || this.closed) return;
     const upd = {};
-    for (const [u, v] of Object.entries(views)) upd[`views/${u}`] = v;
-    if (state != null) upd.state = state;
+    for (const [u, v] of Object.entries(views)) upd[`views/${u}`] = JSON.stringify({ g: this.chan, r: this.round, ...v });
+    if (state !== undefined) upd[`state/${this.chan}`] = JSON.stringify({ r: this.round, s: state });
     if (Object.keys(upd).length) F.update(this.r(), upd).catch((e) => console.warn('[fire] views', e?.message));
   }
 
   /** Host: queue one message for one player. */
   mail(uid, msg) {
     if (this.role !== 'host' || this.closed) return;
-    F.push(this.r(`mail/${uid}`), JSON.stringify(msg)).catch((e) => console.warn('[fire] mail', e?.message));
+    F.push(this.r(`mail/${uid}`), JSON.stringify({ g: this.chan, m: msg })).catch((e) => console.warn('[fire] mail', e?.message));
   }
 
+  /** Host: the backup for this game, if it belongs to the current round. */
   async readState() {
     try {
-      const s = await F.get(this.r('state'));
-      return typeof s.val() === 'string' ? JSON.parse(s.val()) : null;
+      const s = await F.get(this.r(`state/${this.chan}`));
+      const o = typeof s.val() === 'string' ? JSON.parse(s.val()) : null;
+      return o && o.r === this.round ? o.s : null;
     } catch { return null; }
+  }
+
+  /** Host: send everyone to a game (or back to the party lobby). */
+  setGame(game) {
+    if (this.role !== 'host' || !GAMES.includes(game)) return Promise.resolve();
+    const round = game === 'lobby' ? this.round : this.round + 1;
+    return F.update(this.r('meta'), { game, round }).catch((e) => console.warn('[fire] setGame', e?.message));
+  }
+
+  /** Host: let someone in, or not. */
+  answer(uid, req, yes) {
+    if (this.role !== 'host') return Promise.resolve();
+    const upd = { [`requests/${uid}/ok`]: !!yes };
+    if (yes) upd[`members/${uid}`] = { cid: String(req.cid || uid).slice(0, 40), name: String(req.name || 'Player').slice(0, 16), online: false, joined: F.serverTimestamp(), seen: F.serverTimestamp() };
+    return F.update(this.r(), upd).catch((e) => console.warn('[fire] answer', e?.message));
+  }
+
+  /** Host: remove a player from the party. */
+  kick(uid) {
+    if (this.role !== 'host' || uid === this.uid) return Promise.resolve();
+    return F.update(this.r(), { [`members/${uid}`]: null, [`requests/${uid}`]: null, [`views/${uid}`]: null, [`mail/${uid}`]: null }).catch((e) => console.warn('[fire] kick', e?.message));
+  }
+
+  /** Host: record a win for the night leaderboard. */
+  reportWin(names) {
+    if (this.role !== 'host' || this.closed) return;
+    const n = (Array.isArray(names) ? names : [names]).map((x) => String(x || '').slice(0, 16)).filter(Boolean).join(', ').slice(0, 120);
+    if (!n) return;
+    F.push(this.r('results'), { g: this.chan, n, r: this.round }).catch((e) => console.warn('[fire] result', e?.message));
   }
 
   close() {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this._timer);
+    this._cancelRequest?.();
     this._hostOff();
     this._unsubs.forEach((f) => { try { f(); } catch {} });
     this._unsubs = [];
-    if (this.fb) {
+    if (this.fb && this._conn) {
       this.fb.conn.subs.delete(this._conn);
       const me = this.r(`members/${this.uid}`);
       F.onDisconnect(me).cancel().catch(() => {});

@@ -18,8 +18,9 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('doodlebop.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('doodlebop.' + k, JSON.stringify(v)); } catch { } },
 };
-let pid = sessionStorage.getItem('doodlebop.pid');
-if (!pid) { pid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).slice(0, 12); sessionStorage.setItem('doodlebop.pid', pid); }
+// Same player id as the other games (and the party), so the party knows who you are.
+let pid = localStorage.getItem('pg_cid');
+if (!pid) { pid = 'c' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Math.random()).slice(2)).slice(0, 10); localStorage.setItem('pg_cid', pid); }
 const me = { name: store.get('name', ''), color: store.get('color', AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)]) };
 
 // ---------- app state ----------
@@ -138,12 +139,12 @@ async function createRoom() {
 
 async function joinRoom(code) {
   if (!readName()) return;
-  code = code.toUpperCase().replace(/[^A-Z]/g, '');
-  if (code.length !== 4) { toast('Room codes are 4 letters.'); return; }
+  code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 4 || code.length > 8) { toast('Check the party code.'); return; }
   busy(true, 'Joining ' + code + '…');
   room = new Room(); wireRoom(room); mode = 'client';
   try {
-    await room.join(code, pid);
+    await room.join(code, pid, me.name);
     saveSession();
     history.replaceState(null, '', joinUrl(code));
     keepAwake();
@@ -155,6 +156,7 @@ async function joinRoom(code) {
 }
 
 function leaveRoom(silent) {
+  if (room && room.exitToParty && mode !== 'practice') { room.exitToParty(); return; } // online games live in a party
   if (!silent && mode !== 'practice' && !confirm('Leave this room?')) return;
   if (game) game.stop();
   if (room) room.destroy();
@@ -171,7 +173,7 @@ function leaveRoom(silent) {
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (mode === 'host' && game && game.online().length > 1) { e.preventDefault(); e.returnValue = ''; }
+  if (mode === 'host' && game && !room?.navigating && game.online().length > 1) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ---------- home ----------
@@ -190,7 +192,7 @@ function setupHome() {
   const cp = $('#colorPick');
   cp.innerHTML = AVATAR_COLORS.map((c) => `<button type="button" class="swatch${c === me.color ? ' on' : ''}" role="radio" aria-checked="${c === me.color}" style="--c:${c}" data-c="${c}" aria-label="color ${c}"></button>`).join('');
   const code = new URLSearchParams(location.search).get('room');
-  const valid = code && /^[A-Za-z]{4}$/.test(code);
+  const valid = code && /^[A-Za-z0-9]{4,8}$/.test(code);
   $('#invite').hidden = !valid;
   $('#homeActions').hidden = !!valid;
   if (valid) $('#inviteCode').textContent = code.toUpperCase();
@@ -485,4 +487,6 @@ show('home');
 // Came back to a tab that was in a room (e.g. after a reload): offer to rejoin.
 const was = sessionStorage.getItem('doodlebop.room');
 if (was && !new URLSearchParams(location.search).get('room')) { history.replaceState(null, '', joinUrl(was)); setupHome(); }
+// Sent here by the party: jump straight in.
+{ const c = new URLSearchParams(location.search).get('room'); if (c && /^[A-Za-z0-9]{4,8}$/.test(c) && me.name) joinRoom(c); }
 window.__doodlebop = { get view() { return view; }, get mode() { return mode; }, board, get room() { return room; } };
