@@ -385,15 +385,15 @@ function menuHtml() {
         <h3 style="margin:0">Play solo</h3>
         <p class="muted" style="margin:0">Take on bot knights on this device.</p>
         <div class="row"><label for="bots" class="muted grow">Bots</label><select class="field" id="bots" style="width:auto">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="row"><label for="soloPieces" class="muted grow">Knights each</label>${piecesSelect('soloPieces', 0)}</div>
+        <div class="row"><label for="soloPieces" class="muted grow">Knights each</label>${piecesSelect('soloPieces', 0, '', 4)}</div>
         <button class="btn violet" data-act="solo">Play vs bots</button>
       </div>
     </div>
     <details class="panel rules"><summary>How to play</summary>${RULES_HTML}</details>
   </div>`;
 }
-function piecesSelect(id, val, attrs = '') {
-  const opts = [[0, 'Auto (by players)'], [1, '1 (quick)'], [2, '2'], [3, '3'], [4, '4 (classic)']];
+function piecesSelect(id, val, attrs = '', players = 4) {
+  const opts = [[0, `Auto: ${E.defaultPieces(players)} each`], [1, '1 (quick)'], [2, '2'], [3, '3'], [4, '4 (classic)']];
   return `<select class="field" id="${id}" style="width:auto" ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 }
 
@@ -418,7 +418,7 @@ function lobbyHtml(v) {
       <div class="row"><h3 style="margin:0" class="grow">Knights (${n}/${E.MAX_PLAYERS})</h3>
         ${isHost && n < E.MAX_PLAYERS ? '<button class="btn small" data-act="addBot">+ Add bot</button>' : ''}</div>
       <div class="col" style="gap:8px">${seats}</div>
-      ${isHost ? `<div class="row"><label for="lobbyPieces" class="grow"><b>Knights each</b><br><span class="muted" style="font-size:14px">Fewer knights make a quicker game</span></label>${piecesSelect('lobbyPieces', v.settings.pieces || 0, 'data-act="pieces"')}</div>` : ''}
+      ${isHost ? `<div class="row"><label for="lobbyPieces" class="grow"><b>Knights each</b><br><span class="muted" style="font-size:14px">Auto: 4 for up to 4 players, 3 for 5–6, 2 for 7–8</span></label>${piecesSelect('lobbyPieces', v.settings.pieces || 0, 'data-act="pieces"', Math.max(2, n))}</div>` : ''}
       <p class="muted" style="margin:0;font-size:14px">Board: ${E.armsFor(Math.max(2, n))} paths · ${pcs} knight${pcs > 1 ? 's' : ''} each</p>
       ${isHost ? `<button class="btn primary" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players… (or add a bot)' : 'Start game'}</button>`
       : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
@@ -991,6 +991,10 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'bots') {
+    const o = document.querySelector('#soloPieces option[value="0"]');
+    if (o) o.textContent = `Auto: ${E.defaultPieces(1 + Number(e.target.value))} each`;
+  }
   if (e.target.matches('[data-act="pieces"]')) act({ type: 'setting', key: 'pieces', value: e.target.value });
 });
 document.addEventListener('keydown', (e) => {
