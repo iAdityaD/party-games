@@ -46,7 +46,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function newPeer(id) {
   return new Promise((resolve, reject) => {
-    const opts = { debug: 1 };
+    const opts = { debug: 1, ...(window.PG_PEER_OPTS || {}) };
     const p = id ? new window.Peer(id, opts) : new window.Peer(opts);
     const to = setTimeout(() => { fail(new Error('Timed out reaching the matchmaking server')); }, 12000);
     const fail = (e) => { clearTimeout(to); try { p.destroy(); } catch {} reject(e); };
