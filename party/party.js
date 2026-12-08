@@ -15,6 +15,7 @@ const GAMES = [
 const gameName = (id) => GAMES.find((g) => g.id === id)?.name || 'a game';
 const AV = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#f0a500', '#00a8a8', '#8f1d16'];
 const KEY_STORE = 'pg_party_key';
+const LAST_STORE = 'pg_party_last'; // the last party this device was in
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -72,7 +73,7 @@ function shell(kind) {
       <section class="card" id="people"></section>
       <section class="card" id="pick"></section>
       <section class="card" id="board"></section>
-      <div class="center"><button class="btn tiny" data-act="leave">Leave party</button></div>`;
+      <div class="center" id="leave"></div>`;
   } else {
     $('#app').innerHTML = `${top}<h1>Party room</h1><p class="sub">Join once, play all night.</p><div id="body"></div>`;
   }
@@ -92,7 +93,9 @@ function draw() {
         ${nameField}
         <label for="pass">Group passcode</label>
         ${saved && !S.changeKey ? `<p class="ok">✓ Passcode saved on this device <button class="btn tiny" data-act="changeKey">Change</button></p>` : `<input class="field" id="pass" type="password" placeholder="Only your group knows it" autocomplete="current-password">`}
-        <button class="btn go wide" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Starting…' : 'Start the party'}</button>${err}
+        ${S.mine ? `<button class="btn go wide" data-act="resume">Go back to your party ${esc(S.mine.code)}</button>
+          <p class="muted small">It's still open. <button class="btn tiny" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Starting…' : 'Start a new one instead'}</button></p>`
+        : `<button class="btn go wide" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Starting…' : 'Start the party'}</button>`}${err}
       </section>
       <section class="card stack"><h2>Join a party</h2>
         <div class="row"><input class="field code-field grow" id="code" maxlength="8" placeholder="CODE" autocapitalize="characters" autocomplete="off"><button class="btn blue" data-act="goCode">Join</button></div>
@@ -160,6 +163,7 @@ function drawLobby() {
     ${wait ? `<p class="waitnote">A game of ${esc(gameName(meta.game))} is on. You'll be in the next one. <button class="btn tiny" data-act="tryJoin">Try to join</button></p>`
       : isHost ? '' : `<p class="waitnote">Waiting for ${esc(host?.name || 'the host')} to pick a game…</p>`}`);
 
+  put('leave', isHost ? '<button class="btn tiny" data-act="end">End party for everyone</button>' : '<button class="btn tiny" data-act="leave">Leave party</button>');
   const tally = tallyWins();
   put('board', `<h2>🏆 Tonight's scores</h2>${tally.length ? `${champ ? `<p class="champ">👑 Champion of the night: <span>${esc(champ.names.join(' & '))}</span></p>` : ''}
     <ul class="board">${tally.map(([n, w], i) => `<li><span class="crown">${i === 0 || w === tally[0][1] ? '👑' : i + 1}</span><span class="n">${esc(n)}</span><span>${w} win${w === 1 ? '' : 's'}</span></li>`).join('')}</ul>
@@ -211,6 +215,7 @@ function follow() {
 
 async function enterLobby() {
   S.screen = 'lobby';
+  localStorage.setItem(LAST_STORE, S.code);
   history.replaceState(null, '', partyUrl(S.code));
   keepAwake(true);
   render();
@@ -237,6 +242,7 @@ async function create() {
   }
   S.busy = true; S.err = ''; render();
   try {
+    if (S.mine) await endOld(S.mine.code);
     for (let i = 0; i < 3; i++) {
       S.code = makePartyCode();
       const L = newLink();
@@ -252,6 +258,27 @@ async function create() {
   } catch (e) { S.err = e.message || String(e); }
   S.link?.close(); S.link = null; S.code = '';
   S.busy = false; render();
+}
+
+/** Close a party this device hosts (when starting a fresh one). */
+async function endOld(code) {
+  const L = new Link({ code, chan: 'lobby', cid: getClientId(), name: S.name, h: {} });
+  try { if (await L.enter()) { await waitRole(L); await L.end(); } } catch {}
+  L.close();
+  S.mine = null;
+  localStorage.removeItem(LAST_STORE);
+}
+function waitRole(L) {
+  return new Promise((res) => { const t0 = Date.now(); const k = () => (L.role || Date.now() - t0 > 3000 ? res() : setTimeout(k, 50)); k(); });
+}
+
+/** Is the last party this device hosted still open? */
+async function checkMine() {
+  const code = localStorage.getItem(LAST_STORE);
+  if (!code) return;
+  const L = new Link({ code, chan: 'lobby', cid: getClientId(), name: S.name, h: {} });
+  const m = await L.peek();
+  if (m && m.host === L.uid && S.screen === 'start') { S.mine = { code }; render(); }
 }
 
 async function ask() {
@@ -306,7 +333,13 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'tryJoin': try { sessionStorage.removeItem('pg_wait'); } catch {} follow(); break;
-    case 'leave': if (confirm('Leave this party?')) { L?.close(); S.link = null; location.assign('../'); } break;
+    case 'leave': if (confirm('Leave this party?')) { L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../'); } break;
+    case 'end':
+      if (confirm('End the party for everyone? Tonight\'s scores will be cleared.')) {
+        await L?.end(); L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../');
+      }
+      break;
+    case 'resume': S.code = S.mine.code; S.mine = null; openCode(); break;
     default:
   }
 });
@@ -319,5 +352,5 @@ document.addEventListener('keydown', (e) => {
 
 // ---------- boot ----------
 if (S.code) openCode();
-else { S.screen = 'start'; render(); }
+else { S.screen = 'start'; render(); checkMine(); }
 window.__party = S;
