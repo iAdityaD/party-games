@@ -109,7 +109,6 @@ export function boardSvg(g, G, myIdx) {
       const s = G.baseSlot(a, j, g.pc);
       h += `<ellipse class="pad" cx="${f1(s.x)}" cy="${f1(s.y + S * 0.28)}" rx="${f1(S * 0.42)}" ry="${f1(S * 0.2)}" fill="${shade(col, -0.25)}" opacity=".55"/>`;
     }
-    if (on && owner === myIdx) h += `<circle class="you-ring" cx="${f1(c.x)}" cy="${f1(c.y)}" r="${f1(G.rb * 1.04 + S * 0.45)}" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="3 2.2"/>`;
     h += `</g>`;
   }
   // arms
@@ -141,7 +140,7 @@ export function boardSvg(g, G, myIdx) {
   }
   h += `<circle r="${f1(G.r0 * (K === 4 ? 0.28 : 0.3))}" fill="#2a2440" stroke="#ffd75a" stroke-width=".8"/>`;
   h += `<text class="keep-ico" y="${f1(G.r0 * 0.1)}" text-anchor="middle" font-size="${f1(G.r0 * (K === 4 ? 0.3 : 0.32))}">🏰</text>`;
-  h += `<g id="lkMarks"></g><g id="lkUnder"></g><g id="lkPieces"></g><g id="lkFx"></g></svg>`;
+  h += `</svg>`;
   return h;
 }
 

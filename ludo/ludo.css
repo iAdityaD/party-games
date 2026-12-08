@@ -47,23 +47,40 @@ details.rules li, .modal.rules li { margin: 6px 0; }
 .pchip .ph i.on { background: #ffd75a; box-shadow: 0 0 5px #ffd75a; }
 .pchip .tag { position: absolute; top: -7px; right: 4px; font-size: 8px; padding: 1px 4px; background: #2a2440; }
 
-.boardwrap { width: min(100%, calc(100dvh - 230px), 640px); aspect-ratio: 1; position: relative; flex: 0 0 auto; }
+.boardwrap { width: min(100%, calc(100dvh - 230px), 640px); aspect-ratio: 1; position: relative; flex: 0 0 auto; will-change: transform; }
 .boardwrap.shake { animation: bshake .28s ease; }
 @keyframes bshake { 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(2px, 1px); } }
-svg.board { width: 100%; height: 100%; display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
+svg.board { width: 100%; height: 100%; display: block; overflow: visible; user-select: none; -webkit-user-select: none; position: absolute; inset: 0; }
+/* Pieces and effects: HTML layers above the static board, moved with transform/opacity only. */
+.boardwrap .lay { position: absolute; inset: 0; pointer-events: none; }
+#lkPieces { z-index: 2; }
+#lkFx { z-index: 3; }
+.pc { position: absolute; left: 0; top: 0; width: var(--pcs); height: var(--pcs); will-change: transform; pointer-events: auto; }
+.pc::after { content: ""; position: absolute; inset: -25% -20% -10%; }
+.pc .pin { position: absolute; inset: 0; transform-origin: 50% 95%; }
+.pc .pin svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.pc .ring { position: absolute; left: 50%; top: 95%; width: 150%; height: 70%; margin: -35% 0 0 -75%; border: 2px solid #fff; border-radius: 50%; display: none; }
+.pc.can { cursor: pointer; }
+.pc.can .ring { display: block; animation: ringpulse 1s ease-in-out infinite; }
+.pc.can .pin { animation: canbob .8s ease-in-out infinite; }
+#lkUnder .you-ring { position: absolute; border: 2px dashed #ffffffbb; border-radius: 50%; animation: markspin 14s linear infinite; will-change: transform; }
+#lkUnder .mark { position: absolute; border: 2px dashed; border-radius: 50%; animation: markspin 2.4s linear infinite; will-change: transform; }
+.fx { position: absolute; pointer-events: none; will-change: transform, opacity; }
+.fx.ftext { text-align: center; font-family: var(--font); font-weight: 900; white-space: nowrap; -webkit-text-stroke: 3px #1b1530; paint-order: stroke fill; text-shadow: 0 2px 0 #1b1530; }
+.fx.spark { border-radius: 99px; transform-origin: 0 50%; }
+.fx.flash { border-radius: 50%; background: radial-gradient(circle, #fff 0 30%, #fff8 45%, transparent 70%); }
+.fx.ringfx { border: 2px solid; border-radius: 50%; }
+.fx.beam { border-radius: 99px; background: linear-gradient(to top, #fff3b0f2, #fff3b000); transform-origin: 50% 100%; }
+.fx.spot { border-radius: 50%; background: radial-gradient(circle, #fff2c08c 0, #ffb0002e 55%, transparent 72%); opacity: 0; }
+.fx.spirit svg { width: 100%; height: 100%; display: block; }
+.fx.rays { border-radius: 50%; background: repeating-conic-gradient(#ffd75acc 0 9deg, transparent 9deg 30deg); -webkit-mask: radial-gradient(circle, #000 0 30%, transparent 70%); mask: radial-gradient(circle, #000 0 30%, transparent 70%); }
+.fx.glow { border-radius: 50%; background: radial-gradient(circle, #fff6c9 0, #ffd75a99 35%, transparent 70%); }
+.trayk { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; }
 svg.board .base.empty { opacity: .45; }
-svg.board .you-ring { animation: markspin 14s linear infinite; transform-box: fill-box; transform-origin: center; opacity: .75; }
 .tray.botturn .timerbar { visibility: hidden; }
 svg.board .keep-ico { dominant-baseline: middle; }
-svg.board .ftext { font-family: var(--font); font-weight: 900; paint-order: stroke; stroke: #1b1530; stroke-width: 1.6px; stroke-linejoin: round; pointer-events: none; }
-svg.board #lkFx { pointer-events: none; }
-svg.board .mark { animation: markspin 2.4s linear infinite; transform-box: fill-box; transform-origin: center; pointer-events: none; }
 @keyframes markspin { to { transform: rotate(360deg); } }
-.pc .ring { display: none; }
-.pc.can { cursor: pointer; }
-.pc.can .ring { display: block; animation: ringpulse 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes ringpulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(1.35); } }
-.pc.can .pin { animation: canbob .8s ease-in-out infinite; }
 @keyframes canbob { 50% { translate: 0 -2px; } }
 
 .tray { width: 100%; max-width: 640px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px;
@@ -73,7 +90,7 @@ svg.board .mark { animation: markspin 2.4s linear infinite; transform-box: fill-
 .banner { font-weight: 800; font-size: 16px; line-height: 1.2; }
 .banner b { color: #fff; }
 .timerbar { height: 6px; border-radius: 999px; background: #ffffff1a; overflow: hidden; }
-.timerbar i { display: block; height: 100%; width: calc(var(--t, 1) * 100%); background: linear-gradient(90deg, var(--ok), #8ff0c4); border-radius: inherit; transition: width .1s linear; }
+.timerbar i { display: block; height: 100%; width: 100%; transform-origin: 0 50%; transform: scaleX(var(--t, 1)); background: linear-gradient(90deg, var(--ok), #8ff0c4); border-radius: inherit; transition: transform .1s linear; will-change: transform; }
 .timerbar.low i { background: linear-gradient(90deg, var(--bad), var(--warn)); }
 
 .diebtn { position: relative; flex: 0 0 auto; width: 64px; height: 64px; padding: 0; border: 0; background: none; cursor: default; perspective: 300px; }
@@ -106,7 +123,7 @@ svg.board .mark { animation: markspin 2.4s linear infinite; transform-box: fill-
   .tray { grid-column: 2; grid-row: 2; align-self: start; }
   .pchip .pn { font-size: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .hk, .diebtn.can .diescene, .pc.can .ring, .pc.can .pin, svg.board .mark { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hk, .diebtn.can .diescene, .pc.can .ring, .pc.can .pin, #lkUnder .mark, #lkUnder .you-ring { animation: none !important; } }
 @media (max-width: 440px) {
   #status .pill { font-size: 0; gap: 0; padding: 6px; }
   header.bar { gap: 4px; }
