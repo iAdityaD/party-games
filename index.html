@@ -3,77 +3,185 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14111f">
+<meta name="theme-color" content="#ffd84d">
 <title>Party Games: play together on any device</title>
-<meta name="description" content="Free browser party games for 1 to 8 players on phones, tablets and laptops. No sign-up: create a room and share the link.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
-<link rel="stylesheet" href="shared/ui.css">
+<meta name="description" content="Free browser party games for 1 to 8 players on phones, tablets and laptops. No sign-up: create a room, share the link, play!">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎉</text></svg>">
 <style>
-  main { max-width: 880px; margin: 0 auto; padding: 40px 18px 60px; }
-  h1 { font-size: clamp(36px, 8vw, 60px); margin: 0 0 6px; line-height: 1; letter-spacing: -.02em; }
-  h1 span { background: linear-gradient(90deg, #ff7a45, #ff4d6d, #7c5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: 18px; margin: 0 0 30px; }
-  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
-  .game { text-decoration: none; display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); position: relative; overflow: hidden; transition: transform .15s ease, border-color .15s; min-height: 250px; }
-  .game:hover, .game:focus-visible { transform: translateY(-3px); border-color: #fff4; }
-  .game h2 { margin: 0; font-size: 26px; }
-  .game p { margin: 0; color: var(--muted); }
-  .game .go { margin-top: auto; align-self: flex-start; }
-  .art { height: 92px; position: relative; }
-  .mini { position: absolute; width: 54px; height: 80px; border-radius: 10px; border: 3px solid #fff; display: grid; place-items: center; font-weight: 900; font-size: 26px; color: #fff; box-shadow: 0 6px 14px #0006; }
-  .draw-art { height: 92px; border-radius: 14px; background: #fffdf6; position: relative; overflow: hidden; }
-  .join { margin-top: 30px; }
+  :root {
+    --ink: #1b1530; --cream: #fff6dc; --sun: #ffd84d; --ember: #ff5a36; --tide: #2f80ff; --moss: #2bb673; --grape: #7c5cff; --pink: #ff4d9d;
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { font-family: var(--font); color: var(--ink); background: var(--sun); min-height: 100dvh; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+  .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden;
+    background: radial-gradient(circle at 15% 10%, #fff3a8 0 18%, transparent 40%), radial-gradient(circle at 90% 30%, #ffb36b88 0 15%, transparent 40%), radial-gradient(circle at 30% 95%, #ff9ccf88 0 15%, transparent 45%), var(--sun); }
+  .bg::before { content: ""; position: absolute; inset: -50%; background: repeating-conic-gradient(from 0deg, #ffffff22 0 10deg, transparent 10deg 20deg); animation: rays 60s linear infinite; }
+  @keyframes rays { to { transform: rotate(360deg); } }
+  .floaty { position: absolute; font-size: 34px; opacity: .9; animation: drift linear infinite; filter: drop-shadow(0 4px 0 #0002); user-select: none; }
+  @keyframes drift { from { transform: translateY(110vh) rotate(0); } to { transform: translateY(-20vh) rotate(360deg); } }
+
+  main { max-width: 960px; margin: 0 auto; padding: max(22px, env(safe-area-inset-top)) 16px 50px; }
+  .logo { text-align: center; margin: 10px 0 4px; }
+  .logo h1 { margin: 0; font-size: clamp(54px, 16vw, 112px); line-height: .9; font-weight: 900; letter-spacing: -.02em; }
+  .logo h1 .w { display: block; }
+  .logo h1 span { display: inline-block; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink); animation: bob 2.4s ease-in-out infinite; cursor: pointer; transition: transform .2s; }
+  .logo h1 span:hover, .logo h1 span.boing { animation: boing .6s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes bob { 50% { transform: translateY(-6px) rotate(-3deg); } }
+  @keyframes boing { 0% { transform: scale(1); } 30% { transform: scale(1.35, .7) translateY(6px); } 60% { transform: scale(.85, 1.25) translateY(-14px) rotate(8deg); } 100% { transform: scale(1); } }
+  .tagline { text-align: center; font-size: clamp(17px, 4.6vw, 22px); font-weight: 800; margin: 18px auto 8px; max-width: 560px; }
+  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 26px; }
+  .chip { background: #fff; border: 3px solid var(--ink); border-radius: 999px; padding: 6px 14px; font-weight: 900; font-size: 14px; box-shadow: 0 4px 0 var(--ink); }
+
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+  .game { --c: var(--ember); position: relative; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: var(--ink);
+    background: #fff; border: 4px solid var(--ink); border-radius: 28px; padding: 18px 18px 20px; box-shadow: 0 10px 0 var(--ink);
+    transform: rotate(var(--tilt, -1.5deg)); transition: transform .2s cubic-bezier(.3,1.6,.5,1), box-shadow .2s; }
+  .game:nth-child(2) { --tilt: 1.5deg; --c: var(--grape); }
+  .game:hover, .game:focus-visible { transform: rotate(0) translateY(-6px) scale(1.02); box-shadow: 0 16px 0 var(--ink); outline: none; }
+  .game:active { transform: translateY(6px) scale(.98); box-shadow: 0 4px 0 var(--ink); }
+  .game .stage { height: 160px; border-radius: 18px; border: 3px solid var(--ink); position: relative; overflow: hidden; }
+  .game h2 { margin: 4px 0 0; font-size: 34px; font-weight: 900; letter-spacing: -.01em; }
+  .game p { margin: 0; font-size: 16px; font-weight: 600; color: #3b3355; }
+  .go { margin-top: 6px; align-self: flex-start; background: var(--c); color: #fff; border: 3px solid var(--ink); border-radius: 999px; padding: 11px 22px; font-weight: 900; font-size: 18px; box-shadow: 0 5px 0 var(--ink); }
+  .sticker { position: absolute; top: -14px; right: 16px; background: var(--sun); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 12px; font-weight: 900; font-size: 13px; transform: rotate(8deg); box-shadow: 0 3px 0 var(--ink); z-index: 2; }
+
+  /* Color Clash preview */
+  .clash-stage { background: radial-gradient(circle at 50% 120%, #3b2a6b, #1b1530 70%); }
+  .ccard { position: absolute; left: 50%; bottom: -14px; width: 70px; height: 102px; margin-left: -35px; border-radius: 12px; border: 3px solid #fff; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 28px; box-shadow: 0 6px 12px #0008; transform-origin: 50% 140%; animation: fan 3.6s cubic-bezier(.4,1.4,.5,1) infinite; }
+  .ccard i { font-style: normal; width: 42px; height: 42px; display: grid; place-items: center; transform: rotate(45deg); border-radius: 10px; background: #ffffff33; border: 2px solid #fff9; }
+  .ccard i b { transform: rotate(-45deg); }
+  @keyframes fan { 0%, 12% { transform: rotate(0); } 35%, 85% { transform: rotate(var(--a)); } 100% { transform: rotate(0); } }
+  .flyc { position: absolute; left: 12%; top: 14%; width: 46px; height: 66px; border-radius: 9px; border: 3px solid #fff; background: linear-gradient(150deg, #ffd75a, #d98c00); animation: toss 3.6s ease-in-out infinite; }
+  @keyframes toss { 0%, 40% { transform: translate(0, 0) rotate(-20deg); opacity: 0; } 50% { opacity: 1; } 70% { transform: translate(140px, 20px) rotate(200deg); opacity: 1; } 80%, 100% { transform: translate(150px, 24px) rotate(190deg); opacity: 0; } }
+
+  /* Doodlebop preview */
+  .draw-stage { background: #fffdf6; background-image: linear-gradient(#e9e4ff 1px, transparent 1px), linear-gradient(90deg, #e9e4ff 1px, transparent 1px); background-size: 22px 22px; }
+  .draw-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .scribble { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 600; stroke-dashoffset: 600; animation: scrib 5s ease-in-out infinite; }
+  .scribble.s2 { animation-delay: .9s; } .scribble.s3 { animation-delay: 1.6s; }
+  @keyframes scrib { 0% { stroke-dashoffset: 600; } 45%, 85% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+  .pencil { position: absolute; font-size: 38px; left: 0; top: 0; animation: pen 5s ease-in-out infinite; filter: drop-shadow(0 3px 0 #0003); }
+  @keyframes pen { 0% { transform: translate(30px, 100px) rotate(-10deg); } 15% { transform: translate(90px, 30px); } 30% { transform: translate(150px, 90px) rotate(6deg); } 45% { transform: translate(220px, 40px); } 60% { transform: translate(240px, 90px); } 100% { transform: translate(30px, 100px) rotate(-10deg); } }
+  .guess { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
+  .guess span { background: #fff; border: 2px solid var(--ink); border-radius: 12px 12px 2px 12px; padding: 3px 9px; font-weight: 800; font-size: 13px; opacity: 0; animation: pop 5s ease infinite; }
+  .guess span:nth-child(2) { animation-delay: .7s; } .guess span:nth-child(3) { animation-delay: 1.4s; background: var(--moss); color: #fff; }
+  @keyframes pop { 0%, 30% { opacity: 0; transform: scale(.5); } 40%, 85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+
+  .how { margin-top: 34px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .step { background: #fff; border: 3px solid var(--ink); border-radius: 20px; padding: 14px 10px; text-align: center; box-shadow: 0 5px 0 var(--ink); }
+  .step .e { font-size: 34px; display: block; animation: bob 2.4s ease-in-out infinite; }
+  .step:nth-child(2) .e { animation-delay: .3s; } .step:nth-child(3) .e { animation-delay: .6s; }
+  .step b { display: block; font-size: 15px; margin-top: 4px; }
+  .step small { font-weight: 600; color: #4a4166; font-size: 13px; }
+
+  .join { margin-top: 26px; background: var(--ink); color: #fff; border-radius: 26px; padding: 18px; border: 4px solid var(--ink); box-shadow: 0 8px 0 #0004; }
+  .join h3 { margin: 0 0 10px; font-size: 22px; }
   .join form { display: flex; gap: 10px; flex-wrap: wrap; }
-  .join .field { flex: 1; min-width: 160px; text-transform: uppercase; letter-spacing: .15em; font-weight: 800; }
-  footer { margin-top: 40px; font-size: 14px; }
+  .join input, .join select { font: inherit; font-weight: 900; border: 3px solid #fff; border-radius: 16px; padding: 12px 14px; background: #fff; color: var(--ink); font-size: 18px; }
+  .join input { flex: 1; min-width: 150px; text-transform: uppercase; letter-spacing: .2em; }
+  .join button { font: inherit; font-weight: 900; font-size: 18px; border: 3px solid #fff; border-radius: 16px; padding: 12px 22px; background: var(--pink); color: #fff; cursor: pointer; box-shadow: 0 5px 0 #fff4; }
+  .join button:active { transform: translateY(3px); box-shadow: none; }
+  footer { margin-top: 26px; text-align: center; font-size: 13px; font-weight: 700; color: #4a4166; }
+  @media (max-width: 520px) { .how { grid-template-columns: 1fr; } .step { display: flex; align-items: center; gap: 12px; text-align: left; } .step .e { font-size: 30px; } .step b { margin: 0; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
 </style>
 </head>
 <body>
+<div class="bg" id="bg" aria-hidden="true"></div>
 <main>
-  <h1>Party <span>Games</span></h1>
-  <p class="lead muted">Play together on phones, tablets and laptops. One person hosts a room and shares the link or QR code. No accounts, no installs, and 1 to 8 players.</p>
+  <div class="logo">
+    <h1 aria-label="Party Games">
+      <span class="w" aria-hidden="true"></span>
+    </h1>
+  </div>
+  <p class="tagline">Grab your friends and your phones. One person hosts a room, everyone joins with a link, and the party starts.</p>
+  <div class="chips"><span class="chip">👥 1 to 8 players</span><span class="chip">📱 Any device</span><span class="chip">🙅 No sign-up</span><span class="chip">🤖 Bots fill seats</span></div>
 
   <div class="games">
     <a class="game" href="./cards/">
-      <div class="art" aria-hidden="true">
-        <div class="mini" style="left:0;top:8px;background:linear-gradient(150deg,#ff8a5c,#e8401c);transform:rotate(-12deg)">7</div>
-        <div class="mini" style="left:40px;top:2px;background:linear-gradient(150deg,#5aa2ff,#1d5fe0);transform:rotate(-3deg)">⇄</div>
-        <div class="mini" style="left:80px;top:4px;background:linear-gradient(150deg,#4fd69a,#159a5c);transform:rotate(6deg)">+2</div>
-        <div class="mini" style="left:120px;top:12px;background:conic-gradient(#ff5a36 0 25%,#2f80ff 0 50%,#2bb673 0 75%,#ffc21a 0);transform:rotate(14deg)">✦</div>
+      <span class="sticker">Bots included!</span>
+      <div class="stage clash-stage" aria-hidden="true">
+        <div class="flyc"></div>
+        <div class="ccard" style="--a:-30deg;background:linear-gradient(150deg,#ff8a5c,#c62f10)"><i><b>7</b></i></div>
+        <div class="ccard" style="--a:-15deg;background:linear-gradient(150deg,#5aa2ff,#1749b8)"><i><b>⇄</b></i></div>
+        <div class="ccard" style="--a:0deg;background:linear-gradient(150deg,#2a2340,#0f0c19)"><i style="background:conic-gradient(#ff5a36 0 25%,#2f80ff 0 50%,#2bb673 0 75%,#ffc21a 0)"><b>✦</b></i></div>
+        <div class="ccard" style="--a:15deg;background:linear-gradient(150deg,#4fd69a,#127a47)"><i><b>+2</b></i></div>
+        <div class="ccard" style="--a:30deg;background:linear-gradient(150deg,#ffd75a,#d98c00);color:#3a2500"><i><b>⊘</b></i></div>
       </div>
       <h2>Color Clash</h2>
-      <p>A fast color-matching card game. Match the color or the symbol, hit your rivals with Skips and +2s, and call <b>CLASH!</b> when you're down to one card. Bots can fill empty seats.</p>
-      <span class="btn primary go">Play Color Clash</span>
+      <p>Match colors, stack +2s, flip the direction, and shout CLASH! on your last card. First one out wins.</p>
+      <span class="go">Play Color Clash →</span>
     </a>
     <a class="game" href="./draw/">
-      <div class="draw-art" aria-hidden="true">
-        <svg viewBox="0 0 300 92" width="100%" height="92"><path d="M20 70 C 60 10, 90 10, 120 55 S 190 90, 220 30" fill="none" stroke="#7c5cff" stroke-width="6" stroke-linecap="round"/><circle cx="250" cy="40" r="18" fill="none" stroke="#ff4d6d" stroke-width="6"/><path d="M40 80 l30 -6" stroke="#2bb673" stroke-width="6" stroke-linecap="round"/></svg>
+      <span class="sticker" style="background:#8ff0c4">Draw &amp; guess!</span>
+      <div class="stage draw-stage" aria-hidden="true">
+        <svg viewBox="0 0 300 160" preserveAspectRatio="xMidYMid meet">
+          <path class="scribble" stroke="#7c5cff" d="M40 120 C 70 30, 110 30, 130 90 S 190 140, 230 60"/>
+          <circle class="scribble s2" stroke="#ff4d9d" cx="240" cy="55" r="22"/>
+          <path class="scribble s3" stroke="#2bb673" d="M60 140 l40 -8 l30 6 l40 -10"/>
+        </svg>
+        <span class="pencil">✏️</span>
+        <div class="guess"><span>a snake?</span><span>rainbow!!</span><span>✔ a rollercoaster</span></div>
       </div>
-      <h2>Draw and guess</h2>
-      <p>One player draws a secret word while everyone else races to guess it. Faster guesses score more points.</p>
-      <span class="btn violet go">Play Draw and guess</span>
+      <h2>Doodlebop</h2>
+      <p>One player draws a secret word while everyone races to guess it. Faster guesses score more points.</p>
+      <span class="go">Play Doodlebop →</span>
     </a>
   </div>
 
-  <section class="join panel">
-    <h3 style="margin:0 0 10px">Got a room code?</h3>
+  <div class="how">
+    <div class="step"><span class="e">🏠</span><div><b>Create a room</b><small>Pick a game and tap Create room.</small></div></div>
+    <div class="step"><span class="e">📲</span><div><b>Share the link</b><small>Send it, or let friends scan the QR code.</small></div></div>
+    <div class="step"><span class="e">🎉</span><div><b>Play!</b><small>Reconnects on its own if a phone naps.</small></div></div>
+  </div>
+
+  <section class="join">
+    <h3>Got a room code? Jump in 👇</h3>
     <form id="joinForm">
-      <input class="field" id="code" placeholder="ROOM CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code">
-      <select class="field" id="which" style="flex:0 0 auto;width:auto" aria-label="Game">
-        <option value="cards">Color Clash</option>
-        <option value="draw">Draw and guess</option>
-      </select>
-      <button class="btn primary" type="submit">Join</button>
+      <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code">
+      <select id="which" aria-label="Game"><option value="cards">Color Clash</option><option value="draw">Doodlebop</option></select>
+      <button type="submit">Join!</button>
     </form>
   </section>
 
-  <footer class="muted">Rooms connect your devices directly (WebRTC via PeerJS). If the host's phone goes to the background, the room stays open, and if the host is gone too long another player takes over automatically.</footer>
+  <footer>Made for game nights. Devices connect directly to each other over WebRTC, and if the host leaves, someone else takes over automatically.</footer>
 </main>
 <script>
+  // Bouncy, colorful wordmark.
+  const COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#ffffff'];
+  const h1 = document.querySelector('.logo h1');
+  h1.innerHTML = ['PARTY', 'GAMES'].map((word, wi) => '<span class="w" aria-hidden="true">' + [...word].map((ch, i) =>
+    `<span style="color:${COLORS[(i + wi * 3) % COLORS.length]};animation-delay:${(i + wi * 5) * 0.12}s">${ch}</span>`).join('') + '</span>').join('');
+  h1.addEventListener('click', (e) => {
+    const s = e.target.closest('span:not(.w)');
+    if (!s) return;
+    s.classList.remove('boing'); void s.offsetWidth; s.classList.add('boing');
+    setTimeout(() => s.classList.remove('boing'), 650);
+  });
+  h1.querySelectorAll('.w').forEach((w) => (w.style.display = 'block'));
+
+  // Floating party bits.
+  const bg = document.getElementById('bg');
+  const BITS = ['🃏', '✏️', '🎲', '⭐', '🎈', '🖍️', '🎉', '💥', '🟥', '🟦', '🟩', '🟨'];
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (let i = 0; i < 16; i++) {
+      const f = document.createElement('span');
+      f.className = 'floaty';
+      f.textContent = BITS[i % BITS.length];
+      f.style.left = (i * 6.3 + Math.random() * 4) % 100 + 'vw';
+      f.style.fontSize = 22 + Math.random() * 24 + 'px';
+      f.style.animationDuration = 14 + Math.random() * 14 + 's';
+      f.style.animationDelay = -Math.random() * 28 + 's';
+      bg.appendChild(f);
+    }
+  }
+
   document.getElementById('joinForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const code = document.getElementById('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!code) return;
+    if (!code) { document.getElementById('code').focus(); return; }
     location.href = `./${document.getElementById('which').value}/?room=${code}`;
   });
 </script>
