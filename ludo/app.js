@@ -485,13 +485,15 @@ function renderGame(v) {
     const G = makeGeom(g);
     $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + `<div class="screen game">
       <div class="players" id="hudPlayers"></div>
-      <div class="boardwrap" id="boardwrap">${boardSvg(g, G, myIdx)}</div>
+      <div class="boardwrap" id="boardwrap">${boardSvg(g, G, myIdx)}<div class="lay" id="lkUnder"></div><div class="lay" id="lkPieces"></div><div class="lay" id="lkFx"></div></div>
       <div class="tray" id="tray">
+        <span class="trayk" id="trayk"></span>
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><div class="diescene">${DIE_HTML}</div><span class="tap">TAP</span></button>
-        <div class="traytxt"><div class="banner" id="banner"></div><div class="timerbar" data-timer><i></i></div></div>
+        <div class="traytxt"><div class="timerbar" data-timer><i></i></div></div>
       </div>
     </div>`;
-    buildPieces(g, G);
+    buildPieces(g, G, myIdx);
+    watchResize(); _ro?.disconnect(); _ro?.observe(document.getElementById('boardwrap'));
     S.lastEvN = g.events.at(-1)?.n ?? 0;
     S.q = Promise.resolve(); S.qLen = 0;
     S.dieRot = [0, 0];
@@ -543,20 +545,8 @@ function updateHud(v) {
   const db = document.getElementById('diebtn');
   db.classList.toggle('can', canRoll);
   db.disabled = !canRoll;
-  let text = '';
-  const name = esc(cur.name);
-  const bonus = g.bonus === 'six' ? 'Rolled a 6! ' : g.bonus === 'capture' ? 'Enemy defeated! ' : g.bonus === 'home' ? 'Knight home! ' : '';
-  if (g.phase === 'over') text = 'Game over';
-  else if (myTurn) {
-    if (g.phase === 'roll') text = `${bonus && S.lastBonusTurn === tk ? '' : ''}${bonus ? bonus + 'Roll again' : 'Your turn: tap the die'}`;
-    else if (g.phase === 'move') text = `Pick a glowing knight to move <b>${g.dice}</b>`;
-    else text = g.events.at(-1)?.three6 ? 'Three 6s! Your turn is over' : 'No move this time';
-  } else {
-    if (g.phase === 'roll') text = `${bonus ? bonus : ''}<b>${name}</b> is rolling…`;
-    else if (g.phase === 'move') text = `<b>${name}</b> rolled ${g.dice}`;
-    else text = g.events.at(-1)?.three6 ? `<b>${name}</b> rolled three 6s` : `<b>${name}</b> can't move`;
-  }
-  document.getElementById('banner').innerHTML = text;
+  const tk2 = document.getElementById('trayk');
+  if (tk2 && tk2.dataset.c !== String(cur.color)) { tk2.dataset.c = cur.color; tk2.innerHTML = miniKnight(cur.color, 40); }
   tray.classList.toggle('mine', myTurn);
   const ab = document.getElementById('animbtn');
   if (ab) { ab.textContent = g.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.fast ? 'off' : 'on'); }
@@ -565,36 +555,70 @@ function updateHud(v) {
 }
 
 // ---------- pieces ----------
-function buildPieces(g, G) {
+function buildPieces(g, G, myIdx) {
   const layer = document.getElementById('lkPieces');
   let h = '';
   g.players.forEach((p, pi) => {
     for (let j = 0; j < g.pc; j++) {
-      h += `<g class="pc" id="pc-${pi}-${j}" data-pi="${pi}" data-j="${j}">
-        <ellipse class="ring" cx="0" cy="0" rx="${SQ * 0.55}" ry="${SQ * 0.26}" fill="none" stroke="#fff" stroke-width="1.3"/>
-        <g class="pin">${knightSvg(colorOf(p.color))}</g>
-        <circle class="hit" cx="0" cy="${-SQ * 0.5}" r="${SQ * 0.75}" fill="transparent"/>
-      </g>`;
+      h += `<div class="pc" data-pi="${pi}" data-j="${j}"><i class="ring"></i><div class="pin"><svg viewBox="0 0 40 40" aria-hidden="true">${knightSvg(colorOf(p.color))}</svg></div></div>`;
     }
   });
   layer.innerHTML = h;
-  const els = g.players.map((p, pi) => Array.from({ length: g.pc }, (_, j) => document.getElementById(`pc-${pi}-${j}`)));
+  const all = [...layer.children];
+  const els = g.players.map((p, pi) => Array.from({ length: g.pc }, (_, j) => {
+    const el = all.find((e) => +e.dataset.pi === pi && +e.dataset.j === j);
+    el._pin = el.querySelector('.pin'); el._arm = el.querySelector('.kn-arm');
+    return el;
+  }));
   const st = g.players.map((p, pi) => Array.from({ length: g.pc }, (_, j) => ({ x: 0, y: 0, lift: 0, sc: 1, sy: 1, rot: 0, flip: (pi % 2 ? -1 : 1), arm: 12, op: 1, bright: 1 })));
-  S.board = { gid: g.gid, G, els, st, g };
+  S.board = { gid: g.gid, G, els, st, g, myIdx, E: G.ext };
   S.disp = g.players.map((p) => p.pieces.slice());
+  measureBoard();
   layoutAll(false);
+}
+
+/** Pixels per board unit. Pieces and effects live in HTML layers over the static board SVG,
+ *  so they move on the GPU (transform/opacity only) without repainting the board. */
+function measureBoard() {
+  const b = S.board, w = document.getElementById('boardwrap');
+  if (!b || !w) return;
+  b.k = w.clientWidth / (2 * b.E);
+  const size = 40 * KNIGHT_SCALE * b.k;
+  b.size = size;
+  document.getElementById('lkPieces').style.setProperty('--pcs', size.toFixed(2) + 'px');
+  // your castle ring
+  const under = document.getElementById('lkUnder');
+  under.querySelector('.you-ring')?.remove();
+  if (b.myIdx >= 0) {
+    const c = b.G.baseCenter(b.g.players[b.myIdx].arm);
+    const r = (b.G.rb * 1.04 + SQ * 0.45) * b.k;
+    const el = document.createElement('i');
+    el.className = 'you-ring';
+    Object.assign(el.style, { left: px(c.x) - r + 'px', top: py(c.y) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' });
+    under.prepend(el);
+  }
+  b.st.forEach((arr, pi) => arr.forEach((_, j) => draw(pi, j)));
+  updateHighlights();
+}
+const px = (x) => (x + S.board.E) * S.board.k;
+const py = (y) => (y + S.board.E) * S.board.k;
+let _ro = null;
+function watchResize() {
+  if (_ro || !window.ResizeObserver) return;
+  _ro = new ResizeObserver(() => { if (S.board && document.getElementById('boardwrap')) measureBoard(); });
 }
 
 function draw(pi, j) {
   const b = S.board;
   const s = b.st[pi][j], el = b.els[pi][j];
-  if (!el) return;
-  el.setAttribute('transform', `translate(${s.x.toFixed(2)} ${(s.y).toFixed(2)})`);
-  const k = KNIGHT_SCALE * s.sc;
-  el.querySelector('.pin').setAttribute('transform', `translate(0 ${(-s.lift).toFixed(2)}) rotate(${s.rot.toFixed(1)}) scale(${(k * s.flip).toFixed(3)} ${(k * s.sy).toFixed(3)}) translate(-20 -38)`);
-  el.querySelector('.kn-arm').setAttribute('transform', `rotate(${s.arm.toFixed(1)} 30.5 26)`);
-  el.style.opacity = s.op;
-  el.style.filter = s.bright !== 1 ? `brightness(${s.bright.toFixed(2)})` : '';
+  if (!el || !b.k) return;
+  const k = b.k, size = b.size;
+  el.style.transform = `translate3d(${(px(s.x) - size / 2).toFixed(1)}px, ${(py(s.y) - size * 0.95).toFixed(1)}px, 0)`;
+  el._pin.style.transform = `translateY(${(-s.lift * k).toFixed(1)}px) rotate(${s.rot.toFixed(1)}deg) scale(${(s.flip * s.sc).toFixed(3)}, ${(s.sc * s.sy).toFixed(3)})`;
+  if (el._a !== s.arm) { el._a = s.arm; el._arm.setAttribute('transform', `rotate(${s.arm.toFixed(1)} 30.5 26)`); }
+  if (el._o !== s.op) { el._o = s.op; el.style.opacity = s.op; }
+  const f = s.bright !== 1 ? `brightness(${s.bright.toFixed(2)})` : '';
+  if (el._f !== f) { el._f = f; el._pin.style.filter = f; }
 }
 
 /** Board point where a piece's feet stand. */
@@ -637,9 +661,7 @@ function layoutAll(animate = true, skip = []) {
     moves.push({ s, pi, j, x0: s.x, y0: s.y, c0: s.sc, t });
   }));
   // depth order: lower pieces drawn on top
-  const layer = document.getElementById('lkPieces');
-  const order = b.st.flatMap((arr, pi) => arr.map((s, j) => ({ pi, j, y: T[pi + ':' + j].y }))).sort((a, c) => a.y - c.y);
-  for (const o of order) layer.appendChild(b.els[o.pi][o.j]);
+  b.st.forEach((arr, pi) => arr.forEach((_, j) => { b.els[pi][j].style.zIndex = Math.round((T[pi + ':' + j].y + b.E) * 4); }));
   if (!moves.length) return Promise.resolve();
   return tween(220, (e) => { for (const m of moves) { m.s.x = m.x0 + (m.t.x - m.x0) * e; m.s.y = m.y0 + (m.t.y - m.y0) * e; m.s.sc = m.c0 + (m.t.sc - m.c0) * e; draw(m.pi, m.j); } });
 }
@@ -663,18 +685,20 @@ function updateHighlights() {
   const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen;
   const can = new Set(mine ? g.movable : []);
   b.els.forEach((arr, pi) => arr.forEach((el, j) => el.classList.toggle('can', pi === g.turn && can.has(j))));
-  const marks = document.getElementById('lkMarks');
-  if (!marks) return;
-  if (!mine) { marks.innerHTML = ''; return; }
+  const under = document.getElementById('lkUnder');
+  if (!under || !b.k) return;
+  under.querySelectorAll('.mark').forEach((m) => m.remove());
+  if (!mine) return;
   const seen = new Set();
   let h = '';
   for (const m of E.legalMoves(g, g.turn, g.dice)) {
     if (seen.has(m.to)) continue;
     seen.add(m.to);
     const p = b.G.pieceXY(g.turn, m.to, m.j);
-    h += `<circle class="mark" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${SQ * 0.3}" fill="none" stroke="${colorOf(g.players[g.turn].color)}" stroke-width="1.4" stroke-dasharray="2 1.6"/>`;
+    const r = SQ * 0.32 * b.k;
+    h += `<i class="mark" style="left:${(px(p.x) - r).toFixed(1)}px;top:${(py(p.y) - r).toFixed(1)}px;width:${(2 * r).toFixed(1)}px;height:${(2 * r).toFixed(1)}px;border-color:${colorOf(g.players[g.turn].color)}"></i>`;
   }
-  marks.innerHTML = h;
+  under.insertAdjacentHTML('beforeend', h);
 }
 
 // ---------- animation helpers ----------
@@ -710,43 +734,45 @@ function enqueue(fn) {
 }
 
 function fxLayer() { return document.getElementById('lkFx'); }
-function svgEl(tag, attrs, parent = fxLayer()) {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const k in attrs) el.setAttribute(k, attrs[k]);
+const fxOn = () => !reduceMotion && !S.skip && S.board?.k;
+/** An effect element centered at board point (x, y), size w x h board units. Animated with WAAPI (transform/opacity only). */
+function fx(cls, x, y, w, h, style = {}, parent = fxLayer()) {
+  const k = S.board.k;
+  const el = document.createElement('i');
+  el.className = 'fx ' + cls;
+  Object.assign(el.style, { left: (px(x) - (w * k) / 2).toFixed(1) + 'px', top: (py(y) - (h * k) / 2).toFixed(1) + 'px', width: (w * k).toFixed(1) + 'px', height: (h * k).toFixed(1) + 'px' }, style);
   parent?.appendChild(el);
   return el;
 }
+function play(el, frames, ms, easing = 'ease-out', remove = true) {
+  const a = el.animate(frames, { duration: ms, easing, fill: 'forwards' });
+  if (remove) a.onfinish = () => el.remove();
+  return a;
+}
 function floatText(x, y, text, color, size = SQ * 0.95) {
-  if (reduceMotion || S.skip) return;
-  const t = svgEl('text', { x, y, 'text-anchor': 'middle', class: 'ftext', fill: color, 'font-size': size });
-  t.textContent = text;
-  tween(1100, (e) => { t.setAttribute('y', y - e * SQ * 1.6); t.setAttribute('opacity', e < 0.7 ? 1 : 1 - (e - 0.7) / 0.3); t.setAttribute('transform', `translate(${x} ${y}) scale(${0.6 + Math.min(1, e * 4) * 0.5}) translate(${-x} ${-y})`); }, easeOut).then(() => t.remove());
+  if (!fxOn()) return;
+  const el = fx('ftext', x, y, SQ * 8, size * 1.3, { color, fontSize: (size * S.board.k).toFixed(1) + 'px', lineHeight: (size * 1.3 * S.board.k).toFixed(1) + 'px' });
+  el.textContent = text;
+  const up = -SQ * 1.6 * S.board.k;
+  play(el, [{ transform: 'translateY(0) scale(.6)', opacity: 1 }, { transform: `translateY(${up * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translateY(${up * 0.7}px) scale(1.1)`, opacity: 1, offset: 0.7 }, { transform: `translateY(${up}px) scale(1.1)`, opacity: 0 }], 1100);
 }
 function sparks(x, y, colors = ['#fff', '#ffd75a', '#ffb000'], n = 14, dist = SQ * 1.4) {
-  if (reduceMotion || S.skip) return;
-  const g = svgEl('g', {});
-  const parts = [];
+  if (!fxOn()) return;
+  const k = S.board.k;
+  n = Math.min(n, 10);
   for (let i = 0; i < n; i++) {
-    const a = (Math.PI * 2 * i) / n + Math.random() * 0.4;
-    const r = dist * (0.6 + Math.random() * 0.6);
-    const l = svgEl('line', { x1: x, y1: y, x2: x, y2: y, stroke: colors[i % colors.length], 'stroke-width': 0.9 + Math.random() * 0.6, 'stroke-linecap': 'round' }, g);
-    parts.push({ l, a, r });
+    const a = (360 * i) / n + Math.random() * 20;
+    const r = dist * (0.6 + Math.random() * 0.6) * k;
+    const el = fx('spark', x, y, SQ * 0.9, SQ * 0.16, { background: colors[i % colors.length] });
+    play(el, [{ transform: `rotate(${a}deg) translateX(0) scaleX(.4)`, opacity: 1 }, { transform: `rotate(${a}deg) translateX(${r}px) scaleX(1)`, opacity: 0 }], 460);
   }
-  const flash = svgEl('circle', { cx: x, cy: y, r: SQ * 0.2, fill: '#fff' }, g);
-  tween(480, (e) => {
-    for (const p of parts) {
-      const r1 = p.r * e, r0 = Math.max(0, p.r * (e - 0.35));
-      p.l.setAttribute('x1', x + Math.cos(p.a) * r0); p.l.setAttribute('y1', y + Math.sin(p.a) * r0);
-      p.l.setAttribute('x2', x + Math.cos(p.a) * r1); p.l.setAttribute('y2', y + Math.sin(p.a) * r1);
-      p.l.setAttribute('opacity', 1 - e);
-    }
-    flash.setAttribute('r', SQ * (0.2 + e * 0.9)); flash.setAttribute('opacity', (1 - e) * 0.9);
-  }, easeOut).then(() => g.remove());
+  const fl = fx('flash', x, y, SQ * 2.2, SQ * 2.2);
+  play(fl, [{ transform: 'scale(.15)', opacity: 0.95 }, { transform: 'scale(1)', opacity: 0 }], 420);
 }
 function ringPulse(x, y, color, r1 = SQ * 1.3, ms = 600) {
-  if (reduceMotion || S.skip) return;
-  const c = svgEl('ellipse', { cx: x, cy: y, rx: 1, ry: 0.5, fill: 'none', stroke: color, 'stroke-width': 1.6 });
-  tween(ms, (e) => { c.setAttribute('rx', r1 * e); c.setAttribute('ry', r1 * e * 0.5); c.setAttribute('opacity', 1 - e); c.setAttribute('stroke-width', 1.6 * (1 - e) + 0.2); }, easeOut).then(() => c.remove());
+  if (!fxOn()) return;
+  const el = fx('ringfx', x, y, r1 * 2, r1, { borderColor: color });
+  play(el, [{ transform: 'scale(.05)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], ms);
 }
 function shake() {
   const w = document.getElementById('boardwrap');
@@ -770,7 +796,7 @@ async function hop(pi, j, to, { lift = SQ * 0.55, ms = E.STEP_MS - 20, face = tr
   }, (t) => t);
   s.sy = 1; s.lift = 0; draw(pi, j);
 }
-function bringToFront(pi, j) { const el = S.board.els[pi][j]; el?.parentNode?.appendChild(el); }
+function bringToFront(pi, j) { const el = S.board.els[pi][j]; if (el) el.style.zIndex = 99999; }
 
 // ---------- dice ----------
 function setDie(n) {
@@ -848,10 +874,9 @@ async function animRevive(pi, j, color) {
   const s = b.st[pi][j];
   const t = spot(pi, 0, j);
   // beam of light at the castle slot
-  if (!reduceMotion && !S.skip) {
-    const bw = SQ * 1.0, bh = SQ * 3.2;
-    const beam = svgEl('rect', { x: s.x - bw / 2, y: s.y - bh, width: bw, height: bh, fill: 'url(#lkBeam)', rx: bw / 2, opacity: 0 });
-    tween(900, (e) => { beam.setAttribute('opacity', e < 0.3 ? e / 0.3 : 1 - (e - 0.3) / 0.7); beam.setAttribute('width', bw * (0.4 + e)); beam.setAttribute('x', s.x - (bw * (0.4 + e)) / 2); }, (x) => x).then(() => beam.remove());
+  if (fxOn()) {
+    const beam = fx('beam', s.x, s.y - SQ * 1.6, SQ * 1.4, SQ * 3.2);
+    play(beam, [{ transform: 'scaleX(.3)', opacity: 0 }, { transform: 'scaleX(.6)', opacity: 1, offset: 0.3 }, { transform: 'scaleX(1)', opacity: 0 }], 900, 'linear');
     ringPulse(s.x, s.y, '#fff3b0', SQ * 1.2, 700);
   }
   sfx.revive();
@@ -879,15 +904,15 @@ async function animDuel(ev, color) {
   bringToFront(pi, j);
   const Z = 1.65; // duelists grow for the fight
   let spot2 = null;
-  if (!reduceMotion && !S.skip) {
-    spot2 = svgEl('circle', { cx: target.x, cy: target.y - SQ * 0.4, r: SQ * 2.6, fill: 'url(#lkSpot)', opacity: 0 }, document.getElementById('lkUnder'));
+  if (fxOn()) {
+    spot2 = fx('spot', target.x, target.y - SQ * 0.4, SQ * 5.2, SQ * 5.2, {}, document.getElementById('lkUnder'));
+    play(spot2, [{ opacity: 0 }, { opacity: 1 }], 300 * 1, 'ease-out', false);
   }
   const ax0 = a.x, ay0 = a.y;
   const ax1 = target.x + side * gapX, ay1 = target.y;
   a.flip = -side;
   await tween(300, (e) => {
     a.x = ax0 + (ax1 - ax0) * e; a.y = ay0 + (ay1 - ay0) * e; a.lift = Math.sin(Math.PI * e) * SQ * 0.9; a.sc = 1 + (Z - 1) * e;
-    spot2?.setAttribute('opacity', e);
     for (const v of victims) { v.s.x = v.x0 + (v.tx - v.x0) * e; v.s.y = v.y0 + (v.ty - v.y0) * e; v.s.flip = side; v.s.sc = 1 + (Z - 1) * e; draw(v.pi, v.j); }
     draw(pi, j);
   });
@@ -931,19 +956,18 @@ async function animDuel(ev, color) {
   for (const v of victims) ringPulse(v.s.x, v.s.y, colorOf(g.players[v.pi].color), SQ * 1.2, 600);
   const back = tween(420, (e) => { for (const v of victims) { v.s.sc = e; v.s.bright = 2 - e; draw(v.pi, v.j); } }, easeBack);
   // attacker steps onto the square, raising the sword
-  await tween(260, (e) => { a.x = ax1 - side * SQ * 0.25 + (target.x - ax1 + side * SQ * 0.25) * e; a.y = ay1 + (target.y - ay1) * e; a.lift = Math.sin(Math.PI * e) * SQ * 0.5; a.arm = 92 - 110 * e; a.sc = Z - (Z - 1) * e; spot2?.setAttribute('opacity', 1 - e); draw(pi, j); });
-  spot2?.remove();
+  await tween(260, (e) => { a.x = ax1 - side * SQ * 0.25 + (target.x - ax1 + side * SQ * 0.25) * e; a.y = ay1 + (target.y - ay1) * e; a.lift = Math.sin(Math.PI * e) * SQ * 0.5; a.arm = 92 - 110 * e; a.sc = Z - (Z - 1) * e; draw(pi, j); });
+  if (spot2) play(spot2, [{ opacity: 1 }, { opacity: 0 }], 200);
   await back;
   a.arm = 12; a.lift = 0; draw(pi, j);
 }
 
 function spirit(x, y, color) {
-  if (reduceMotion || S.skip) return;
-  const g = svgEl('g', { opacity: 0.9 });
-  svgEl('path', { d: `M-2.6 0 a2.6 2.6 0 0 1 5.2 0 v3.4 l-1.3 -1 l-1.3 1 l-1.3 -1 l-1.3 1 z`, fill: '#fff', stroke: color, 'stroke-width': 0.6 }, g);
-  svgEl('circle', { cx: -0.9, cy: 0.2, r: 0.45, fill: '#222' }, g);
-  svgEl('circle', { cx: 0.9, cy: 0.2, r: 0.45, fill: '#222' }, g);
-  tween(1100, (e) => { g.setAttribute('transform', `translate(${x + Math.sin(e * 9) * 1.5} ${y - e * SQ * 2.4}) scale(${1 + e * 0.4})`); g.setAttribute('opacity', 0.9 * (1 - e)); }, (t) => t).then(() => g.remove());
+  if (!fxOn()) return;
+  const el = fx('spirit', x, y, SQ * 0.9, SQ * 1.0);
+  el.innerHTML = `<svg viewBox="-3 -3 6 7"><path d="M-2.6 0 a2.6 2.6 0 0 1 5.2 0 v3.4 l-1.3 -1 l-1.3 1 l-1.3 -1 l-1.3 1 z" fill="#fff" stroke="${color}" stroke-width=".6"/><circle cx="-.9" cy=".2" r=".45" fill="#222"/><circle cx=".9" cy=".2" r=".45" fill="#222"/></svg>`;
+  const up = -SQ * 2.4 * S.board.k, sw = 1.5 * S.board.k;
+  play(el, [{ transform: 'translate(0,0) scale(1)', opacity: 0.9 }, { transform: `translate(${sw}px,${up * 0.33}px) scale(1.13)`, opacity: 0.7 }, { transform: `translate(${-sw}px,${up * 0.66}px) scale(1.27)`, opacity: 0.4 }, { transform: `translate(0,${up}px) scale(1.4)`, opacity: 0 }], 1100, 'linear');
 }
 
 async function animHome(pi, j, color) {
@@ -951,16 +975,11 @@ async function animHome(pi, j, color) {
   const s = b.st[pi][j];
   sfx.home();
   // golden rays
-  if (!reduceMotion && !S.skip) {
-    const g = svgEl('g', {});
-    const rays = [];
-    for (let i = 0; i < 12; i++) rays.push(svgEl('path', { d: 'M0 0 L-1 -6 L1 -6 Z', fill: i % 2 ? '#ffd75a' : '#fff6c9' }, g));
-    const glow = svgEl('circle', { cx: s.x, cy: s.y - SQ * 0.5, r: SQ, fill: 'url(#lkGold)' }, g);
-    tween(1200, (e) => {
-      rays.forEach((r, i) => r.setAttribute('transform', `translate(${s.x} ${s.y - SQ * 0.5}) rotate(${i * 30 + e * 90}) scale(${0.4 + e * 1.4} ${0.4 + e * 2.2})`));
-      g.setAttribute('opacity', e < 0.6 ? 1 : 1 - (e - 0.6) / 0.4);
-      glow.setAttribute('r', SQ * (0.6 + e * 1.6));
-    }, easeOut).then(() => g.remove());
+  if (fxOn()) {
+    const rays = fx('rays', s.x, s.y - SQ * 0.5, SQ * 6, SQ * 6);
+    play(rays, [{ transform: 'rotate(0) scale(.2)', opacity: 1 }, { transform: 'rotate(50deg) scale(.8)', opacity: 1, offset: 0.6 }, { transform: 'rotate(90deg) scale(1)', opacity: 0 }], 1200);
+    const glow = fx('glow', s.x, s.y - SQ * 0.5, SQ * 4.4, SQ * 4.4);
+    play(glow, [{ transform: 'scale(.27)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], 1200);
     sparks(s.x, s.y - SQ * 0.6, ['#ffd75a', '#fff', color], 18, SQ * 2);
   }
   floatText(s.x, s.y - SQ * 1.6, 'HOME!', '#ffd75a', SQ * 1.1);
