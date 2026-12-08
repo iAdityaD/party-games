@@ -488,7 +488,7 @@ function renderGame(v) {
       <div class="boardwrap" id="boardwrap">${boardSvg(g, G, myIdx)}<div class="lay" id="lkUnder"></div><div class="lay" id="lkPieces"></div><div class="lay" id="lkFx"></div></div>
       <div class="tray" id="tray">
         <span class="trayk" id="trayk"></span>
-        <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><div class="diescene">${DIE_HTML}</div><span class="tap">TAP</span></button>
+        <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
         <div class="traytxt"><div class="timerbar" data-timer><i></i></div></div>
       </div>
     </div>`;
@@ -527,7 +527,7 @@ function updateHud(v) {
   }
   const hp = document.getElementById('hudPlayers');
   hp.style.setProperty('--cols', g.players.length <= 2 ? 2 : g.players.length <= 4 ? 4 : 4);
-  hp.innerHTML = g.players.map((p, i) => {
+  const chips = g.players.map((p, i) => {
     const home = p.pieces.filter((x) => x === F).length;
     const isT = i === g.turn && g.phase !== 'over';
     return `<div class="pchip ${isT ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" style="--pc:${colorOf(p.color)}">
@@ -537,9 +537,10 @@ function updateHud(v) {
       ${p.bot ? '<span class="tag">BOT</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
     </div>`;
   }).join('');
+  if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; }
   // tray
   const tray = document.getElementById('tray');
-  tray.style.setProperty('--pc', colorOf(cur.color));
+  if (tray._pc !== cur.color) { tray._pc = cur.color; tray.style.setProperty('--pc', colorOf(cur.color)); }
   const busy = S.qLen > 0;
   const canRoll = myTurn && g.phase === 'roll' && !busy;
   const db = document.getElementById('diebtn');
@@ -812,7 +813,7 @@ async function rollDie(n, color) {
   const die = document.getElementById('die');
   if (!die) return;
   const tray = document.getElementById('tray');
-  tray?.style.setProperty('--pc', color);
+  if (tray && tray._pc !== undefined && colorOf(tray._pc) !== color) tray.style.setProperty('--pc', color);
   sfx.roll();
   if (reduceMotion || S.skip) { setDie(n); return; }
   const [rx, ry] = DIE_ROT[n];
@@ -820,16 +821,18 @@ async function rollDie(n, color) {
   const from = `rotateX(${S.dieRot[0]}deg) rotateY(${S.dieRot[1]}deg)`;
   const to = `rotateX(${rx + sx}deg) rotateY(${ry + sy}deg)`;
   const btn = document.getElementById('diebtn');
-  btn?.classList.add('rolling');
-  const anim = die.animate([{ transform: from }, { transform: to }], { duration: 800, easing: 'cubic-bezier(.2,.75,.3,1)' });
-  btn?.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-26px) rotate(-8deg)', offset: 0.3 }, { transform: 'translateY(0) rotate(4deg)', offset: 0.75 }, { transform: 'translateY(-5px)', offset: 0.88 }, { transform: 'translateY(0)' }], { duration: 800, easing: 'ease-out' });
-  await new Promise((r) => { anim.onfinish = r; setTimeout(r, 1000); });
+  const hop = btn?.querySelector('.diehop');
+  // Set the resting face first, so nothing snaps back for a frame when the spin ends.
   die.style.transition = 'none';
   die.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
   S.dieRot = [rx, ry];
-  btn?.classList.remove('rolling');
+  // Both animations only touch transform, so the compositor (GPU) runs them.
+  const anim = die.animate([{ transform: from }, { transform: to }], { duration: 800, easing: 'cubic-bezier(.2,.75,.3,1)' });
+  hop?.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-26px) rotate(-8deg)', offset: 0.3 }, { transform: 'translateY(0) rotate(4deg)', offset: 0.75 }, { transform: 'translateY(-5px)', offset: 0.88 }, { transform: 'translateY(0)' }], { duration: 800, easing: 'ease-out' });
+  await new Promise((r) => { anim.onfinish = r; setTimeout(r, 1000); });
   sfx.land();
-  if (n === 6) btn?.animate([{ filter: 'drop-shadow(0 0 0 #ffd75a)' }, { filter: 'drop-shadow(0 0 16px #ffd75a)' }, { filter: 'drop-shadow(0 0 0 #ffd75a)' }], { duration: 700 });
+  const halo = btn?.querySelector('.diehalo');
+  if (n === 6 && halo) halo.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.4 }, { transform: 'scale(1.3)', opacity: 0 }], { duration: 700, easing: 'ease-out' });
 }
 
 // ---------- event animations ----------
