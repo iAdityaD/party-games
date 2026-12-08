@@ -1,0 +1,26 @@
+/* Doodlebop theme: sketchbook page, marker headings, taped-on cards. */
+:root { --font: "Patrick Hand", "Comic Sans MS", ui-rounded, system-ui, sans-serif; --display: "Permanent Marker", "Patrick Hand", cursive; --paper: #fffdf4; }
+body { font-size: 18px; background-color: var(--paper);
+  background-image: linear-gradient(90deg, transparent 0 46px, #ff8fa366 46px 48px, transparent 48px), repeating-linear-gradient(#0000 0 31px, #9ec5ff66 31px 32px);
+  background-size: auto, auto; }
+h1, h2, h3, .brand h1, .room-code, .winner-name, .round-label, .draw-this { font-family: var(--display); font-weight: 400; letter-spacing: .01em; }
+.brand h1 { transform: rotate(-2deg); }
+.card { position: relative; border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px; }
+.card::before { content: ""; position: absolute; top: -12px; left: 50%; width: 92px; height: 24px; transform: translateX(-50%) rotate(-3deg);
+  background: #ffe58fcc; border-left: 2px dashed #0001; border-right: 2px dashed #0001; box-shadow: 0 1px 2px #0002; pointer-events: none; }
+.btn { border-radius: 255px 12px 225px 12px / 12px 225px 12px 255px; font-family: var(--font); font-weight: 400; font-size: 1.08em; letter-spacing: .02em; }
+.btn.primary { transform: rotate(-.6deg); }
+.field input, .field textarea, input, textarea { font-family: var(--font); font-size: 18px; }
+.chip, .tag { font-family: var(--font); }
+.fine { font-size: 16px; }
+
+/* ---------- on-screen keyboard open (phones): shrink the canvas so the chat box stays visible ---------- */
+@media (max-width: 760px) {
+  html.kb-open #game.active { height: var(--vvh); }
+  html.kb-open .gamebar { padding: 4px 8px; }
+  html.kb-open .player-list, html.kb-open #game .tools { display: none; }
+  html.kb-open .game-main { gap: 6px; padding: 6px; }
+  html.kb-open .board-col { align-items: center; }
+  html.kb-open .board-wrap { width: auto; height: calc(var(--vvh) * .42); max-width: 100%; box-shadow: 2px 2px 0 var(--ink); }
+  html.kb-open .chat-col { min-height: 0; }
+}

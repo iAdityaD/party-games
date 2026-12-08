@@ -8,6 +8,8 @@
   <meta name="description" content="A free draw-and-guess party game for 2 to 8 players on any phone or computer. No sign-up.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='16' fill='%23ff6b35' stroke='%2322223b' stroke-width='5'/%3E%3Cpath d='M18 42c6-14 12-20 16-12s8 4 12-8' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="../shared/fonts/fonts.css">
+  <link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
 <div id="app">
@@ -45,7 +47,7 @@
           <button id="btnPractice" class="btn ghost">Practice solo</button>
         </div>
       </div>
-      <p class="fine">Rooms are peer to peer. The room lives in the host's browser, so the host should keep this page open. If anyone switches apps, they reconnect automatically when they come back.</p>
+      <p class="fine">Hosting? Keep this page open while you play. If anyone switches apps, they hop right back in when they return.</p>
     </div>
   </section>
 
@@ -159,6 +161,7 @@
   <div id="toasts" class="toasts" aria-live="assertive"></div>
 </div>
 
+<script src="../shared/keyboard.js"></script>
 <script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script type="module" src="js/app.js"></script>

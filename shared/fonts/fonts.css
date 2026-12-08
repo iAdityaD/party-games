@@ -1,0 +1,7 @@
+/* Theme fonts (SIL Open Font License, see OFL.txt). Each game imports only what it uses. */
+@font-face { font-family: "Bungee"; src: url("bungee-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Patrick Hand"; src: url("patrick-hand-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Permanent Marker"; src: url("permanent-marker-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Bebas Neue"; src: url("bebas-neue-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Cinzel"; src: url("cinzel-latin-700-normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Cinzel"; src: url("cinzel-latin-900-normal.woff2") format("woff2"); font-weight: 800 900; font-display: swap; }

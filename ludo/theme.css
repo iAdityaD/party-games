@@ -1,0 +1,29 @@
+/* Ludo Knights theme: castle stone, heraldic banners and gold. */
+:root { --display: "Cinzel", Georgia, serif; --bg: #1a1714; --bg2: #24201b; --panel: #2c2721; --line: #4d4336; --ink: #f3ead8; --muted: #c2b59b; --accent: #b3261e; --accent2: #d4a52c; --gold: #e8c158; }
+body { background:
+  radial-gradient(900px 500px at 50% -10%, #ffb34722 0%, transparent 60%),
+  linear-gradient(#0000 0 46px, #0006 46px 48px) 0 0 / 100% 48px,
+  linear-gradient(90deg, #0000 0 94px, #0006 94px 96px) 0 0 / 96px 96px,
+  linear-gradient(90deg, #0000 0 46px, #0006 46px 48px) 0 48px / 96px 96px,
+  #2b2620; }
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; background: radial-gradient(ellipse at 50% 40%, transparent 40%, #000a 100%); }
+header.bar .title { font-family: var(--display); font-weight: 900; color: var(--gold); text-shadow: 0 2px 0 #000; letter-spacing: .04em; }
+.hero h1 { font-family: var(--display); font-weight: 900; letter-spacing: .02em; color: #f3ead8; text-shadow: 0 3px 0 #000, 0 0 22px #e8c15855; }
+.hero h1 b { background: linear-gradient(180deg, #fff1b8, #e8c158 50%, #a5761b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero::before { /* pennant banners */ content: ""; display: block; height: 34px; margin: 0 auto -6px; width: min(320px, 90%);
+  background: conic-gradient(from 150deg at 50% 0, #b3261e 0 60deg, transparent 0) 0 0 / 40px 34px repeat-x;
+  -webkit-mask: linear-gradient(#000, #000); filter: drop-shadow(0 3px 0 #0008); }
+.panel h3, .modal h3, .winner h2, details.rules summary, .code-big, .banner { font-family: var(--display); font-weight: 900; letter-spacing: .03em; }
+.panel h3 { color: var(--gold); }
+.panel { background: linear-gradient(180deg, #342e27, #26221c); border: 2px solid #8a6d2c; border-radius: 10px; box-shadow: inset 0 0 0 4px #26221c, inset 0 0 0 5px #e8c15844, 0 12px 26px #000b; }
+.btn { border-color: #5a4e3e; background: #3a332b; border-radius: 10px; }
+.btn.primary { background: linear-gradient(180deg, #d0382d, #8f1d16); border: 2px solid var(--gold); box-shadow: inset 0 1px 0 #ffffff44, 0 5px 0 #4a0e0a, 0 0 14px #e8c15833; font-family: var(--display); font-weight: 900; letter-spacing: .04em; }
+.btn.violet { background: linear-gradient(180deg, #f2d27a, #b8891f); color: #2a1c05; border: 2px solid #fff1b8; box-shadow: inset 0 1px 0 #fff8, 0 5px 0 #5c430c; font-family: var(--display); font-weight: 900; }
+.field { background: #1d1a16; border-color: #5a4e3e; border-radius: 10px; }
+.field:focus { border-color: var(--gold); }
+.code-big { color: var(--gold); text-shadow: 0 2px 0 #000; }
+.seat { background: #221e19; border-color: #4d4336; border-radius: 8px; }
+.chipbtn { background: #221e19; border-color: #5a4e3e; border-radius: 10px; }
+.chipbtn.on { background: linear-gradient(180deg, #fff1b8, #e8c158 50%, #a5761b); color: #2a1c05; border-color: #fff1b8; box-shadow: 0 4px 0 #5c430c, 0 0 14px #e8c15866; }
+.tag.host { background: #e8c15822; color: var(--gold); }
+.qr { border: 3px solid var(--gold); }
