@@ -1,6 +1,7 @@
 import { Room, makeCode } from './net.js';
 import { HostGame } from './game.js';
 import { Board } from './board.js';
+import { celebrate as sharedCelebrate } from '../../shared/celebrate.js';
 import { SETS, SET_IDS } from './words.js';
 const ALL_WORDS = [...new Set(SET_IDS.flatMap((id) => SETS[id].words))];
 
@@ -158,6 +159,7 @@ function leaveRoom(silent) {
   if (game) game.stop();
   if (room) room.destroy();
   game = null; room = null; view = null; mode = null; lastTurnNo = -1;
+  document.body.classList.remove('celebrating');
   sessionStorage.removeItem('doodlebop.room');
   clearInterval(practice.t);
   history.replaceState(null, '', location.pathname);
@@ -317,7 +319,7 @@ function renderGame(prev) {
   // players
   const ranked = [...s.players].sort((a, b) => b.score - a.score || a.order - b.order);
   $('#playerList').innerHTML = ranked.map((p, i) => {
-    const cls = [p.online ? '' : 'away', p.pid === s.drawerPid ? 'drawer' : '', s.guessed.includes(p.pid) ? 'guessed' : ''].join(' ');
+    const cls = [p.online ? '' : 'away', p.pid === s.drawerPid ? 'drawer' : '', s.guessed.includes(p.pid) ? 'guessed' : '', s.phase === 'over' && p.score === ranked[0].score ? 'winner' : ''].join(' ');
     const badge = p.pid === s.drawerPid ? '<span class="badge" title="Drawing">✏️</span>' : s.guessed.includes(p.pid) ? '<span class="badge" title="Guessed">✓</span>' : '';
     return `<div class="pl ${cls}"><span class="rank">#${i + 1}</span>${playerChip(p)}<span class="score">${p.score}</span>${badge}</div>`;
   }).join('');
@@ -333,6 +335,7 @@ function renderGame(prev) {
   if (prev && prev.phase === 'drawing' && s.phase === 'drawing' && !prev.guessed.includes(pid) && s.guessed.includes(pid)) beep([784, 1047], 0.12);
 
   renderOverlay(drawer, iDraw);
+  if (s.phase === 'over' && (!prev || prev.phase !== 'over')) celebrate(s);
 }
 
 function renderOverlay(drawer, iDraw) {
@@ -348,9 +351,16 @@ function renderOverlay(drawer, iDraw) {
     const reason = { time: "Time's up!", all: 'Everyone got it!', 'drawer-left': 'The drawer left.', skipped: 'Turn skipped.', empty: 'Everyone else left.', handoff: 'Reconnecting everyone…' }[lt.reason] || '';
     html = `<p class="reason">${reason}</p>${lt.word ? `<h2>The word was <span class="answer">${esc(lt.word)}</span></h2>` : ''}<ul class="gains">${(lt.gains || []).map((g) => { const p = s.players.find((x) => x.pid === g.pid); return p ? `<li>${playerChip(p)}<b>+${g.pts}</b>${g.drawer ? '<small>drawer</small>' : ''}</li>` : ''; }).join('') || '<li class="none">Nobody guessed it this time.</li>'}</ul>`;
   } else if (s.phase === 'over') {
-    const ranked = [...s.players].sort((a, b) => b.score - a.score);
+    const ranked = [...s.players].sort((a, b) => b.score - a.score || a.order - b.order);
     const medal = ['🥇', '🥈', '🥉'];
-    html = `<h2>Final scores</h2><ol class="podium">${ranked.map((p, i) => `<li class="${i === 0 ? 'win' : ''}"><span class="medal">${medal[i] || '#' + (i + 1)}</span>${playerChip(p)}<b>${p.score}</b></li>`).join('')}</ol>${isHost ? '<div class="choices"><button class="btn primary" data-again>Play again</button></div>' : '<p>Waiting for the host to start another game…</p>'}`;
+    const top = ranked.length ? ranked[0].score : 0;
+    const winners = ranked.filter((p) => p.score === top);
+    const iWon = winners.some((p) => p.pid === pid);
+    html = `<div class="winner-banner">
+      <div class="winner-avatars">${winners.map((p) => `<div class="winner-one"><span class="crown" aria-hidden="true">👑</span><span class="avatar big" style="--c:${p.color}">${esc(p.name[0] || '?').toUpperCase()}</span></div>`).join('')}</div>
+      <div class="winner-name">${winners.map((p) => esc(p.name)).join(' &amp; ')}</div>
+      <div class="winner-sub">${iWon ? (winners.length > 1 ? 'You tied for first' : 'You win') : winners.length > 1 ? 'tie for first' : 'wins'} with ${top} points!</div>
+    </div><ol class="podium">${ranked.map((p, i) => `<li class="${p.score === top ? 'win' : ''}"><span class="medal">${((r) => medal[r] || '#' + (r + 1))(ranked.filter((q) => q.score > p.score).length)}</span>${playerChip(p)}<b>${p.score}</b></li>`).join('')}</ol>${isHost ? '<div class="choices"><button class="btn primary" data-again>Play again</button></div>' : '<p>Waiting for the host to start another game…</p>'}`;
   }
   ov.hidden = !html;
   ov.innerHTML = html;
@@ -360,6 +370,20 @@ $('#overlay').addEventListener('click', (e) => {
   const b = e.target.closest('[data-pick]'); if (b) toHost({ t: 'pick', i: +b.dataset.pick });
   if (e.target.closest('[data-again]')) toHost({ t: 'again' });
 });
+
+// ---------- winner celebration ----------
+function celebrate(s) {
+  const top = Math.max(...s.players.map((p) => p.score));
+  const iWon = s.players.some((p) => p.pid === pid && p.score === top);
+  beep(iWon ? [523, 659, 784, 1047, 784, 1047] : [523, 659, 784], 0.14);
+  const winners = s.players.filter((p) => p.score === top);
+  const names = winners.map((p) => p.name).join(' & ');
+  const sub = iWon ? (winners.length > 1 ? 'You tied for first!' : 'You win!') : winners.length > 1 ? 'tie for first!' : 'wins!';
+  // Full-screen moment first, then the results card fades in underneath.
+  document.body.classList.add('celebrating');
+  setTimeout(() => sharedCelebrate(names, { sub, duration: 4200 }), 300);
+  setTimeout(() => document.body.classList.remove('celebrating'), 4400);
+}
 
 // timer
 function tickTimer() {
