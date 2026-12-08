@@ -249,14 +249,15 @@ setInterval(() => {
   const tLeft = Math.max(0, (S.turnDeadline || 0) - now);
   const frac = tLeft / E.TURN_MS;
   document.querySelectorAll('[data-timer]').forEach((el) => {
-    el.style.setProperty('--t', frac.toFixed(3));
+    const tv = frac.toFixed(2);
+    if (el.style.getPropertyValue('--t') !== tv) el.style.setProperty('--t', tv);
     el.classList.toggle('low', tLeft < 8000);
     const lab = el.querySelector('.tlabel');
     if (lab) lab.textContent = Math.ceil(tLeft / 1000) + 's';
   });
   const cb = document.querySelector('.clashbtn.danger small');
   if (cb) cb.textContent = `${Math.max(0, Math.ceil(((S.clashDeadline || 0) - now) / 1000))}s left!`;
-}, 100);
+}, 250);
 
 // ---------- starting / joining ----------
 function requireName() {

@@ -18,8 +18,8 @@ header.bar .title { font-family: var(--display); font-weight: 400; font-size: 24
   background: radial-gradient(circle, #fff3c4 0 2.2px, #ffd16688 3px, transparent 4px) 0 0 / 16px 16px; opacity: .9;
   -webkit-mask: linear-gradient(#000 0 0) top / 100% 8px no-repeat, linear-gradient(#000 0 0) bottom / 100% 8px no-repeat, linear-gradient(#000 0 0) left / 8px 100% no-repeat, linear-gradient(#000 0 0) right / 8px 100% no-repeat;
   mask: linear-gradient(#000 0 0) top / 100% 8px no-repeat, linear-gradient(#000 0 0) bottom / 100% 8px no-repeat, linear-gradient(#000 0 0) left / 8px 100% no-repeat, linear-gradient(#000 0 0) right / 8px 100% no-repeat;
-  animation: bulbs 1.2s steps(2) infinite; }
-@keyframes bulbs { 50% { background-position: 8px 8px; opacity: .65; } }
+  animation: bulbs 1.2s steps(2) infinite; will-change: opacity; }
+@keyframes bulbs { 50% { opacity: .55; } }
 .panel > * { position: relative; }
 /* popcorn-box primary buttons */
 .btn.primary { background: linear-gradient(180deg, #ef4a56, #c1121f) padding-box, repeating-linear-gradient(90deg, #fff4e6 0 10px, #e63946 10px 20px) border-box;

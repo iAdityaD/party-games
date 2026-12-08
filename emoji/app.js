@@ -316,13 +316,14 @@ setInterval(() => {
 setInterval(() => {
   const left = Math.max(0, S.deadline - Date.now());
   document.querySelectorAll('[data-timer]').forEach((el) => {
-    el.style.setProperty('--t', (left / S.total).toFixed(3));
+    const tv = (left / S.total).toFixed(2);
+    if (el.style.getPropertyValue('--t') !== tv) el.style.setProperty('--t', tv);
     el.classList.toggle('low', left < 10000 && S.view?.phase === 'play');
     const lab = el.querySelector('.tlabel');
     if (lab) lab.textContent = Math.ceil(left / 1000);
   });
-  document.querySelectorAll('[data-nextin]').forEach((el) => { el.textContent = Math.ceil(left / 1000); });
-}, 100);
+  document.querySelectorAll('[data-nextin]').forEach((el) => { const v = String(Math.ceil(left / 1000)); if (el.textContent !== v) el.textContent = v; });
+}, 250);
 
 // ---------- starting / joining ----------
 function requireName() {

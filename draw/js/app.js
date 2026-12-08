@@ -399,7 +399,9 @@ function tickTimer() {
     const urgent = secs <= 10 && (mode === 'practice' || view.phase === 'drawing');
     $('#timer').classList.toggle('urgent', urgent);
   }
-  $('#timerRing').style.strokeDashoffset = String(94.25 * (1 - left / total));
+  const off = (94.25 * (1 - left / total)).toFixed(1);
+  const ring = $('#timerRing');
+  if (ring.dataset.off !== off && performance.now() - (ring._t || 0) > 200) { ring._t = performance.now(); ring.dataset.off = off; ring.style.strokeDashoffset = off; }
 }
 requestAnimationFrame(tickTimer);
 
