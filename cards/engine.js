@@ -41,6 +41,7 @@ function log(s, text) {
 export function newGame(players, settings = {}, rnd = Math.random) {
   const s = {
     v: 1,
+    gid: Math.floor(rnd() * 1e9).toString(36),
     phase: 'play',
     players: players.map((p) => ({ id: p.id, name: p.name, bot: !!p.bot, hand: [] })),
     draw: shuffle(makeDeck(), rnd),
@@ -258,6 +259,7 @@ export function botMove(s, pid, rnd = Math.random) {
 export function viewFor(s, pid) {
   const me = s.players.find((p) => p.id === pid);
   return {
+    gid: s.gid,
     phase: s.phase,
     you: pid,
     players: s.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot, count: p.hand.length, clash: !!s.clash[p.id] })),

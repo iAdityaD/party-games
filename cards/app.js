@@ -10,6 +10,15 @@ const AV_COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#e0a400', '#7c5cff', '#ff4d
 const GLYPH = { skip: '⊘', rev: '⇄', d2: '+2', wild: '✦', d4: '+4' };
 const FELT = { ember: '#ff5a36', tide: '#2f80ff', moss: '#2bb673', sun: '#ffc21a' };
 const AWAY_AUTOPLAY_MS = 15000;
+const RULES_HTML = `<ul>
+        <li>Everyone starts with 7 cards. On your turn, play a card that matches the top card's <b>color</b> or <b>symbol</b>.</li>
+        <li>Can't play? Tap the deck to draw one. If it fits you may play it, otherwise your turn passes.</li>
+        <li><b>⊘ Skip</b>: the next player misses a turn. <b>⇄ Reverse</b>: changes direction. <b>+2</b>: the next player draws 2.</li>
+        <li><b>✦ Wild</b>: play on anything and choose the color. <b>+4 Wild</b>: choose the color, and the next player draws 4.</li>
+        <li><b>Stacking</b> (optional): answer a +2 with a +2 or +4, or a +4 with a +4, to pass the total along.</li>
+        <li>Down to 2 cards? Tap <b>CLASH!</b> before you play your second-last card. If you forget, anyone can tap <b>Catch</b> and you draw 2.</li>
+        <li>First to play their last card wins.</li>
+      </ul>`;
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,9 +35,9 @@ const S = {
   lastChange: 0,
   catchTried: -1,
   offlineSince: {},
-  prevTurn: null,
-  prevHandIds: new Set(),
-  prevTopId: null,
+  anim: null,
+  underCard: null,
+  lastPlayRect: null,
   modal: null,
   pendingWild: null,
   joinError: '',
@@ -325,6 +334,7 @@ function header(extra = '') {
     <span class="grow"></span>
     <span id="status"></span>
     ${extra}
+    <button class="btn small helpbtn" data-act="rules" aria-label="How to play">?</button>
   </header>`;
 }
 
@@ -333,16 +343,15 @@ function render() {
   let screen = 'menu';
   if (S.mode && v) screen = v.phase === 'lobby' ? 'lobby' : 'game';
   else if (S.mode) screen = 'connecting';
-  const keepScroll = document.querySelector('.hand')?.scrollLeft || 0;
   if (screen === 'menu') $app.innerHTML = header() + menuHtml();
   else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen" style="justify-content:center;text-align:center"><p class="muted">Connecting to room…</p></div>`;
   else if (screen === 'lobby') $app.innerHTML = header(shareBtn()) + lobbyHtml(v);
   else $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + gameHtml(v);
   S.screen = screen;
-  const hand = document.querySelector('.hand');
-  if (hand) hand.scrollLeft = keepScroll;
+  layoutHand();
   renderStatus();
   renderModal();
+  animateGame(screen === 'game' ? v : null);
 }
 const shareBtn = () => `<button class="btn small" data-act="share" aria-label="Invite players">Invite</button>`;
 
@@ -375,17 +384,7 @@ function menuHtml() {
         <button class="btn violet grow" data-act="solo">Play vs bots</button></div>
       </div>
     </div>
-    <details class="panel rules"><summary>How to play</summary>
-      <ul>
-        <li>Everyone starts with 7 cards. On your turn, play a card that matches the top card's <b>color</b> or <b>symbol</b>.</li>
-        <li>Can't play? Tap the deck to draw one. If it fits you may play it, otherwise your turn passes.</li>
-        <li><b>⊘ Skip</b>: the next player misses a turn. <b>⇄ Reverse</b>: changes direction. <b>+2</b>: the next player draws 2.</li>
-        <li><b>✦ Wild</b>: play on anything and choose the color. <b>+4 Wild</b>: choose the color, and the next player draws 4.</li>
-        <li><b>Stacking</b> (optional): answer a +2 with a +2 or +4, or a +4 with a +4, to pass the total along.</li>
-        <li>Down to 2 cards? Tap <b>CLASH!</b> before you play your second-last card. If you forget, anyone can tap <b>Catch</b> and you draw 2.</li>
-        <li>First to play their last card wins.</li>
-      </ul>
-    </details>
+    <details class="panel rules"><summary>How to play</summary>${RULES_HTML}</details>
   </div>`;
 }
 
@@ -415,71 +414,227 @@ function lobbyHtml(v) {
   </div>`;
 }
 
+function hashRot(id, span = 22) {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return ((Math.abs(h) % 1000) / 1000 - 0.5) * span;
+}
+
+function seatFan(count) {
+  const m = Math.min(count, 12);
+  const spread = Math.min(9, 70 / Math.max(m, 1));
+  let h = '';
+  for (let i = 0; i < m; i++) {
+    const rel = i - (m - 1) / 2;
+    h += `<span class="mb" style="transform:translateX(-50%) rotate(${(-rel * spread).toFixed(1)}deg)"></span>`;
+  }
+  return `<div class="minifan">${h}</div>`;
+}
+
 function gameHtml(v) {
   const g = v.game;
   if (!g) return '<div class="screen"></div>';
   const meIdx = g.players.findIndex((p) => p.id === v.you);
   const seatsOnline = Object.fromEntries(v.seats.map((s) => [s.id, s.online]));
-  // Opponents in turn order starting after me.
   const n = g.players.length;
-  const order = [];
-  for (let k = 1; k <= n; k++) order.push(g.players[((meIdx < 0 ? -1 : meIdx) + k + n) % n]);
+  const opps = [];
+  for (let k = 1; k <= n; k++) { const p = g.players[((meIdx < 0 ? -1 : meIdx) + k + n) % n]; if (p.id !== v.you) opps.push(p); }
   const turnP = g.players.find((p) => p.id === g.turn);
   const myTurn = g.turn === v.you && g.phase === 'play';
-  const opps = order.filter((p) => p.id !== v.you).map((p) => {
-    const i = g.players.indexOf(p);
-    return `<div class="opp ${p.id === g.turn ? 'turn' : ''}" style="--glow:${avColor(i)}">
-      <div class="nm"><span style="color:${avColor(i)}">●</span> ${esc(p.name)}</div>
-      <div class="cnt"><span class="mini-back"></span><b style="color:var(--ink)">${p.count}</b>${p.bot ? '<span class="tag">BOT</span>' : ''}${seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}${p.clash && p.count <= 2 ? '<span class="badge-clash">CLASH</span>' : ''}</div>
+  const k = opps.length;
+  const seats = opps.map((p, i) => {
+    const t = Math.PI + (Math.PI * (i + 1)) / (k + 1);
+    const x = 50 + 41 * Math.cos(t);
+    const y = 50 + 40 * Math.sin(t);
+    const ci = g.players.indexOf(p);
+    return `<div class="seat2 ${p.id === g.turn ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" data-pid="${esc(p.id)}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--glow:${avColor(ci)}">
+      ${seatFan(p.count)}
+      <div class="av2" style="background:${avColor(ci)}">${esc((p.name[0] || '?').toUpperCase())}<span class="cnt2">${p.count}</span></div>
+      <div class="nm2">${esc(p.name)}</div>
+      <div class="tags2">${p.bot ? '<span class="tag">BOT</span>' : ''}${seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}${p.clash && p.count <= 2 ? '<span class="badge-clash">CLASH!</span>' : ''}</div>
     </div>`;
   }).join('');
 
-  const fresh = g.top.id !== S.prevTopId;
-  S.prevTopId = g.top.id;
   const canDraw = myTurn && !g.drew;
   const felt = FELT[g.color] || '#7c5cff';
   let banner = '';
   if (g.phase === 'play') {
-    if (myTurn) banner = g.pending ? `Your turn: stack a card or take +${g.pending}` : g.drew ? 'Play the card you drew, or pass' : 'Your turn';
-    else banner = `${esc(turnP?.name)}'s turn${g.pending ? ` (+${g.pending} pending)` : ''}`;
+    if (myTurn) banner = g.pending ? `Stack a card, or take +${g.pending}` : g.drew ? 'Play the card you drew, or pass' : 'Your turn';
+    else banner = `${esc(turnP?.name)}'s turn${g.pending ? ` · +${g.pending} pending` : ''}`;
   }
-
   const me = meIdx >= 0 ? g.players[meIdx] : null;
   const hand = g.hand || [];
   const playable = new Set(g.playable);
-  const newIds = hand.filter((c) => S.prevHandIds.size && !S.prevHandIds.has(c.id)).map((c) => c.id);
-  S.prevHandIds = new Set(hand.map((c) => c.id));
-  if (myTurn && S.prevTurn !== v.you) { try { navigator.vibrate?.(60); } catch {} }
-  S.prevTurn = g.turn;
+  if (S.anim?.gid !== g.gid) S.underCard = null;
+  else if (S.anim.topCard && S.anim.topCard.id !== g.top.id) S.underCard = S.anim.topCard;
+  const under = S.underCard && S.underCard.id !== g.top.id ? S.underCard : null;
 
   const btns = [];
   if (myTurn && g.pending) btns.push(`<button class="btn primary" data-act="draw">Take +${g.pending}</button>`);
   if (myTurn && g.drew) btns.push(`<button class="btn" data-act="pass">Pass</button>`);
-  if (me && hand.length <= 2 && hand.length > 0 && !me.clash && g.phase === 'play') btns.push(`<button class="btn clash" data-act="clash">CLASH!</button>`);
-  if (g.catchable) { const t = g.players.find((p) => p.id === g.catchable); btns.push(`<button class="btn catch" data-act="catch">Catch ${esc(t?.name)}! (+2)</button>`); }
-  if (g.vulnerable) btns.push(`<button class="btn clash" data-act="clash">Call CLASH! now</button>`);
+  if (g.catchable) { const t = g.players.find((p) => p.id === g.catchable); btns.push(`<button class="btn catch" data-act="catch">Catch ${esc(t?.name)}! +2</button>`); }
 
-  const handHtml = hand.map((c) => {
-    const ok = myTurn && playable.has(c.id);
-    return cardHtml(c, `${ok ? 'ok' : myTurn ? 'dim' : ''} ${newIds.includes(c.id) ? 'new' : ''}`);
-  }).join('');
+  const canClash = me && g.phase === 'play' && hand.length > 0 && hand.length <= 2 && !me.clash;
+  const clashState = g.vulnerable ? 'danger' : me?.clash && hand.length <= 2 ? 'done' : canClash ? 'ready' : 'off';
+  const handHtml = hand.map((c) => cardHtml(c, myTurn ? (playable.has(c.id) ? 'ok' : 'dim') : '')).join('');
 
-  return `<div class="screen" style="gap:10px">
-    <div class="opps">${opps}</div>
-    <div class="table">
-      <div class="felt" style="--felt:${felt}">
-        <div class="dir ${g.dir < 0 ? 'ccw' : ''}"></div>
-        <button class="drawbtn pile ${canDraw ? 'can' : ''}" data-act="${canDraw ? 'draw' : ''}" ${canDraw ? '' : 'disabled'} aria-label="Draw a card">${backHtml()}${backHtml()}${backHtml()}</button>
-        <div class="discard">${cardHtml(g.top, fresh ? 'fresh' : '')}</div>
+  return `<div class="screen game2">
+    <div class="arena" id="arena">
+      <div class="felt2" style="--felt:${felt}"><div class="dir ${g.dir < 0 ? 'ccw' : ''}"><span>${g.dir < 0 ? '↺' : '↻'}</span></div></div>
+      ${seats}
+      <div class="center2">
+        <button class="drawbtn pile ${canDraw ? 'can' : ''}" id="deck" data-act="${canDraw ? 'draw' : ''}" ${canDraw ? '' : 'disabled'} aria-label="Draw a card">${backHtml()}${backHtml()}${backHtml()}</button>
+        <div class="discard2" id="discard">
+          ${under ? cardHtml(under, 'under').replace('class="card', `style="transform:rotate(${hashRot(under.id)}deg)" class="card`) : ''}
+          ${cardHtml(g.top, 'topcard').replace('class="card', `style="transform:rotate(${hashRot(g.top.id)}deg)" class="card`)}
+        </div>
         ${g.pending ? `<div class="pending">+${g.pending}</div>` : ''}
-        <div class="colorchip">${g.dir < 0 ? '↺' : '↻'} Color: <b style="color:${felt}">${E.COLOR_NAMES[g.color]}</b> · Deck ${g.deckCount}</div>
+      <div class="colorchip2">Color <b style="color:${felt}">${E.COLOR_NAMES[g.color]}</b> · Deck ${g.deckCount}</div>
       </div>
     </div>
     <div class="banner ${myTurn ? 'mine' : ''}" style="--felt:${felt}">${banner}</div>
     <div class="actions">${btns.join('')}</div>
-    ${me ? `<div class="hand-wrap"><div class="hand ${myTurn ? '' : 'notturn'} ${hand.length > 7 ? 'tight' : ''}">${handHtml}</div></div>` : `<p class="muted" style="text-align:center">You're watching this round. You'll get a seat in the next one.</p>`}
+    ${me ? `<div class="handzone ${myTurn ? 'myturn' : ''}">
+        <div class="fanhand" id="fanhand">${handHtml}</div>
+        <button class="clashbtn ${clashState}" data-act="${clashState === 'ready' || clashState === 'danger' ? 'clash' : ''}" aria-label="Call CLASH, last card">
+          <span>${clashState === 'done' ? 'CLASHED' : 'CLASH!'}</span><small>${clashState === 'danger' ? 'call it now!' : 'last card'}</small></button>
+      </div>` : `<p class="muted" style="text-align:center">You're watching this round. You'll get a seat in the next one.</p>`}
     <div class="loglist">${g.log.slice(-2).map((l) => `<div>${esc(l.text)}</div>`).join('')}</div>
   </div>`;
+}
+
+// ---------- hand arc ----------
+function layoutHand() {
+  const fh = document.getElementById('fanhand');
+  if (!fh) return;
+  const cards = [...fh.children];
+  const n = cards.length;
+  if (!n) return;
+  const W = cards[0].offsetWidth;
+  const A = fh.clientWidth;
+  const step = n > 1 ? Math.min(W * 0.56, (A - W * 1.25) / (n - 1)) : 0;
+  const ang = Math.min(4.5, 40 / Math.max(n, 1));
+  const R = 900;
+  cards.forEach((c, i) => {
+    const rel = i - (n - 1) / 2;
+    const x = rel * step;
+    const y = (x * x) / (2 * R) + Math.abs(rel) * 0.6;
+    const r = rel * ang * Math.min(1, step / (W * 0.4));
+    c.style.left = `calc(50% - ${W / 2}px)`;
+    c.style.zIndex = String(i + 1);
+    c.style.setProperty('--x', x.toFixed(1) + 'px');
+    c.style.setProperty('--y', y.toFixed(1) + 'px');
+    c.style.setProperty('--r', r.toFixed(2) + 'deg');
+  });
+}
+window.addEventListener('resize', layoutHand);
+
+// ---------- flights ----------
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function flyEl(html, from, to, { dur = 460, delay = 0, r0 = 0, r1 = 0, onDone, flipTo } = {}) {
+  if (reduceMotion || !from || !to) { onDone?.(); return; }
+  const el = document.createElement('div');
+  el.className = 'flyer';
+  el.innerHTML = html;
+  const tw = to.width, th = to.height;
+  Object.assign(el.style, { left: to.left + 'px', top: to.top + 'px', width: tw + 'px', height: th + 'px' });
+  document.body.appendChild(el);
+  const card = el.firstElementChild;
+  card.style.setProperty('--cw', tw + 'px');
+  card.style.setProperty('--ch', th + 'px');
+  const dx = from.left + from.width / 2 - (to.left + tw / 2);
+  const dy = from.top + from.height / 2 - (to.top + th / 2);
+  const s = Math.max(0.25, from.width / tw);
+  const lift = Math.min(-40, -Math.hypot(dx, dy) * 0.18);
+  const anim = el.animate([
+    { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(${r0}deg)`, opacity: 0.9 },
+    { transform: `translate(${dx * 0.45}px, ${dy * 0.45 + lift}px) scale(${(s + 1.15) / 2}) rotate(${(r0 + r1) / 2 + 8}deg)`, opacity: 1, offset: 0.5 },
+    { transform: `translate(0, 0) scale(1) rotate(${r1}deg)`, opacity: 1 },
+  ], { duration: dur, delay, easing: 'cubic-bezier(.25,.7,.3,1)', fill: 'backwards' });
+  if (flipTo) setTimeout(() => { el.innerHTML = flipTo; const c2 = el.firstElementChild; c2.style.setProperty('--cw', tw + 'px'); c2.style.setProperty('--ch', th + 'px'); }, delay + dur * 0.5);
+  anim.onfinish = () => { el.remove(); onDone?.(); };
+}
+const rectOf = (el) => (el ? el.getBoundingClientRect() : null);
+function seatRect(pid) {
+  const el = document.querySelector(`.seat2[data-pid="${CSS.escape(pid)}"] .av2`);
+  return rectOf(el);
+}
+
+function burst(text, color) {
+  if (reduceMotion) return;
+  const el = document.createElement('div');
+  el.className = 'burst';
+  el.textContent = text;
+  if (color) el.style.setProperty('--bc', color);
+  (document.getElementById('arena') || document.body).appendChild(el);
+  setTimeout(() => el.remove(), 1300);
+}
+
+/** Compare the new view with the last one and animate what changed. */
+function animateGame(v) {
+  const g = v?.game;
+  if (!g || S.screen !== 'game') { S.anim = null; return; }
+  const prev = S.anim && S.anim.gid === g.gid ? S.anim : { gid: g.gid, counts: {}, top: null, hand: new Set(), clash: {}, deal: true };
+  const deck = rectOf(document.querySelector('#deck .card:last-child'));
+  const discardCard = document.querySelector('#discard .topcard');
+  const discRect = rectOf(discardCard);
+
+  // A new card on the pile flies in from whoever played it.
+  if (prev.top && prev.top !== g.top.id && discardCard) {
+    const by = g.lastPlay?.by;
+    let from = by === v.you ? S.lastPlayRect : by ? seatRect(by) : null;
+    if (!from) from = rectOf(document.getElementById('fanhand')) || deck;
+    discardCard.style.visibility = 'hidden';
+    const rot = hashRot(g.top.id);
+    flyEl(cardHtml(g.top), from, discRect, { r0: by === v.you ? 0 : 180, r1: rot, dur: 430, onDone: () => { discardCard.style.visibility = ''; discardCard.classList.add('landed'); } });
+    if (g.top.v === 'skip') burst('SKIP!', FELT[g.color]);
+    else if (g.top.v === 'rev') burst('REVERSE!', FELT[g.color]);
+    else if (g.top.v === 'd2') burst('+2', FELT[g.color]);
+    else if (g.top.v === 'd4') burst('+4', '#fff');
+    else if (g.top.v === 'wild') burst(E.COLOR_NAMES[g.color] + '!', FELT[g.color]);
+  }
+  S.lastPlayRect = null;
+
+  // Cards drawn (or dealt) fly from the deck to the player.
+  let stagger = 0;
+  for (const p of g.players) {
+    if (p.id === v.you) continue;
+    const before = prev.deal ? 0 : prev.counts[p.id] ?? p.count;
+    const gained = Math.min(p.count - before, 7);
+    const gap = prev.deal ? 35 : 80;
+    const to = seatRect(p.id);
+    for (let i = 0; i < gained; i++) flyEl(backHtml(), deck, to, { delay: (stagger++) * gap, dur: 360, r1: hashRot(p.id + i, 40) });
+  }
+  const fh = document.getElementById('fanhand');
+  if (fh) {
+    const els = [...fh.children];
+    els.forEach((el) => {
+      const id = el.dataset.id;
+      if (!prev.deal && prev.hand.has(id)) return;
+      if (prev.deal || prev.hand.size || !prev.top) {
+        el.style.visibility = 'hidden';
+        const c = (g.hand || []).find((x) => x.id === id);
+        flyEl(backHtml(), deck, rectOf(el), { delay: (stagger++) * (prev.deal ? 35 : 90), dur: 420, flipTo: cardHtml(c), r1: parseFloat(el.style.getPropertyValue('--r')) || 0, onDone: () => { el.style.visibility = ''; } });
+      }
+    });
+  }
+
+  // Someone called CLASH!
+  for (const p of g.players) {
+    if (p.clash && !prev.clash[p.id] && !prev.deal) burst(p.id === v.you ? 'CLASH!' : `${p.name}: CLASH!`, '#ff4d6d');
+  }
+  if (g.turn === v.you && prev.turn !== v.you && g.phase === 'play') { try { navigator.vibrate?.(60); } catch {} }
+
+  S.anim = {
+    gid: g.gid,
+    counts: Object.fromEntries(g.players.map((p) => [p.id, p.count])),
+    top: g.top.id,
+    hand: new Set((g.hand || []).map((c) => c.id)),
+    clash: Object.fromEntries(g.players.map((p) => [p.id, p.clash])),
+    turn: g.turn,
+    deal: false,
+  };
+  S.anim.topCard = g.top;
 }
 
 function renderModal() {
@@ -487,7 +642,11 @@ function renderModal() {
   document.querySelector('.confetti')?.remove();
   const v = S.view;
   let html = '';
-  if (S.pendingWild) {
+  if (S.modal === 'rules') {
+    html = `<div class="modal panel col rules"><h3 style="margin:0">How to play Color Clash</h3>${RULES_HTML}
+      <p class="muted" style="margin:0;font-size:14px">The round button by your hand is the <b>CLASH!</b> button. It lights up when you're down to 2 cards.</p>
+      <button class="btn primary" data-act="closeModal">Got it</button></div>`;
+  } else if (S.pendingWild) {
     html = `<div class="modal panel col"><h3 style="margin:0;text-align:center">Choose a color</h3><div class="picker">
       ${E.COLORS.map((c) => `<button class="c-${c}" data-act="pickColor" data-color="${c}">${E.COLOR_NAMES[c]}</button>`).join('')}</div>
       <button class="btn ghost" data-act="cancelWild">Cancel</button></div>`;
@@ -537,11 +696,12 @@ function confetti(key) {
 
 // ---------- events ----------
 document.addEventListener('click', async (e) => {
-  const cardEl = e.target.closest('.hand .card.ok');
+  const cardEl = e.target.closest('#fanhand .card.ok');
   if (cardEl) {
     const id = cardEl.dataset.id;
     const card = S.view?.game?.hand?.find((c) => c.id === id);
     if (!card) return;
+    S.lastPlayRect = cardEl.getBoundingClientRect();
     if (card.c === 'wild') { S.pendingWild = id; renderModal(); return; }
     act({ type: 'play', cardId: id });
     return;
@@ -559,6 +719,7 @@ document.addEventListener('click', async (e) => {
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Color Clash with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
     case 'closeModal': S.modal = null; renderModal(); break;
+    case 'rules': S.modal = 'rules'; renderModal(); break;
     case 'addBot': act({ type: 'addBot' }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
     case 'start': act({ type: 'start' }); break;
