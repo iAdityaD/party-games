@@ -81,3 +81,30 @@ E.apply(h, 'a', { type: 'roll' }, always(6));
 assert.equal(h.phase, 'wait');
 assert.ok(h.events.at(-1).three6);
 console.log('ludo rules ok');
+// Portals.
+{
+  const g = E.newGame([1, 2, 3, 4, 5].map((i) => ({ id: 'p' + i, name: 'P' + i })));
+  assert.equal(g.portals, true, 'portals default on for 5+ players');
+  assert.equal(E.newGame([{ id: 'a' }, { id: 'b' }]).portals, false, 'portals default off for 2-4');
+  const out = E.portalOut(g.K);
+  g.turn = 0; g.players[0].pieces = [E.PORTAL_IN - 4, -1, -1];
+  const victim = g.players[2];
+  const L = E.trackLen(g.K);
+  const exitAbs = E.absOf(g, 0, out);
+  assert.ok(!E.isSafeAbs(g.K, exitAbs));
+  victim.pieces[0] = (exitAbs - (13 * victim.arm + E.START_LOCAL) + L) % L;
+  E.apply(g, 'p1', { type: 'roll' }, always(4));
+  assert.ok(E.apply(g, 'p1', { type: 'move', j: 0 }).ok);
+  assert.equal(g.players[0].pieces[0], out, 'teleported to the exit');
+  assert.equal(victim.pieces[0], -1, 'enemy on the exit is defeated');
+  assert.equal(g.events.at(-1).portal, E.PORTAL_IN);
+  // another color landing on red's portal square just stops there
+  const redPortal = E.absOf(g, 0, E.PORTAL_IN);
+  const rel = (redPortal - (13 * g.players[1].arm + E.START_LOCAL) + L) % L;
+  g.turn = 1; g.phase = 'roll'; g.players[1].pieces = [rel - 2, -1, -1];
+  E.apply(g, 'p2', { type: 'roll' }, always(2));
+  assert.ok(E.apply(g, 'p2', { type: 'move', j: 0 }).ok);
+  assert.equal(g.players[1].pieces[0], rel, "a portal only works for its own color");
+  for (const K of [4, 6, 8]) { const o = E.portalOut(K); assert.ok(o < 13 * K - 2 - 6 && !E.isSafeAbs(K, (E.START_LOCAL + o) % (13 * K))); }
+  console.log('portals ok');
+}

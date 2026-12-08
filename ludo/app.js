@@ -16,6 +16,7 @@ const RULES_HTML = `<ul>
   <li>Land on an enemy knight to <b>defeat it</b>: it goes back to its castle. Squares with a <b>shield</b> are safe, so nobody can be defeated there.</li>
   <li>You roll again after a <b>6</b>, after defeating a knight, and when a knight reaches the keep. Three 6s in a row and your turn ends.</li>
   <li>You have <b>20 seconds</b> to roll and 20 to move. If time runs out, the game rolls or moves for you. When only one move is possible, it's made for you.</li>
+  <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path. Land on it <b>exactly</b> and your knight teleports to the matching marked square about a third of a lap ahead. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
   <li>The board grows with the number of players: 4 paths for up to 4 players, 6 for 5–6, and 8 for 7–8.</li>
 </ul>`;
 
@@ -47,6 +48,7 @@ const S = {
   soloTotal: 4,
   soloPieces: 0,
   soloAnim: true,
+  soloPortals: null,
 };
 
 // ---------- utilities ----------
@@ -131,12 +133,13 @@ function hostAction(cid, a) {
     case 'setting':
       if (!isHost || (hs.phase !== 'lobby' && a.key !== 'anim')) return;
       if (a.key === 'anim') { hs.settings.anim = !!a.value; if (hs.game) hs.game.fast = !hs.settings.anim; return changed(); }
+      if (a.key === 'portals') hs.settings.portals = a.value == null ? null : !!a.value;
       if (a.key === 'pieces') hs.settings.pieces = Math.max(0, Math.min(4, Number(a.value) || 0));
       return changed();
     case 'start':
     case 'again':
       if (!isHost || hs.seats.length < 2) return;
-      hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0, fast: hs.settings.anim === false });
+      hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0, fast: hs.settings.anim === false, portals: hs.settings.portals ?? null });
       hs.phase = 'play';
       return changed();
     case 'lobby':
@@ -259,13 +262,19 @@ function requireName() {
   return n;
 }
 
-function startSolo(bots, pieces, anim = true) {
+function portalChips(val, n, act) {
+  const auto = E.portalsDefault(n);
+  const b = (v, label, on) => `<button class="chipbtn wide ${on ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`;
+  return `<div class="optblock"><div class="optlab"><b>Portals</b><span class="muted">Land exactly on your rune circle to jump ahead</span></div><div class="chips">${b('a', `Auto · ${auto ? 'On' : 'Off'}`, val == null)}${b('1', '🌀 On', val === true)}${b('0', 'Off', val === false)}</div></div>`;
+}
+function startSolo(bots, pieces, anim = true, portals = null) {
   if (!requireName()) return;
   leaveRoom(false);
   S.mode = 'solo';
   S.hs = freshHostState('SOLO');
   S.hs.settings.pieces = pieces;
   S.hs.settings.anim = anim;
+  S.hs.settings.portals = portals;
   for (let i = 0; i < bots; i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
   hostAction(S.myId, { type: 'start' });
   keepAwake(true);
@@ -433,6 +442,7 @@ function menuHtml() {
           <div class="chips">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="chipbtn ${k === S.soloTotal ? 'on' : ''}" data-act="soloTotal" data-v="${k}">${k}</button>`).join('')}</div></div>
         <div class="optblock"><div class="optlab"><b>Knights each</b></div>${piecesChips(S.soloPieces, S.soloTotal, 'soloPieces')}</div>
         <div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div><div class="chips"><button class="chipbtn wide ${S.soloAnim ? 'on' : ''}" data-act="soloAnim" data-v="1">✨ On</button><button class="chipbtn wide ${!S.soloAnim ? 'on' : ''}" data-act="soloAnim" data-v="0">⚡ Off</button></div></div>
+        ${portalChips(S.soloPortals, S.soloTotal, 'soloPortals')}
         <button class="btn violet" data-act="solo">Play vs bots</button>
       </div>
     </div>
@@ -467,7 +477,7 @@ function lobbyHtml(v) {
       ${isHost ? stepper('total', total, Math.max(2, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? `Open seats wait for friends to join` : 'A friend who joins takes a bot\'s seat') : `<h3 style="margin:0">Players (${n}/${total})</h3>`}
       <div class="col" style="gap:8px">${seats}</div>
-      ${isHost ? `<div class="optblock"><div class="optlab"><b>Knights each</b><span class="muted">Auto picks 4 for up to 4 players, 3 for 5–6, 2 for 7–8</span></div>${piecesChips(v.settings.pieces || 0, Math.max(2, n), 'pieces')}</div><div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div><div class="chips"><button class="chipbtn wide ${(v.settings.anim !== false) ? 'on' : ''}" data-act="animSet" data-v="1">✨ On</button><button class="chipbtn wide ${!(v.settings.anim !== false) ? 'on' : ''}" data-act="animSet" data-v="0">⚡ Off</button></div></div>` : ''}
+      ${isHost ? `<div class="optblock"><div class="optlab"><b>Knights each</b><span class="muted">Auto picks 4 for up to 4 players, 3 for 5–6, 2 for 7–8</span></div>${piecesChips(v.settings.pieces || 0, Math.max(2, n), 'pieces')}</div><div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div><div class="chips"><button class="chipbtn wide ${(v.settings.anim !== false) ? 'on' : ''}" data-act="animSet" data-v="1">✨ On</button><button class="chipbtn wide ${!(v.settings.anim !== false) ? 'on' : ''}" data-act="animSet" data-v="0">⚡ Off</button></div></div>${portalChips(v.settings.portals ?? null, Math.max(2, n), 'portalSet')}` : ''}
       <p class="muted" style="margin:0;font-size:14px">Board: ${E.armsFor(Math.max(2, n))} paths · ${pcs} knight${pcs > 1 ? 's' : ''} each</p>
       ${isHost ? `<button class="btn primary" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`}</button>
         ${open && n >= 2 ? `<p class="muted" style="margin:0;font-size:13px;text-align:center">${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.</p>` : ''}`
@@ -611,6 +621,16 @@ function measureBoard() {
     Object.assign(el.style, { left: px(c.x) - r + 'px', top: py(c.y) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' });
     under.prepend(el);
   }
+  // portals: spinning rune rings (HTML, GPU-animated)
+  under.querySelectorAll('.portal-ring').forEach((e) => e.remove());
+  if (b.g.portals) b.g.players.forEach((p, pi) => {
+    const c = b.G.pieceXY(pi, E.PORTAL_IN, 0);
+    const r = SQ * 0.5 * b.k;
+    const el = document.createElement('i');
+    el.className = 'portal-ring';
+    Object.assign(el.style, { left: px(c.x) - r + 'px', top: py(c.y) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px', borderColor: colorOf(p.color) });
+    under.prepend(el);
+  });
   b.st.forEach((arr, pi) => arr.forEach((_, j) => draw(pi, j)));
   updateHighlights();
 }
@@ -868,8 +888,8 @@ async function animateEvent(ev) {
   const s = b.st[pi][j];
   if (ev.out) await animRevive(pi, j, color);
   else {
-    const last = ev.to;
-    const stepsEnd = ev.caps.length ? last - 1 : last;
+    const last = ev.portal ?? ev.to;
+    const stepsEnd = ev.caps.length && ev.portal == null ? last - 1 : last;
     for (let pos = ev.from + 1; pos <= stepsEnd; pos++) {
       const t = spot(pi, pos, j);
       const fin = pos === E.finishPos(g.K);
@@ -877,12 +897,39 @@ async function animateEvent(ev) {
       await hop(pi, j, { ...t, sc: fin ? 1.1 : 1 }, fin ? { lift: SQ * 1.4, ms: 380 } : {});
       S.disp[pi][j] = pos;
     }
+    if (ev.portal != null) await animTeleport(pi, j, ev.caps.length ? ev.to - 1 : ev.to, color);
     if (ev.caps.length) await animDuel(ev, color);
   }
   S.disp[pi][j] = ev.to;
   if (ev.home) await animHome(pi, j, color);
   s.arm = 12;
   await layoutAll(true);
+}
+
+async function animTeleport(pi, j, pos, color) {
+  const s = S.board.st[pi][j];
+  const t = spot(pi, pos, j);
+  sfx.portal();
+  const f0 = s.flip;
+  // swirl at the portal, knight spins down into it
+  if (fxOn()) {
+    const sw = fx('swirl', s.x, s.y, SQ * 2.2, SQ * 2.2, { '--c': color });
+    play(sw, [{ transform: 'rotate(0) scale(.3)', opacity: 0 }, { transform: 'rotate(240deg) scale(1)', opacity: 1, offset: 0.45 }, { transform: 'rotate(560deg) scale(.2)', opacity: 0 }], 700, 'ease-in-out');
+  }
+  await tween(420, (e) => { s.sc = 1 - e * 0.9; s.lift = e * SQ * 0.3; s.flip = f0 * Math.cos(Math.PI * 5 * e); s.op = 1 - e * e; draw(pi, j); }, (x) => x * x);
+  s.x = t.x; s.y = t.y; s.lift = 0; S.disp[pi][j] = pos;
+  bringToFront(pi, j);
+  draw(pi, j);
+  await wait(120);
+  // reappear with a flash at the exit
+  if (fxOn()) {
+    const fl = fx('flash', t.x, t.y, SQ * 2.8, SQ * 2.8);
+    play(fl, [{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], 450);
+    ringPulse(t.x, t.y, color, SQ * 1.3, 550);
+    sparks(t.x, t.y - SQ * 0.3, ['#fff', color, '#c9b8ff'], 10, SQ * 1.1);
+  }
+  await tween(380, (e) => { s.sc = e < 0.7 ? 0.1 + (e / 0.7) * 1.05 : 1.15 - ((e - 0.7) / 0.3) * 0.15; s.flip = f0 * Math.cos(Math.PI * 4 * (1 - e)); s.op = Math.min(1, e * 2); draw(pi, j); }, easeOut);
+  s.sc = 1; s.flip = f0; s.op = 1; draw(pi, j);
 }
 
 async function animRevive(pi, j, color) {
@@ -1053,7 +1100,9 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   switch (t.dataset.act) {
-    case 'solo': startSolo(S.soloTotal - 1, S.soloPieces, S.soloAnim); break;
+    case 'solo': startSolo(S.soloTotal - 1, S.soloPieces, S.soloAnim, S.soloPortals); break;
+    case 'soloPortals': S.soloPortals = t.dataset.v === 'a' ? null : t.dataset.v === '1'; render(); break;
+    case 'portalSet': act({ type: 'setting', key: 'portals', value: t.dataset.v === 'a' ? null : t.dataset.v === '1' }); break;
     case 'soloTotal': S.soloTotal = Number(t.dataset.v); render(); break;
     case 'soloPieces': S.soloPieces = Number(t.dataset.v); render(); break;
     case 'animToggle': { const on = !!S.view?.game?.fast; act({ type: 'setting', key: 'anim', value: on }); toast(on ? 'Animations on' : 'Animations off: fast moves'); break; }

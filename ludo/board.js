@@ -1,6 +1,6 @@
 // Board geometry and SVG drawing for Ludo Knights.
 // Coordinates are in board units; one square is S units wide.
-import { COLORS, START_LOCAL, STAR_LOCAL, trackLen, finishPos } from './engine.js';
+import { COLORS, START_LOCAL, STAR_LOCAL, trackLen, finishPos, PORTAL_IN, portalOut } from './engine.js';
 
 export const S = 10;
 const TAU = Math.PI * 2;
@@ -127,6 +127,20 @@ export function boardSvg(g, G, myIdx) {
       if (extra === 'star' || (extra === 'start')) h += shieldMark(c.x, c.y, c.rot, extra === 'start' ? '#ffffffcc' : '#8a7f62');
       if (local === 6 && col) h += arrowIn(c.x, c.y, c.rot, shade(col, -0.2));
     }
+  }
+  // portals: a rune circle on each color's portal, and a matching marker on its exit
+  if (g.portals) {
+    const L = trackLen(K), out = portalOut(K);
+    g.players.forEach((p) => {
+      const col = COLORS[p.color];
+      const a = G.track((13 * p.arm + START_LOCAL + PORTAL_IN) % L);
+      const b = G.track((13 * p.arm + START_LOCAL + out) % L);
+      h += `<g class="portal"><circle cx="${f1(a.x)}" cy="${f1(a.y)}" r="${f1(S * 0.44)}" fill="${shade(col, -0.25)}" stroke="${col}" stroke-width="1"/>`;
+      h += `<circle cx="${f1(a.x)}" cy="${f1(a.y)}" r="${f1(S * 0.28)}" fill="none" stroke="#fff" stroke-width=".6" stroke-dasharray="1.2 1"/>`;
+      h += `<path d="M0 -2.2 L.6 -.6 L2.2 0 L.6 .6 L0 2.2 L-.6 .6 L-2.2 0 L-.6 -.6 Z" fill="#fff" transform="translate(${f1(a.x)} ${f1(a.y)})"/></g>`;
+      h += `<g class="portal-exit"><rect x="${f1(b.x - S * 0.4)}" y="${f1(b.y - S * 0.4)}" width="${f1(S * 0.8)}" height="${f1(S * 0.8)}" rx="2" fill="none" stroke="${col}" stroke-width="1.3" stroke-dasharray="2 1.2" transform="rotate(${f1(b.rot)} ${f1(b.x)} ${f1(b.y)})"/>`;
+      h += `<path d="M0 -2.2 L.6 -.6 L2.2 0 L.6 .6 L0 2.2 L-.6 .6 L-2.2 0 L-.6 -.6 Z" fill="${col}" transform="translate(${f1(b.x)} ${f1(b.y)})"/></g>`;
+    });
   }
   // central keep: K-gon split into colored triangles
   const Rv = G.r0 / Math.cos(Math.PI / K);

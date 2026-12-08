@@ -25,6 +25,20 @@ export const finishPos = (K) => 13 * K + 4;
 export const START_LOCAL = 8;
 export const STAR_LOCAL = 3;
 
+/** Portals: one per color, at the same spot along every color's own path (fair for all).
+ *  Landing exactly on your own portal jumps you about a third of a lap ahead. */
+export const PORTAL_IN = 10;
+export const portalsDefault = (n) => n >= 5;
+export function portalOut(K) {
+  const L = trackLen(K);
+  const entries = new Set();
+  for (let a = 0; a < K; a++) entries.add((13 * a + START_LOCAL + PORTAL_IN) % L);
+  let out = PORTAL_IN + Math.round(L / 3);
+  // never on a safe square or on another color's portal, and always before the home stretch
+  while (out < L - 8 && (isSafeAbs(K, (START_LOCAL + out) % L) || [...Array(K)].some((_, a) => entries.has((13 * a + START_LOCAL + out) % L)))) out++;
+  return out;
+}
+
 export function isSafeAbs(K, abs) {
   const local = abs % 13;
   return local === START_LOCAL || local === STAR_LOCAL;
@@ -50,6 +64,7 @@ export function newGame(seats, settings = {}) {
     gid: Math.random().toString(36).slice(2, 9),
     K, pc, players,
     fast: !!settings.fast,
+    portals: settings.portals == null ? portalsDefault(n) : !!settings.portals,
     turn: Math.floor(Math.random() * n),
     phase: 'roll', // roll | move | wait | over
     dice: null,
@@ -80,7 +95,7 @@ export function animMs(g, ev) {
   if (g.fast) return ev.kind === 'roll' ? 350 : 300;
   if (ev.kind === 'roll') return 950 + (ev.noMove || ev.three6 ? 500 : 0);
   if (ev.kind === 'move') {
-    let ms = ev.out ? 1100 : Math.max(1, ev.to - ev.from) * STEP_MS + 150;
+    let ms = ev.out ? 1100 : Math.max(1, (ev.portal ?? ev.to) - ev.from) * STEP_MS + 150 + (ev.portal != null ? 1000 : 0);
     if (ev.caps?.length) ms += 2100;
     if (ev.home) ms += 1300;
     return ms;
@@ -95,7 +110,9 @@ export function legalMoves(g, pi, d) {
   p.pieces.forEach((pos, j) => {
     if (pos === F) return;
     if (pos === -1) { if (d === 6) out.push({ j, from: -1, to: 0 }); return; }
-    if (pos + d <= F) out.push({ j, from: pos, to: pos + d });
+    if (pos + d > F) return;
+    if (g.portals && pos + d === PORTAL_IN) out.push({ j, from: pos, to: portalOut(g.K), portal: PORTAL_IN });
+    else out.push({ j, from: pos, to: pos + d });
   });
   return out;
 }
@@ -161,7 +178,7 @@ function doMove(g, j) {
     });
   }
   const home = m.to === F;
-  const ev = pushEvent(g, { kind: 'move', who: pi, j, from: m.from, to: m.to, out: m.from === -1, caps, home });
+  const ev = pushEvent(g, { kind: 'move', who: pi, j, from: m.from, to: m.to, out: m.from === -1, caps, home, portal: m.portal ?? null });
   g.movable = [];
   if (p.pieces.every((x) => x === F)) {
     g.phase = 'over';
@@ -237,6 +254,7 @@ export function scoreMove(g, pi, m) {
   }
   if (abs >= 0 && isSafeAbs(g.K, abs)) s += 14;
   if (m.from <= L - 2 && m.to > L - 2) s += 30;
+  if (m.portal != null) s += 25;
   const fromAbs = absOf(g, pi, m.from);
   const before = threatsAt(g, pi, fromAbs);
   const after = threatsAt(g, pi, abs);
