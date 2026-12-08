@@ -298,7 +298,7 @@ async function createRoom() {
     keepAwake(true);
     changed();
   } catch (e) {
-    toast('Could not create a room: ' + (e.message || e.type || e), 4000);
+    toast("Couldn't open a room. Check your internet and try again.", 4000);
   } finally { S.busy = false; render(); }
 }
 

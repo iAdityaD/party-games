@@ -67,7 +67,7 @@ export class Room {
       const opts = { debug: 1, ...(window.DOODLEBOP_PEER_OPTS || {}) };
       const p = id ? new Peer(id, opts) : new Peer(opts);
       let opened = false;
-      const t = setTimeout(() => { if (!opened) { p.destroy(); reject(Object.assign(new Error('Could not reach the matchmaking server'), { type: 'timeout' })); } }, 15000);
+      const t = setTimeout(() => { if (!opened) { p.destroy(); reject(Object.assign(new Error("Couldn't connect. Check your internet and try again."), { type: 'timeout' })); } }, 15000);
       p.on('open', () => { opened = true; clearTimeout(t); resolve(p); });
       p.on('error', (err) => {
         if (!opened) { clearTimeout(t); p.destroy(); reject(err); }
