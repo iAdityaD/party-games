@@ -1,0 +1,48 @@
+/* Color Clash theme: neon arcade at night. */
+:root {
+  --bg: #07060f; --bg2: #110d22; --panel: #140f2a; --line: #3b2a6b; --ink: #f6f2ff; --muted: #a99fd0;
+  --accent: #ff2bd6; --accent2: #00e5ff; --neon1: #ff2bd6; --neon2: #00e5ff; --neon3: #b6ff3b;
+  --display: "Bungee", var(--font);
+}
+body { background: radial-gradient(900px 500px at 50% -10%, #3a0b55 0%, transparent 60%), radial-gradient(700px 500px at 110% 100%, #003b4f 0%, transparent 60%), var(--bg); }
+/* neon grid floor */
+body::before { content: ""; position: fixed; left: -50%; right: -50%; bottom: -10vh; height: 55vh; z-index: -1; pointer-events: none;
+  background: linear-gradient(transparent 0 calc(100% - 2px), #ff2bd655 0) 0 0 / 100% 44px, linear-gradient(90deg, transparent 0 calc(100% - 2px), #00e5ff44 0) 0 0 / 60px 100%;
+  transform: perspective(320px) rotateX(62deg); transform-origin: 50% 100%; -webkit-mask: linear-gradient(transparent, #000 60%); mask: linear-gradient(transparent, #000 60%);
+  animation: gridrun 1.6s linear infinite; }
+@keyframes gridrun { to { background-position: 0 44px, 0 0; } }
+/* scanlines */
+body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 200; background: repeating-linear-gradient(#0000 0 3px, #ffffff06 3px 4px); }
+
+header.bar .title { font-family: var(--display); font-weight: 400; font-size: 17px; color: #fff; text-shadow: 0 0 6px var(--neon1), 0 0 16px var(--neon1); animation: flicker 6s infinite; }
+@keyframes flicker { 0%, 92%, 96%, 100% { opacity: 1; } 93%, 95% { opacity: .55; } }
+.hero h1 { font-family: var(--display); font-weight: 400; letter-spacing: .01em; color: #fff; text-shadow: 0 0 8px var(--neon1), 0 0 22px var(--neon1), 0 0 44px #ff2bd677; }
+.hero h1 b { background: none; -webkit-background-clip: initial; background-clip: initial; color: #eaffff; text-shadow: 0 0 8px var(--neon2), 0 0 22px var(--neon2), 0 0 44px #00e5ff77; }
+.panel h3, .modal h3, .winner h2, .code-big, .banner, details.rules summary { font-family: var(--display); font-weight: 400; letter-spacing: .02em; }
+.panel h3 { color: #fff; text-shadow: 0 0 10px #00e5ff99; }
+.panel { background: linear-gradient(180deg, #17123099, #0c0a1c cc); background: #120e27d9; border: 1.5px solid #ff2bd655; box-shadow: inset 0 0 0 1px #00e5ff1f, 0 0 26px #ff2bd61f, 0 10px 30px #0009; backdrop-filter: blur(4px); }
+.btn { border-color: #3b2a6b; }
+.btn.primary { background: linear-gradient(135deg, #ff2bd6, #ff5a36); box-shadow: 0 0 0 2px #ffffff22 inset, 0 0 18px #ff2bd6aa, 0 6px 0 #6b0f5c; text-shadow: 0 1px 0 #0005; }
+.btn.violet { background: linear-gradient(135deg, #00e5ff, #6a4bff); box-shadow: 0 0 0 2px #ffffff22 inset, 0 0 18px #00e5ffaa, 0 6px 0 #102c6b; }
+.btn.primary:active, .btn.violet:active { box-shadow: 0 0 12px currentColor; }
+.field { background: #0b0919; border-color: #3b2a6b; }
+.field:focus { border-color: var(--neon2); box-shadow: 0 0 0 3px #00e5ff33; }
+.code-big { color: #fff; text-shadow: 0 0 10px var(--neon2), 0 0 24px var(--neon2); letter-spacing: .14em; }
+.qr { box-shadow: 0 0 0 3px var(--neon1), 0 0 24px #ff2bd699; }
+.chipbtn { background: #0b0919; border-color: #3b2a6b; }
+.chipbtn.on { background: linear-gradient(135deg, #b6ff3b, #00e5ff); color: #06111a; border-color: #eaffff; box-shadow: 0 0 18px #00e5ffaa, 0 4px 0 #0a4a55; }
+.seat { background: #0b0919; border-color: #2c2152; }
+.tag.host { background: #b6ff3b22; color: var(--neon3); }
+
+/* table */
+.felt2 { box-shadow: 0 0 30px color-mix(in srgb, var(--felt) 45%, transparent), inset 0 0 40px color-mix(in srgb, var(--felt) 25%, transparent); border-color: color-mix(in srgb, var(--felt) 70%, #fff); }
+.cycle path { filter: drop-shadow(0 0 4px var(--felt)); }
+.banner { font-size: 20px; }
+.banner.mine { color: #fff; text-shadow: 0 0 8px var(--neon2), 0 0 20px var(--neon2); }
+.av2 { box-shadow: 0 0 12px #0008; }
+.clashbtn { font-family: var(--display); }
+.clashbtn span { font-weight: 400; font-size: 13px; }
+.burst { font-family: var(--display); font-weight: 400; -webkit-text-stroke: 0; text-shadow: 0 0 8px var(--bc, #fff), 0 0 24px var(--bc, #fff), 0 0 2px #fff; color: #fff; }
+.colorchip2 { border-color: color-mix(in srgb, var(--felt) 60%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--felt) 40%, transparent); }
+.modal.panel { border-color: #00e5ff66; }
+@media (prefers-reduced-motion: reduce) { body::before, header.bar .title { animation: none; } }

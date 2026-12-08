@@ -2,17 +2,20 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#14111f">
 <title>Color Clash: card game for 1 to 8 players</title>
 <meta name="description" content="Color Clash is a free color-matching card game for 1 to 8 players on any device. Create a room, share the link, play with friends or bots.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='18' y='6' width='64' height='88' rx='12' fill='%23ff5a36' stroke='white' stroke-width='6'/><text x='50' y='64' font-size='40' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='900'>✦</text></svg>">
 <link rel="stylesheet" href="../shared/ui.css">
 <link rel="stylesheet" href="cards.css">
+<link rel="stylesheet" href="../shared/fonts/fonts.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <div id="app"><div class="screen" style="place-items:center;justify-content:center"><p class="muted">Loading…</p></div></div>
 <div class="toast-wrap" id="toasts"></div>
+<script src="../shared/keyboard.js"></script>
 <script src="../shared/vendor/peerjs.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>

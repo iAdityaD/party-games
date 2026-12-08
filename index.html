@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#ffd84d">
 <title>Party Games: play together on any device</title>
 <meta name="description" content="Free browser party games for 1 to 8 players on phones, tablets and laptops. No sign-up: create a room, share the link, play!">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎉</text></svg>">
+<link rel="stylesheet" href="shared/fonts/fonts.css">
 <style>
   :root {
     --ink: #1b1530; --cream: #fff6dc; --sun: #ffd84d; --ember: #ff5a36; --tide: #2f80ff; --moss: #2bb673; --grape: #7c5cff; --pink: #ff4d9d;
@@ -115,7 +116,29 @@
   footer { margin-top: 26px; text-align: center; font-size: 13px; font-weight: 700; color: #4a4166; }
   @media (max-width: 520px) { .how { grid-template-columns: 1fr; } .step { display: flex; align-items: center; gap: 12px; text-align: left; } .step .e { font-size: 30px; } .step b { margin: 0; } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+
+  /* ---------- each card hints at its game's theme ---------- */
+  .t-neon { background: radial-gradient(400px 200px at 50% 0, #3a0b55, transparent 70%), #0d0a1c; color: #f6f2ff; }
+  .t-neon h2 { font-family: "Bungee", var(--font); font-weight: 400; font-size: 30px; color: #fff; text-shadow: 0 0 6px #ff2bd6, 0 0 18px #ff2bd6; }
+  .t-neon p { color: #c9c0ee; }
+  .t-neon .go { background: linear-gradient(135deg, #ff2bd6, #ff5a36); box-shadow: 0 0 16px #ff2bd6aa, 0 5px 0 var(--ink); }
+  .t-neon .stage { border-color: #ff2bd6; box-shadow: 0 0 18px #ff2bd666, inset 0 0 18px #00e5ff33; }
+  .t-sketch { background-color: #fffdf4; background-image: linear-gradient(90deg, transparent 0 30px, #ff8fa366 30px 32px, transparent 32px), repeating-linear-gradient(#0000 0 27px, #9ec5ff66 27px 28px); border-radius: 255px 24px 225px 24px / 24px 225px 24px 255px; }
+  .t-sketch h2 { font-family: "Permanent Marker", var(--font); font-weight: 400; transform: rotate(-1.5deg); }
+  .t-sketch p { font-family: "Patrick Hand", var(--font); font-size: 18px; font-weight: 400; }
+  .t-sketch .go { font-family: "Patrick Hand", var(--font); font-weight: 400; font-size: 20px; border-radius: 255px 12px 225px 12px / 12px 225px 12px 255px; }
+  .t-cinema { background: linear-gradient(90deg, #0006, transparent 15%, transparent 85%, #0006), repeating-linear-gradient(90deg, #5c0a14 0 14px, #7a1020 14px 24px, #4a0810 24px 36px); color: #fff4e6; }
+  .t-cinema h2 { font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 42px; letter-spacing: .04em; color: #ffd166; text-shadow: 0 3px 0 #0008; }
+  .t-cinema p { color: #f3d9cf; }
+  .t-cinema .go { background: linear-gradient(180deg, #ef4a56, #c1121f) padding-box, repeating-linear-gradient(90deg, #fff4e6 0 8px, #e63946 8px 16px) border-box; border: 4px solid transparent; font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 22px; letter-spacing: .08em; }
+  .t-cinema .stage { border-color: #ffd166; box-shadow: 0 0 0 3px #3a0710, 0 0 0 5px #ffd16677; }
+  .t-castle { background: linear-gradient(#0000 0 30px, #0005 30px 32px) 0 0 / 100% 32px, linear-gradient(90deg, #0000 0 62px, #0005 62px 64px) 0 0 / 64px 64px, linear-gradient(90deg, #0000 0 30px, #0005 30px 32px) 0 32px / 64px 64px, #3a332b; color: #f3ead8; border-radius: 12px; }
+  .t-castle h2 { font-family: "Cinzel", Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c158; text-shadow: 0 2px 0 #000; }
+  .t-castle p { color: #e0d4bb; }
+  .t-castle .go { background: linear-gradient(180deg, #d0382d, #8f1d16); border-color: #e8c158; font-family: "Cinzel", Georgia, serif; border-radius: 10px; }
+  .t-castle .stage { border-color: #e8c158; border-radius: 8px; }
 </style>
+<script src="shared/keyboard.js" defer></script>
 </head>
 <body>
 <div class="bg" id="bg" aria-hidden="true"></div>
@@ -129,7 +152,7 @@
   <div class="chips"><span class="chip">👥 1 to 8 players</span><span class="chip">📱 Any device</span><span class="chip">🙅 No sign-up</span><span class="chip">🤖 Bots fill seats</span></div>
 
   <div class="games">
-    <a class="game" href="./cards/">
+    <a class="game t-neon" href="./cards/">
       <span class="sticker">Bots included!</span>
       <div class="stage clash-stage" aria-hidden="true">
         <div class="flyc"></div>
@@ -143,7 +166,7 @@
       <p>Match colors, stack +2s, flip the direction, and shout CLASH! on your last card. First one out wins.</p>
       <span class="go">Play Color Clash →</span>
     </a>
-    <a class="game" href="./draw/">
+    <a class="game t-sketch" href="./draw/">
       <span class="sticker" style="background:#8ff0c4">Draw &amp; guess!</span>
       <div class="stage draw-stage" aria-hidden="true">
         <svg viewBox="0 0 300 160" preserveAspectRatio="xMidYMid meet">
@@ -158,7 +181,7 @@
       <p>One player draws a secret word while everyone races to guess it. Faster guesses score more points.</p>
       <span class="go">Play Doodlebop →</span>
     </a>
-    <a class="game" href="./emoji/">
+    <a class="game t-cinema" href="./emoji/">
       <span class="sticker" style="background:#ff9ccf">Guess the movie!</span>
       <div class="stage emoji-stage" aria-hidden="true">
         <span class="pop">🍿</span>
@@ -168,7 +191,8 @@
       <h2>Emoji Movie Guess</h2>
       <p>Emojis spell a title or tell the story. Race to name the movie from Hollywood, Bollywood, Tollywood and more.</p>
       <span class="go">Play Emoji Guess →</span>
-    <a class="game" href="./ludo/">
+    </a>
+    <a class="game t-castle" href="./ludo/">
       <span class="sticker" style="background:#ffb3c7">Up to 8 knights!</span>
       <div class="stage ludo-stage" aria-hidden="true">
         <div class="lpath"><i></i><i class="st"></i><i></i><i></i><i class="sf">🛡️</i><i></i><i></i></div>

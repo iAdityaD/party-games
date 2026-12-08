@@ -23,6 +23,7 @@ body {
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  touch-action: manipulation;
 }
 a { color: inherit; }
 button, input, select { font: inherit; color: inherit; }
