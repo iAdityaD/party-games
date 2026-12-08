@@ -1,0 +1,356 @@
+// Host-side game rules. Runs only in the host's browser; everyone else just
+// renders the state the host sends them.
+import { WORDS } from './words.js';
+import { reduceOps, validOp } from './board.js';
+
+export const MAX_PLAYERS = 8;
+const CHOOSE_MS = 15000;
+const REVEAL_MS = 6000;
+const LOBBY_PRUNE_MS = 120000;
+
+const norm = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+const squash = (s) => norm(s).replace(/ /g, '');
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9;
+  const dp = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0]; dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = dp[j];
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return dp[b.length];
+}
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+export class HostGame {
+  constructor({ myPid, code, sendTo }) {
+    this.myPid = myPid;
+    this.code = code;
+    this.sendTo = sendTo; // (pid, msg) -> void, including to the host itself
+    this.s = {
+      phase: 'lobby',
+      settings: { rounds: 3, drawTime: 80 },
+      players: [],
+      round: 0,
+      drawerPid: null,
+      drawn: [],
+      turnNo: 0,
+      lastTurn: null,
+    };
+    this.nextOrder = 0;
+    this.word = null;
+    this.choices = [];
+    this.revealed = new Set();
+    this.deadline = 0;
+    this.turnStart = 0;
+    this.guessed = new Map();
+    this.drawerGain = 0;
+    this.ops = [];
+    this.used = new Set();
+    this.timer = setInterval(() => this._tick(), 400);
+  }
+
+  // Rebuild a game from the last state a client saw, after the host vanished.
+  static fromView(v, opts) {
+    const g = new HostGame(opts);
+    g.s.settings = { ...v.settings };
+    g.s.round = v.round;
+    g.s.drawn = [...(v.drawn || [])];
+    g.s.turnNo = v.turnNo || 0;
+    g.s.players = v.players.map((p) => ({ ...p, online: p.pid === opts.myPid, away: Date.now() }));
+    g.nextOrder = Math.max(0, ...g.s.players.map((p) => p.order + 1));
+    if (v.phase === 'lobby' || v.phase === 'over') {
+      g.s.phase = v.phase;
+    } else {
+      g.s.phase = 'reveal';
+      g.s.lastTurn = { word: null, reason: 'handoff', gains: [] };
+      g.deadline = Date.now() + 9000;
+    }
+    g._system('The host dropped out, so you are now hosting this room.', opts.myPid);
+    return g;
+  }
+
+  stop() { clearInterval(this.timer); }
+
+  player(pid) { return this.s.players.find((p) => p.pid === pid); }
+  online() { return this.s.players.filter((p) => p.online); }
+
+  // ---------- messages ----------
+  onMessage(pid, m) {
+    if (!m || typeof m !== 'object') return;
+    const isHost = pid === this.myPid;
+    switch (m.t) {
+      case 'hello': return this._hello(pid, m);
+      case 'chat': return this._chat(pid, clean(m.text, 100));
+      case 'pick': return this._pick(pid, m.i);
+      case 'op': return this._op(pid, m.op);
+      case 'settings':
+        if (isHost && this.s.phase === 'lobby') {
+          const r = Math.round(m.rounds), d = Math.round(m.drawTime);
+          if (r >= 1 && r <= 10) this.s.settings.rounds = r;
+          if (d >= 30 && d <= 240) this.s.settings.drawTime = d;
+          this.syncAll();
+        }
+        return;
+      case 'start': if (isHost) this._start(); return;
+      case 'again': if (isHost) this._toLobby(); return;
+      case 'skip': if (isHost && (this.s.phase === 'drawing' || this.s.phase === 'choosing')) this._endTurn('skipped'); return;
+      case 'kick':
+        if (isHost && m.pid !== this.myPid) {
+          const p = this.player(m.pid);
+          if (p) { this.sendTo(m.pid, { t: 'kicked' }); this._system(`${p.name} was removed by the host.`); this.s.players = this.s.players.filter((x) => x !== p); this._checkTurn(); this.syncAll(); }
+        }
+        return;
+      default:
+    }
+  }
+
+  onLeave(pid) {
+    const p = this.player(pid);
+    if (!p || !p.online) return;
+    p.online = false;
+    p.away = Date.now();
+    this._system(`${p.name} lost connection.`);
+    this._checkTurn();
+    this.syncAll();
+  }
+
+  _hello(pid, m) {
+    let p = this.player(pid);
+    const name = clean(m.name, 16) || 'Player';
+    const color = /^#[0-9a-f]{6}$/i.test(m.color) ? m.color : '#ff6b35';
+    if (!p) {
+      if (this.online().length >= MAX_PLAYERS) { this.sendTo(pid, { t: 'full' }); return; }
+      p = { pid, name, color, score: 0, online: true, order: this.nextOrder++ };
+      this.s.players.push(p);
+      if (pid !== this.myPid) this._system(`${name} joined.`);
+    } else {
+      const wasOnline = p.online;
+      Object.assign(p, { name, color, online: true });
+      if (!wasOnline && pid !== this.myPid) this._system(`${name} is back.`);
+    }
+    this.syncAll();
+    if (this.s.phase === 'drawing' || this.s.phase === 'reveal') this.sendTo(pid, { t: 'ops', ops: this.ops });
+  }
+
+  _pick(pid, i) {
+    if (this.s.phase !== 'choosing' || pid !== this.s.drawerPid) return;
+    const w = this.choices[i];
+    if (w) this._beginDrawing(w);
+  }
+
+  _op(pid, op) {
+    if (this.s.phase !== 'drawing' || pid !== this.s.drawerPid || !validOp(op)) return;
+    this.ops = reduceOps(this.ops, op);
+    for (const p of this.online()) if (p.pid !== pid) this.sendTo(p.pid, { t: 'op', op });
+  }
+
+  _chat(pid, text) {
+    const p = this.player(pid);
+    if (!p || !text) return;
+    const line = { kind: 'msg', pid, name: p.name, color: p.color, text };
+    const s = this.s;
+    if (s.phase === 'drawing') {
+      const insider = pid === s.drawerPid || this.guessed.has(pid);
+      if (insider) {
+        // Only the drawer and people who already guessed can see this.
+        line.kind = 'secret';
+        for (const q of this.online()) if (q.pid === s.drawerPid || this.guessed.has(q.pid)) this.sendTo(q.pid, { t: 'chat', m: line });
+        return;
+      }
+      if (squash(text) === squash(this.word)) return this._correct(p);
+      this._broadcastChat(line);
+      const d = lev(squash(text), squash(this.word));
+      if (d === 1 && squash(this.word).length >= 4) this.sendTo(pid, { t: 'chat', m: { kind: 'close', text: `"${text}" is really close!` } });
+      return;
+    }
+    this._broadcastChat(line);
+  }
+
+  _correct(p) {
+    const s = this.s;
+    const total = s.settings.drawTime * 1000;
+    const left = Math.max(0, this.deadline - Date.now());
+    const order = this.guessed.size;
+    const pts = Math.max(50, Math.round(100 + 300 * (left / total))) + (order === 0 ? 50 : 0);
+    this.guessed.set(p.pid, pts);
+    p.score += pts;
+    const drawer = this.player(s.drawerPid);
+    if (drawer) { const g = Math.max(20, Math.round(pts / 4)); drawer.score += g; this.drawerGain += g; }
+    this._broadcastChat({ kind: 'correct', text: `${p.name} guessed the word!`, pid: p.pid });
+    this.sendTo(p.pid, { t: 'chat', m: { kind: 'you', text: `You got it: ${this.word}  (+${pts})` } });
+    this.sendTo(p.pid, { t: 'ops', ops: this.ops });
+    this._checkTurn();
+    this.syncAll();
+  }
+
+  _broadcastChat(m) { for (const p of this.online()) this.sendTo(p.pid, { t: 'chat', m }); }
+  _system(text, onlyPid) {
+    const m = { kind: 'system', text };
+    if (onlyPid) this.sendTo(onlyPid, { t: 'chat', m }); else this._broadcastChat(m);
+  }
+
+  // ---------- flow ----------
+  _start() {
+    if (this.s.phase !== 'lobby' && this.s.phase !== 'over') return;
+    this.s.players = this.s.players.filter((p) => p.online);
+    if (this.s.players.length < 2) { this._system('You need at least 2 players to start.', this.myPid); return; }
+    for (const p of this.s.players) p.score = 0;
+    this.s.round = 1;
+    this.s.drawn = [];
+    this.s.lastTurn = null;
+    this._system('Game on! Guess the drawing by typing in the chat.');
+    this._nextTurn();
+  }
+
+  _toLobby() {
+    this.s.phase = 'lobby';
+    this.s.round = 0;
+    this.s.drawerPid = null;
+    this.s.lastTurn = null;
+    this.word = null;
+    this.ops = [];
+    for (const p of this.s.players) p.score = 0;
+    this._broadcastOps();
+    this.syncAll();
+  }
+
+  _nextTurn() {
+    const s = this.s;
+    if (this.online().length < 2) {
+      this._system('Not enough players online, so the game went back to the lobby.');
+      this._toLobby();
+      return;
+    }
+    let cands = this.online().filter((p) => !s.drawn.includes(p.pid)).sort((a, b) => a.order - b.order);
+    if (!cands.length) {
+      s.round += 1;
+      s.drawn = [];
+      if (s.round > s.settings.rounds) { s.round = s.settings.rounds; return this._gameOver(); }
+      this._system(`Round ${s.round} of ${s.settings.rounds}.`);
+      cands = this.online().sort((a, b) => a.order - b.order);
+    }
+    const drawer = cands[0];
+    s.drawn.push(drawer.pid);
+    s.drawerPid = drawer.pid;
+    s.phase = 'choosing';
+    s.turnNo += 1;
+    s.lastTurn = null;
+    this.word = null;
+    this.choices = this._pickWords(3);
+    this.revealed = new Set();
+    this.guessed = new Map();
+    this.drawerGain = 0;
+    this.deadline = Date.now() + CHOOSE_MS;
+    this.ops = [];
+    this._broadcastOps();
+    this.syncAll();
+  }
+
+  _pickWords(n) {
+    let pool = WORDS.filter((w) => !this.used.has(w));
+    if (pool.length < n) { this.used.clear(); pool = WORDS.slice(); }
+    const out = shuffle(pool).slice(0, n);
+    return out;
+  }
+
+  _beginDrawing(word) {
+    this.word = word;
+    this.used.add(word);
+    this.s.phase = 'drawing';
+    this.turnStart = Date.now();
+    this.deadline = Date.now() + this.s.settings.drawTime * 1000;
+    const d = this.player(this.s.drawerPid);
+    this._system(`${d ? d.name : 'Someone'} is drawing now.`);
+    this.syncAll();
+  }
+
+  _checkTurn() {
+    const s = this.s;
+    if (s.phase !== 'drawing' && s.phase !== 'choosing') return;
+    const drawer = this.player(s.drawerPid);
+    if (!drawer || !drawer.online) { this._endTurn('drawer-left'); return; }
+    if (s.phase === 'drawing') {
+      const guessers = this.online().filter((p) => p.pid !== s.drawerPid);
+      if (!guessers.length) { this._endTurn('empty'); return; }
+      if (guessers.every((p) => this.guessed.has(p.pid))) this._endTurn('all');
+    }
+  }
+
+  _endTurn(reason) {
+    const s = this.s;
+    const gains = [...this.guessed.entries()].map(([pid, pts]) => ({ pid, pts }));
+    if (this.drawerGain) gains.unshift({ pid: s.drawerPid, pts: this.drawerGain, drawer: true });
+    s.lastTurn = { word: this.word, reason, gains };
+    s.phase = 'reveal';
+    this.deadline = Date.now() + REVEAL_MS;
+    if (this.word) this._system(`The word was "${this.word}".`);
+    this.syncAll();
+  }
+
+  _gameOver() {
+    this.s.phase = 'over';
+    this.s.drawerPid = null;
+    this.syncAll();
+  }
+
+  _tick() {
+    const s = this.s;
+    const now = Date.now();
+    if (s.phase === 'choosing' && now > this.deadline) {
+      this._beginDrawing(this.choices[Math.floor(Math.random() * this.choices.length)]);
+    } else if (s.phase === 'drawing') {
+      const frac = (now - this.turnStart) / (this.deadline - this.turnStart);
+      const letters = [...this.word].map((ch, i) => (ch === ' ' ? -1 : i)).filter((i) => i >= 0);
+      const max = Math.max(0, Math.min(3, Math.floor(letters.length / 3)));
+      const want = Math.min(max, frac > 0.85 ? 3 : frac > 0.65 ? 2 : frac > 0.45 ? 1 : 0);
+      if (this.revealed.size < want) {
+        const hidden = letters.filter((i) => !this.revealed.has(i));
+        this.revealed.add(hidden[Math.floor(Math.random() * hidden.length)]);
+        this.syncAll();
+      }
+      if (now > this.deadline) this._endTurn('time');
+    } else if (s.phase === 'reveal' && now > this.deadline) {
+      this._nextTurn();
+    } else if (s.phase === 'lobby') {
+      const before = s.players.length;
+      s.players = s.players.filter((p) => p.online || now - (p.away || 0) < LOBBY_PRUNE_MS);
+      if (s.players.length !== before) this.syncAll();
+    }
+  }
+
+  _broadcastOps() { for (const p of this.online()) this.sendTo(p.pid, { t: 'ops', ops: this.ops }); }
+
+  // ---------- views ----------
+  view(pid) {
+    const s = this.s;
+    const v = {
+      code: this.code,
+      hostPid: this.myPid,
+      me: pid,
+      phase: s.phase,
+      settings: s.settings,
+      players: s.players.map(({ pid: id, name, color, score, online, order }) => ({ pid: id, name, color, score, online, order })),
+      round: s.round,
+      drawerPid: s.drawerPid,
+      drawn: s.drawn,
+      turnNo: s.turnNo,
+      lastTurn: s.lastTurn,
+      remaining: Math.max(0, this.deadline - Date.now()),
+      guessed: [...this.guessed.keys()],
+    };
+    if (s.phase === 'choosing' && pid === s.drawerPid) v.choices = this.choices;
+    if (s.phase === 'drawing' && this.word) {
+      const knows = pid === s.drawerPid || this.guessed.has(pid);
+      v.hint = [...this.word].map((ch, i) => (ch === ' ' ? ' ' : knows || this.revealed.has(i) ? ch : '_')).join('');
+      if (knows) v.word = this.word;
+    }
+    return v;
+  }
+
+  syncAll() { for (const p of this.online()) this.sendTo(p.pid, { t: 'state', s: this.view(p.pid) }); }
+}

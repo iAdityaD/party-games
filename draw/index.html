@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#fff4e0">
+  <title>Doodlebop · draw &amp; guess with friends</title>
+  <meta name="description" content="A free draw-and-guess party game for 2 to 8 players on any phone or computer. No sign-up.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='16' fill='%23ff6b35' stroke='%2322223b' stroke-width='5'/%3E%3Cpath d='M18 42c6-14 12-20 16-12s8 4 12-8' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- HOME -->
+  <section id="home" class="screen active">
+    <div class="home-wrap">
+      <a class="back-link" href="../">&larr; All games</a>
+      <header class="brand">
+        <div class="logo" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M14 44c6-16 13-24 18-14s9 5 16-10" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg></div>
+        <h1>Doodle<span>bop</span></h1>
+        <p>Draw it. Guess it. 2&ndash;8 players on any device.</p>
+      </header>
+
+      <div class="card">
+        <label class="field">Your name
+          <input id="nameInput" maxlength="16" autocomplete="nickname" placeholder="e.g. Sunny">
+        </label>
+        <div class="field">Your color
+          <div id="colorPick" class="swatch-row" role="radiogroup" aria-label="Avatar color"></div>
+        </div>
+
+        <div id="invite" class="invite" hidden>
+          You were invited to room <b id="inviteCode"></b>
+          <button id="btnAccept" class="btn primary big">Join the room</button>
+        </div>
+
+        <div id="homeActions">
+          <button id="btnCreate" class="btn primary big">Create a room</button>
+          <div class="or"><span>or join with a code</span></div>
+          <form id="joinForm" class="join-row">
+            <input id="codeInput" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code">
+            <button class="btn" type="submit">Join</button>
+          </form>
+          <button id="btnPractice" class="btn ghost">Practice solo</button>
+        </div>
+      </div>
+      <p class="fine">Rooms are peer to peer. The room lives in the host's browser, so the host should keep this page open. If anyone switches apps, they reconnect automatically when they come back.</p>
+    </div>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="screen">
+    <div class="lobby-wrap">
+      <header class="topbar">
+        <button class="btn small ghost" data-action="leave">Leave</button>
+        <div class="status-pill" data-status></div>
+      </header>
+
+      <div class="lobby-grid">
+        <div class="card invite-card">
+          <div class="label">Room code</div>
+          <div id="lobbyCode" class="room-code">----</div>
+          <div id="qr" class="qr" aria-label="QR code with the join link"></div>
+          <div class="share-row">
+            <button class="btn primary" data-action="share">Share invite</button>
+            <button class="btn" data-action="copy">Copy link</button>
+          </div>
+          <p class="hint-text">Friends scan the code or open the link. Sharing opens on top of this page, so you stay in the room.</p>
+        </div>
+
+        <div class="card">
+          <div class="label">Players <span id="lobbyCount"></span></div>
+          <ul id="lobbyPlayers" class="lobby-players"></ul>
+          <div id="hostSettings" class="settings">
+            <label>Rounds
+              <select id="setRounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>
+            </label>
+            <label>Draw time
+              <select id="setTime"><option value="45">45 s</option><option value="60">60 s</option><option value="80" selected>80 s</option><option value="100">100 s</option><option value="120">120 s</option></select>
+            </label>
+          </div>
+          <button id="btnStart" class="btn primary big">Start game</button>
+          <p id="lobbyNote" class="hint-text"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME / PRACTICE -->
+  <section id="game" class="screen">
+    <header class="gamebar">
+      <button class="btn small ghost" data-action="leave" aria-label="Leave">&times;</button>
+      <div class="timer" id="timer"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="t-bg"/><circle cx="18" cy="18" r="15" class="t-fg" id="timerRing"/></svg><span id="timerText">0</span></div>
+      <div class="word-area">
+        <div id="roundLabel" class="round-label"></div>
+        <div id="wordHint" class="word-hint"></div>
+      </div>
+      <div class="bar-right">
+        <div class="status-pill" data-status></div>
+        <button class="btn small" data-action="share" id="gameShare">Invite</button>
+      </div>
+    </header>
+
+    <div class="game-main">
+      <aside id="playerList" class="player-list"></aside>
+
+      <div class="board-col">
+        <div class="board-wrap">
+          <canvas id="board" width="800" height="600"></canvas>
+          <div id="overlay" class="overlay" hidden></div>
+        </div>
+        <div id="tools" class="tools" hidden>
+          <div id="palette" class="palette"></div>
+          <div class="tool-row">
+            <div class="sizes" id="sizes"></div>
+            <div class="tool-btns">
+              <button class="tool" data-tool="pen" title="Pen" aria-label="Pen"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/></svg></button>
+              <button class="tool" data-tool="eraser" title="Eraser" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M3 15l9-9 7 7-6 6H8z M8 19h12"/></svg></button>
+              <button class="tool" data-tool="fill" title="Fill" aria-label="Fill"><svg viewBox="0 0 24 24"><path d="M5 11l7-7 7 7-7 7z M19 15s2 3 2 4a2 2 0 01-4 0c0-1 2-4 2-4"/></svg></button>
+              <button class="tool" data-act="undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5 M4 12h10a6 6 0 010 12"/></svg></button>
+              <button class="tool" data-act="clear" title="Clear" aria-label="Clear"><svg viewBox="0 0 24 24"><path d="M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="chatCol" class="chat-col">
+        <div id="chatLog" class="chat-log" aria-live="polite"></div>
+        <form id="chatForm" class="chat-form">
+          <input id="chatInput" maxlength="100" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Type your guess…">
+          <button class="btn primary" type="submit">Send</button>
+        </form>
+      </div>
+
+      <div id="practiceCol" class="practice-col" hidden>
+        <div class="card">
+          <div class="label">Practice: draw this</div>
+          <div id="practiceWord" class="practice-word"></div>
+          <div class="share-row">
+            <button class="btn primary" id="btnNextWord">Next word</button>
+            <button class="btn" id="btnPracticeTime">No timer</button>
+          </div>
+          <p class="hint-text">Get a feel for the tools. Draws are not shared with anyone.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+</div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
