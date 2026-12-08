@@ -49,6 +49,7 @@ export function newGame(seats, settings = {}) {
   const g = {
     gid: Math.random().toString(36).slice(2, 9),
     K, pc, players,
+    fast: !!settings.fast,
     turn: Math.floor(Math.random() * n),
     phase: 'roll', // roll | move | wait | over
     dice: null,
@@ -76,6 +77,7 @@ function pushEvent(g, ev) {
 
 /** How long clients need to animate an event (host uses it to pace bots and timers). */
 export function animMs(g, ev) {
+  if (g.fast) return ev.kind === 'roll' ? 350 : 300;
   if (ev.kind === 'roll') return 950 + (ev.noMove || ev.three6 ? 500 : 0);
   if (ev.kind === 'move') {
     let ms = ev.out ? 1100 : Math.max(1, ev.to - ev.from) * STEP_MS + 150;
