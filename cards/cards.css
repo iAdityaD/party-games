@@ -205,3 +205,15 @@ details.rules li { margin: 4px 0; }
   .arena { min-height: 280px; }
 }
 @media (prefers-reduced-motion: reduce) { .clashbtn, .seat2.turn .av2, .drawbtn.can .card.back:last-child { animation: none !important; } }
+
+/* ---------- timers ---------- */
+.seat2 .av2[data-timer]::after { content: ""; position: absolute; inset: -7px; border-radius: 50%;
+  background: conic-gradient(var(--ok) calc(var(--t, 1) * 360deg), #ffffff1a 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+.seat2 .av2.low[data-timer]::after { background: conic-gradient(var(--bad) calc(var(--t, 1) * 360deg), #ffffff1a 0); }
+.timerbar { height: 6px; border-radius: 999px; background: #ffffff1a; overflow: hidden; margin: -2px 18% 0; }
+.timerbar i { display: block; height: 100%; width: calc(var(--t, 1) * 100%); background: linear-gradient(90deg, var(--ok), #8ff0c4); border-radius: inherit; transition: width .1s linear; }
+.timerbar.low i { background: linear-gradient(90deg, var(--bad), var(--warn)); }
+.tlabel-wrap { display: inline-block; min-width: 34px; padding: 1px 8px; margin-left: 6px; border-radius: 999px; background: #ffffff1a; font-size: 14px; vertical-align: middle; }
+.tlabel-wrap.low { background: var(--bad); color: #fff; animation: throb .5s infinite; }
+.burst.small { font-size: clamp(22px, 7vw, 38px); -webkit-text-stroke: 1px #fff; top: 30%; }

@@ -11,7 +11,8 @@ for (let g = 0; g < 500; g++) {
     const pid = E.current(s).id;
     const r = E.apply(s, pid, E.botMove(s, pid));
     assert.ok(r.ok, r.error);
-    if (s.catchable && Math.random() < 0.5) E.apply(s, ps.find(p => p.id !== s.catchable).id, { type: 'catch' });
+    if (s.catchable && Math.random() < 0.5) E.clashPenalty(s);
+    if (Math.random() < 0.02) E.timeoutTurn(s);
     const total = s.draw.length + s.discard.length + s.players.reduce((a, p) => a + p.hand.length, 0);
     assert.equal(total, 108);
     steps++;
@@ -30,7 +31,20 @@ assert.equal(E.apply(s, 'b', { type: 'draw' }).ok, false);
 assert.equal(E.apply(s, 'a', { type: 'play', cardId: 'c2' }).ok, false);
 assert.equal(E.apply(s, 'a', { type: 'play', cardId: 'c2', color: 'tide' }).ok, true);
 assert.equal(s.catchable, 'a');
-assert.equal(E.apply(s, 'b', { type: 'catch' }).ok, true);
+E.clashPenalty(s);
 assert.equal(s.players[0].hand.length, 3);
+assert.equal(s.catchable, null);
+// stacking: +2 only on +2, +4 only on +4
+const t = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]);
+t.pending = 2; t.pendingType = 'd2';
+assert.equal(E.canPlay(t, { c: 'wild', v: 'd4' }), false);
+assert.equal(E.canPlay(t, { c: 'tide', v: 'd2' }), true);
+t.pendingType = 'd4'; t.pending = 4;
+assert.equal(E.canPlay(t, { c: 'tide', v: 'd2' }), false);
+assert.equal(E.canPlay(t, { c: 'wild', v: 'd4' }), true);
+// timeout: draw and pass
+t.pending = 0; t.pendingType = null; t.drew = null; t.turn = 0; t.dir = 1;
+const before = t.players[0].hand.length; E.timeoutTurn(t);
+assert.equal(t.players[0].hand.length, before + 1); assert.equal(t.turn, 1);
 const v = E.viewFor(s, 'b'); assert.equal(v.players[0].count, 3); assert.ok(!JSON.stringify(v).includes('"c1"'));
 console.log('ok');

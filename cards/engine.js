@@ -5,6 +5,8 @@ export const COLORS = ['ember', 'tide', 'moss', 'sun'];
 export const COLOR_NAMES = { ember: 'Ember', tide: 'Tide', moss: 'Moss', sun: 'Sun', wild: 'Wild' };
 export const HAND_SIZE = 7;
 export const MAX_PLAYERS = 8;
+export const TURN_MS = 30000;
+export const CLASH_MS = 5000;
 
 export function makeDeck() {
   const deck = [];
@@ -54,6 +56,8 @@ export function newGame(players, settings = {}, rnd = Math.random) {
     drew: null,
     clash: {},
     catchable: null,
+    catchAt: 0,
+    flash: null,
     winner: null,
     seq: 0,
     log: [],
@@ -93,6 +97,7 @@ function drawCards(s, p, n) {
     got.push(c);
   }
   if (p.hand.length > 1) delete s.clash[p.id];
+  if (s.catchable === p.id && p.hand.length > 1) { s.catchable = null; s.catchAt = 0; }
   return got;
 }
 
@@ -107,8 +112,7 @@ export function canPlay(s, card) {
   const t = top(s);
   if (s.pending > 0) {
     if (!s.settings.stacking) return false;
-    if (s.pendingType === 'd2') return card.v === 'd2' || card.v === 'd4';
-    return card.v === 'd4';
+    return card.v === s.pendingType;
   }
   return card.c === 'wild' || card.c === s.color || card.v === t.v;
 }
@@ -133,22 +137,11 @@ export function apply(s, pid, a) {
   if (a.type === 'clash') {
     if (p.hand.length > 2) return { ok: false, error: 'You can only call Clash with 2 or fewer cards' };
     s.clash[pid] = true;
-    if (s.catchable === pid) { s.catchable = null; log(s, `${p.name} called CLASH! just in time.`); }
-    return { ok: true };
-  }
-
-  if (a.type === 'catch') {
-    if (!s.catchable || s.catchable === pid) return { ok: false, error: 'Nobody to catch' };
-    const ti = idxOf(s, s.catchable);
-    const t = s.players[ti];
-    s.catchable = null;
-    drawCards(s, t, 2);
-    log(s, `${p.name} caught ${t.name} without a CLASH! call. ${t.name} draws 2.`);
+    if (s.catchable === pid) { s.catchable = null; s.catchAt = 0; log(s, `${p.name} called CLASH! just in time.`); }
     return { ok: true };
   }
 
   if (current(s).id !== pid) return { ok: false, error: 'Not your turn' };
-  if (s.catchable && s.catchable !== pid) s.catchable = null;
 
   if (a.type === 'play') {
     const ci = p.hand.findIndex((c) => c.id === a.cardId);
@@ -173,7 +166,7 @@ export function apply(s, pid, a) {
     }
     if (p.hand.length === 1) {
       if (s.clash[pid]) log(s, `${p.name}: CLASH! One card left.`);
-      else s.catchable = pid;
+      else { s.catchable = pid; s.catchAt = Date.now() + CLASH_MS; }
     }
     if (p.hand.length > 1) delete s.clash[pid];
 
@@ -216,6 +209,30 @@ export function apply(s, pid, a) {
   }
 
   return { ok: false, error: 'Unknown action' };
+}
+
+/** Last-card call missed: the player draws 2. */
+export function clashPenalty(s) {
+  const i = idxOf(s, s.catchable);
+  s.catchable = null;
+  s.catchAt = 0;
+  if (i < 0) return;
+  const p = s.players[i];
+  drawCards(s, p, 2);
+  log(s, `${p.name} didn't call CLASH! in time and draws 2.`);
+  s.flash = { n: s.seq, text: `${p.name}: no CLASH! +2`, kind: 'penalty' };
+}
+
+/** Turn timer ran out: take any pending cards, otherwise draw one and pass. */
+export function timeoutTurn(s) {
+  const p = current(s);
+  s.flash = { n: s.seq + 1, text: `Time's up, ${p.name}!`, kind: 'timeout' };
+  if (s.pending > 0) { takePending(s); return; }
+  if (!s.drew) {
+    drawCards(s, p, 1);
+    log(s, `${p.name} ran out of time and drew a card.`);
+  }
+  advance(s, 1);
 }
 
 function takePending(s) {
@@ -276,6 +293,10 @@ export function viewFor(s, pid) {
     vulnerable: s.catchable === pid,
     winner: s.winner,
     deckCount: s.draw.length,
+    flash: s.flash,
+    turnLeft: Math.max(0, TURN_MS - (Date.now() - (s.turnStartedAt || Date.now()))),
+    clashLeft: s.catchable === pid ? Math.max(0, s.catchAt - Date.now()) : 0,
+    vulnerableId: s.catchable,
     log: s.log.slice(-8),
     lastPlay: s.lastPlay,
     settings: s.settings,

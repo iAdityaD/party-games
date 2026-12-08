@@ -9,14 +9,14 @@ const BOT_NAMES = ['Pixel', 'Nova', 'Biscuit', 'Turbo', 'Mango', 'Echo', 'Waffle
 const AV_COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#e0a400', '#7c5cff', '#ff4d9d', '#00b3c7', '#9a6b3f'];
 const GLYPH = { skip: '⊘', rev: '⇄', d2: '+2', wild: '✦', d4: '+4' };
 const FELT = { ember: '#ff5a36', tide: '#2f80ff', moss: '#2bb673', sun: '#ffc21a' };
-const AWAY_AUTOPLAY_MS = 15000;
 const RULES_HTML = `<ul>
         <li>Everyone starts with 7 cards. On your turn, play a card that matches the top card's <b>color</b> or <b>symbol</b>.</li>
         <li>Can't play? Tap the deck to draw one. If it fits you may play it, otherwise your turn passes.</li>
         <li><b>⊘ Skip</b>: the next player misses a turn. <b>⇄ Reverse</b>: changes direction. <b>+2</b>: the next player draws 2.</li>
         <li><b>✦ Wild</b>: play on anything and choose the color. <b>+4 Wild</b>: choose the color, and the next player draws 4.</li>
-        <li><b>Stacking</b> (optional): answer a +2 with a +2 or +4, or a +4 with a +4, to pass the total along.</li>
-        <li>Down to 2 cards? Tap <b>CLASH!</b> before you play your second-last card. If you forget, anyone can tap <b>Catch</b> and you draw 2.</li>
+        <li><b>Stacking</b> (on by default): answer a +2 with another +2, or a +4 with another +4, to pass the growing total to the next player.</li>
+        <li>You have <b>30 seconds</b> per turn. If time runs out, you draw a card (or take the stacked cards) and your turn passes.</li>
+        <li>Down to your <b>last card</b>? Press <b>CLASH!</b> within 5 seconds (or press it early, at 2 cards). Miss it and you draw 2.</li>
         <li>First to play their last card wins.</li>
       </ul>`;
 
@@ -178,29 +178,56 @@ function canJoin(cid) {
   return hs.seats.length < E.MAX_PLAYERS || hs.seats.some((s) => s.bot);
 }
 
-// Bots, auto-play for players who are away, and bots catching missed CLASH! calls.
+// Bots (with a 1.5-2s pause so humans can follow), the 30s turn timer,
+// players who are away, and the 5s CLASH! window.
 setInterval(() => {
   if ((S.mode !== 'host' && S.mode !== 'solo') || !S.hs?.game || S.hs.phase !== 'play') return;
   const g = S.hs.game;
   const now = Date.now();
-  const cur = E.current(g);
-  let due = Infinity;
-  if (cur.bot) due = S.lastChange + 850 + Math.random() * 500;
-  else if (!isOnline(cur.id)) due = Math.max(g.turnStartedAt || 0, S.offlineSince[cur.id] || 0) + AWAY_AUTOPLAY_MS;
-  if (now >= due) {
-    const r = E.apply(g, cur.id, E.botMove(g, cur.id));
-    if (r.ok) { if (!cur.bot) g.log.push({ n: ++g.seq, text: `(${cur.name} is away, so a bot moved for them.)` }); if (g.phase === 'over') S.hs.phase = 'over'; changed(); }
-    return;
-  }
-  if (g.catchable && S.catchTried !== g.seq) {
-    const target = g.players.find((p) => p.id === g.catchable);
-    const bot = g.players.find((p) => p.bot && p.id !== g.catchable);
-    if (target && bot && now - S.lastChange > 1600) {
-      S.catchTried = g.seq;
-      if (Math.random() < 0.55) { E.apply(g, bot.id, { type: 'catch' }); changed(); }
+  // Last-card window.
+  if (g.catchable) {
+    const t = g.players.find((p) => p.id === g.catchable);
+    if (now >= g.catchAt) { E.clashPenalty(g); changed(); return; }
+    if (t?.bot && S.botClashFor !== g.catchAt && now > g.catchAt - E.CLASH_MS + 1200) {
+      S.botClashFor = g.catchAt;
+      if (Math.random() < 0.75) { E.apply(g, t.id, { type: 'clash' }); changed(); return; }
     }
   }
-}, 250);
+  const cur = E.current(g);
+  if (cur.bot) {
+    if (!S.botDelay || S.botDelayFor !== S.lastChange) { S.botDelayFor = S.lastChange; S.botDelay = 1500 + Math.random() * 600; }
+    if (now >= S.lastChange + S.botDelay) {
+      const r = E.apply(g, cur.id, E.botMove(g, cur.id));
+      if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); }
+    }
+    return;
+  }
+  if (now - (g.turnStartedAt || now) >= E.TURN_MS) {
+    if (!isOnline(cur.id)) {
+      const r = E.apply(g, cur.id, E.botMove(g, cur.id));
+      if (r.ok) { g.log.push({ n: ++g.seq, text: `(${cur.name} is away, so a bot moved for them.)` }); g.flash = { n: g.seq, text: `${cur.name} is away`, kind: 'timeout' }; }
+    } else {
+      E.timeoutTurn(g);
+    }
+    if (g.phase === 'over') S.hs.phase = 'over';
+    changed();
+  }
+}, 200);
+
+// Countdown display (turn timer + CLASH! window), updated without re-rendering.
+setInterval(() => {
+  const now = Date.now();
+  const tLeft = Math.max(0, (S.turnDeadline || 0) - now);
+  const frac = tLeft / E.TURN_MS;
+  document.querySelectorAll('[data-timer]').forEach((el) => {
+    el.style.setProperty('--t', frac.toFixed(3));
+    el.classList.toggle('low', tLeft < 8000);
+    const lab = el.querySelector('.tlabel');
+    if (lab) lab.textContent = Math.ceil(tLeft / 1000) + 's';
+  });
+  const cb = document.querySelector('.clashbtn.danger small');
+  if (cb) cb.textContent = `${Math.max(0, Math.ceil(((S.clashDeadline || 0) - now) / 1000))}s left!`;
+}, 100);
 
 // ---------- starting / joining ----------
 function requireName() {
@@ -407,7 +434,7 @@ function lobbyHtml(v) {
       <div class="row"><h3 style="margin:0" class="grow">Players (${v.seats.length}/${E.MAX_PLAYERS})</h3>
         ${isHost && v.seats.length < E.MAX_PLAYERS ? '<button class="btn small" data-act="addBot">+ Add bot</button>' : ''}</div>
       <div class="col" style="gap:8px">${seats}</div>
-      ${isHost ? `<label class="switch"><span><b>Stacking</b><br><span class="muted" style="font-size:14px">Answer +2 with +2/+4 to pass it on</span></span><input type="checkbox" data-act="stacking" ${v.settings.stacking ? 'checked' : ''}></label>
+      ${isHost ? `<label class="switch"><span><b>Stacking</b><br><span class="muted" style="font-size:14px">+2 on +2, +4 on +4 passes it on</span></span><input type="checkbox" data-act="stacking" ${v.settings.stacking ? 'checked' : ''}></label>
         <button class="btn primary" data-act="start" ${v.seats.length < 2 ? 'disabled' : ''}>${v.seats.length < 2 ? 'Waiting for players… (or add a bot)' : 'Start game'}</button>`
       : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
     </div>
@@ -449,12 +476,15 @@ function gameHtml(v) {
     const ci = g.players.indexOf(p);
     return `<div class="seat2 ${p.id === g.turn ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" data-pid="${esc(p.id)}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--glow:${avColor(ci)}">
       ${seatFan(p.count)}
-      <div class="av2" style="background:${avColor(ci)}">${esc((p.name[0] || '?').toUpperCase())}<span class="cnt2">${p.count}</span></div>
+      <div class="av2" ${p.id === g.turn && !p.bot ? 'data-timer' : ''} style="background:${avColor(ci)}">${esc((p.name[0] || '?').toUpperCase())}<span class="cnt2">${p.count}</span></div>
       <div class="nm2">${esc(p.name)}</div>
       <div class="tags2">${p.bot ? '<span class="tag">BOT</span>' : ''}${seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}${p.clash && p.count <= 2 ? '<span class="badge-clash">CLASH!</span>' : ''}</div>
     </div>`;
   }).join('');
 
+  const turnKey = g.gid + ':' + g.turn + ':' + (g.log.at(-1)?.n ?? 0);
+  if (S.turnKey !== turnKey) { S.turnKey = turnKey; S.turnDeadline = Date.now() + (g.turnLeft ?? E.TURN_MS); }
+  S.clashDeadline = g.vulnerable ? Date.now() + (g.clashLeft || 0) : 0;
   const canDraw = myTurn && !g.drew;
   const felt = FELT[g.color] || '#7c5cff';
   let banner = '';
@@ -472,7 +502,6 @@ function gameHtml(v) {
   const btns = [];
   if (myTurn && g.pending) btns.push(`<button class="btn primary" data-act="draw">Take +${g.pending}</button>`);
   if (myTurn && g.drew) btns.push(`<button class="btn" data-act="pass">Pass</button>`);
-  if (g.catchable) { const t = g.players.find((p) => p.id === g.catchable); btns.push(`<button class="btn catch" data-act="catch">Catch ${esc(t?.name)}! +2</button>`); }
 
   const canClash = me && g.phase === 'play' && hand.length > 0 && hand.length <= 2 && !me.clash;
   const clashState = g.vulnerable ? 'danger' : me?.clash && hand.length <= 2 ? 'done' : canClash ? 'ready' : 'off';
@@ -492,14 +521,14 @@ function gameHtml(v) {
       <div class="colorchip2">Color <b style="color:${felt}">${E.COLOR_NAMES[g.color]}</b> · Deck ${g.deckCount}</div>
       </div>
     </div>
-    <div class="banner ${myTurn ? 'mine' : ''}" style="--felt:${felt}">${banner}</div>
+    <div class="banner ${myTurn ? 'mine' : ''}" style="--felt:${felt}">${banner}${myTurn ? ' <span class="tlabel-wrap" data-timer><span class="tlabel"></span></span>' : ''}</div>
+    ${myTurn ? '<div class="timerbar" data-timer><i></i></div>' : ''}
     <div class="actions">${btns.join('')}</div>
     ${me ? `<div class="handzone ${myTurn ? 'myturn' : ''}">
         <div class="fanhand" id="fanhand">${handHtml}</div>
         <button class="clashbtn ${clashState}" data-act="${clashState === 'ready' || clashState === 'danger' ? 'clash' : ''}" aria-label="Call CLASH, last card">
           <span>${clashState === 'done' ? 'CLASHED' : 'CLASH!'}</span><small>${clashState === 'danger' ? 'call it now!' : 'last card'}</small></button>
       </div>` : `<p class="muted" style="text-align:center">You're watching this round. You'll get a seat in the next one.</p>`}
-    <div class="loglist">${g.log.slice(-2).map((l) => `<div>${esc(l.text)}</div>`).join('')}</div>
   </div>`;
 }
 
@@ -560,10 +589,10 @@ function seatRect(pid) {
   return rectOf(el);
 }
 
-function burst(text, color) {
+function burst(text, color, small) {
   if (reduceMotion) return;
   const el = document.createElement('div');
-  el.className = 'burst';
+  el.className = 'burst' + (small ? ' small' : '');
   el.textContent = text;
   if (color) el.style.setProperty('--bc', color);
   (document.getElementById('arena') || document.body).appendChild(el);
@@ -619,6 +648,7 @@ function animateGame(v) {
     });
   }
 
+  if (g.flash && prev.flashN !== undefined && g.flash.n !== prev.flashN) burst(g.flash.text, g.flash.kind === 'penalty' ? '#ff4d6d' : '#ffc21a', true);
   // Someone called CLASH!
   for (const p of g.players) {
     if (p.clash && !prev.clash[p.id] && !prev.deal) burst(p.id === v.you ? 'CLASH!' : `${p.name}: CLASH!`, '#ff4d6d');
@@ -632,6 +662,7 @@ function animateGame(v) {
     hand: new Set((g.hand || []).map((c) => c.id)),
     clash: Object.fromEntries(g.players.map((p) => [p.id, p.clash])),
     turn: g.turn,
+    flashN: g.flash?.n ?? null,
     deal: false,
   };
   S.anim.topCard = g.top;
@@ -728,7 +759,6 @@ document.addEventListener('click', async (e) => {
     case 'draw': act({ type: 'draw' }); break;
     case 'pass': act({ type: 'pass' }); break;
     case 'clash': act({ type: 'clash' }); break;
-    case 'catch': act({ type: 'catch' }); break;
     case 'pickColor': { const id = S.pendingWild; S.pendingWild = null; renderModal(); act({ type: 'play', cardId: id, color: t.dataset.color }); break; }
     case 'cancelWild': S.pendingWild = null; renderModal(); break;
   }
