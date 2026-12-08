@@ -12,9 +12,9 @@ One player draws a secret word, everyone else races to guess it in the chat. 2 t
 
 ## Code
 
-- `js/net.js` is the room layer (PeerJS / WebRTC). It only moves JSON messages, so it can be swapped for another backend, such as Firebase, by writing a class with the same events and methods.
+- `js/net.js` is the room layer, on the shared Firebase room core (`../shared/fire.js`). It only moves JSON messages.
 - `js/game.js` holds the game rules. It runs only in the host's browser.
 - `js/board.js` is the canvas. Every stroke, fill, undo, and clear is an op that is sent to everyone and replayed in order.
 - `js/app.js` is the UI.
 
-Third-party code in `vendor/`: [PeerJS](https://github.com/peers/peerjs) 1.5.5 (MIT) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT).
+Third-party code in `vendor/`: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT).

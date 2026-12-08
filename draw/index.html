@@ -33,15 +33,15 @@
         </div>
 
         <div id="invite" class="invite" hidden>
-          You were invited to room <b id="inviteCode"></b>
-          <button id="btnAccept" class="btn primary big">Join the room</button>
+          You were invited to party <b id="inviteCode"></b>
+          <button id="btnAccept" class="btn primary big">Join the party</button>
         </div>
 
         <div id="homeActions">
-          <button id="btnCreate" class="btn primary big">Create a room</button>
+          <button id="btnCreate" class="btn primary big">Start a party</button>
           <div class="or"><span>or join with a code</span></div>
           <form id="joinForm" class="join-row">
-            <input id="codeInput" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code">
+            <input id="codeInput" maxlength="8" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Party code">
             <button class="btn" type="submit">Join</button>
           </form>
           <button id="btnPractice" class="btn ghost">Practice solo</button>
@@ -162,7 +162,6 @@
 </div>
 
 <script src="../shared/keyboard.js"></script>
-<script src="vendor/peerjs.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Set the group passcode</title>
+<link rel="stylesheet" href="../shared/fonts/fonts.css">
+<link rel="stylesheet" href="party.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<main>
+  <div class="top"><a class="home" href="./">← Party room</a></div>
+  <h1>Passcode</h1>
+  <p class="sub">For the person who set up the game's database.</p>
+  <section class="card stack">
+    <h2>1. Type the passcode you want</h2>
+    <p class="muted">Your friends type this to start a party. Nothing you type here leaves this page.</p>
+    <input class="field" id="pass" type="text" autocomplete="off" placeholder="e.g. tacos-on-friday">
+    <h2>2. Copy this code</h2>
+    <p class="muted">It's a scrambled version of the passcode. The passcode can't be worked out from it.</p>
+    <input class="field" id="out" readonly placeholder="Type a passcode first" style="font-family:monospace;font-size:14px">
+    <button class="btn go" id="copy">Copy code</button> <span id="done" class="ok"></span>
+    <h2>3. Paste it into Firebase</h2>
+    <p>Realtime Database → Data → hover the top line → <b>+</b> → Key <code>config</code>. Inside it, add Key <code>partyKey</code> with the copied code as its Value, then click Add. To change the passcode later, edit that value.</p>
+  </section>
+</main>
+<script type="module">
+  import { passKey } from '../shared/fire.js';
+  import { copyText } from '../shared/share.js';
+  const pass = document.getElementById('pass'), out = document.getElementById('out');
+  pass.addEventListener('input', async () => { out.value = pass.value.trim() ? await passKey(pass.value) : ''; document.getElementById('done').textContent = ''; });
+  document.getElementById('copy').onclick = async () => { if (out.value && await copyText(out.value)) document.getElementById('done').textContent = 'Copied ✓'; };
+</script>
+</body>
+</html>

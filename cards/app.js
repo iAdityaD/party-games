@@ -287,13 +287,13 @@ const roomHandlers = {
   onState: (view) => { S.view = view; render(); },
   onStatus: (st) => { S.status = st; renderStatus(); },
   onReject: (reason) => { toast(reason, 4000); leaveRoom(); },
-  onPromote: (state) => {
+  onPromote: (state, o) => {
     S.mode = 'host';
     S.hs = state;
     S.hs.hostId = S.myId;
     const now = Date.now();
     for (const s of S.hs.seats) if (!s.bot && s.id !== S.myId) S.offlineSince[s.id] = now;
-    toast('The host left, so you are the host now.', 3500);
+    if (!o?.resumed) toast('The host left, so you are the host now.', 3500);
     changed();
   },
   onDemote: () => {
@@ -302,6 +302,7 @@ const roomHandlers = {
     localStorage.removeItem(SAVE_KEY);
     toast('Another player took over hosting while you were away. You are back in as a player.', 4000);
   },
+  onFresh: (code) => { S.mode = 'host'; S.hs = freshHostState(code); },
   onRole: () => renderStatus(),
 };
 
@@ -329,15 +330,7 @@ async function joinRoom(code) {
   S.busy = true; S.joinError = ''; render();
   try {
     leaveRoom(false);
-    const saved = loadSave();
-    let room;
-    if (saved && saved.code === code) {
-      room = await Room.resume({ game: GAME, code, name: S.name, epoch: saved.epoch, handlers: roomHandlers });
-      if (room.role === 'host') { S.hs = saved.hs; S.hs.hostId = S.myId; const now = Date.now(); for (const s of S.hs.seats) if (!s.bot && s.id !== S.myId) S.offlineSince[s.id] = now; }
-      else localStorage.removeItem(SAVE_KEY);
-    } else {
-      room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
-    }
+    const room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
     S.room = room;
     S.mode = room.role === 'host' ? 'host' : 'client';
     setUrlRoom(code);
@@ -358,6 +351,7 @@ function loadSave() {
 }
 
 function leaveRoom(goMenu = true) {
+  if (goMenu && S.room?.exitToParty()) return; // online games live in a party
   if (S.room) { try { S.room.close(); } catch {} }
   if (goMenu && S.mode === 'host') localStorage.removeItem(SAVE_KEY);
   S.room = null;
@@ -424,15 +418,15 @@ function menuHtml() {
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
     </div>
-    ${code ? `<div class="panel col"><h3 style="margin:0">You're invited to room <span style="letter-spacing:.12em">${esc(code)}</span></h3>
+    ${code ? `<div class="panel col"><h3 style="margin:0">You're invited to party <span style="letter-spacing:.12em">${esc(code)}</span></h3>
       <button class="btn primary" data-act="joinInvite" data-code="${esc(code)}" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Joining…' : 'Join game'}</button>
       ${S.joinError ? `<p class="muted" style="margin:0">${esc(S.joinError)}</p>` : ''}</div>` : ''}
     <div class="menu-grid">
       <div class="panel col">
         <h3 style="margin:0">Play with friends</h3>
-        <p class="muted" style="margin:0">Create a room and share the link or QR code. 2 to 8 players, and bots can fill empty seats.</p>
-        <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Opening room…' : 'Create room'}</button>
-        <div class="row"><input class="field" id="joinCode" placeholder="ROOM CODE" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"><button class="btn" data-act="join" ${S.busy ? 'disabled' : ''}>Join</button></div>
+        <p class="muted" style="margin:0">Start a party, let your friends in, then pick this game. 2 to 8 players, and bots can fill empty seats.</p>
+        <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Opening…' : 'Start a party'}</button>
+        <div class="row"><input class="field" id="joinCode" placeholder="PARTY CODE" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"><button class="btn" data-act="join" ${S.busy ? 'disabled' : ''}>Join</button></div>
       </div>
       <div class="panel col">
         <h3 style="margin:0">Play solo</h3>
@@ -843,7 +837,7 @@ function confirmLeave() { return window.confirm('Leave this game?'); }
 
 // Host: warn before closing the tab mid-game.
 window.addEventListener('beforeunload', (e) => {
-  if (S.mode === 'host' && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
+  if (S.mode === 'host' && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ---------- boot ----------

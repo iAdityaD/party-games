@@ -55,6 +55,8 @@ export function winnerNameHtml(name) {
 let active = null;
 /** Full-screen winner moment. Safe to call repeatedly; only one shows at a time. */
 export function celebrate(name, { sub = 'wins!', duration = 4200 } = {}) {
+  // Lets a party host record the win for the night leaderboard.
+  try { window.dispatchEvent(new CustomEvent('pg:win', { detail: { name } })); } catch {}
   ensureCss();
   if (active) active.remove();
   const w = document.createElement('div');
