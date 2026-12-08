@@ -55,7 +55,7 @@ details.rules li { margin: 4px 0; }
 .card.sm { --cw: 34px; --ch: 50px; border-width: 2px; border-radius: 7px; }
 
 /* ---------- Lobby ---------- */
-.lobby { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+.lobby { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; align-content: start; }
 .seat { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); }
 .seat .av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; color: #fff; flex: 0 0 auto; }
 .seat .nm { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -231,3 +231,19 @@ details.rules li { margin: 4px 0; }
 @keyframes cycflip { from { transform: scaleX(-1) rotate(-20deg); filter: drop-shadow(0 0 10px #fff); } }
 @keyframes cycflipccw { from { transform: scaleX(1) rotate(20deg); filter: drop-shadow(0 0 10px #fff); } to { transform: scaleX(-1); } }
 @media (prefers-reduced-motion: reduce) { .cycle .arcs, .cycle.flip svg { animation: none; } }
+
+/* ---------- lobby steppers & chips (same as Ludo) ---------- */
+.stepper { display: inline-flex; align-items: center; gap: 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+.stepper .btn { width: 38px; height: 38px; padding: 0; font-size: 20px; }
+.stepper b { min-width: 20px; text-align: center; font-size: 20px; }
+.seat.openseat { border-style: dashed; background: transparent; }
+.seat .emptyk { width: 34px; height: 34px; border-radius: 50%; border: 2px dashed var(--line); display: grid; place-items: center; color: var(--muted); font-weight: 900; flex: 0 0 auto; }
+.optblock { display: flex; flex-direction: column; gap: 8px; }
+.optlab { display: flex; flex-direction: column; gap: 1px; }
+.optlab .muted { font-size: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipbtn { appearance: none; cursor: pointer; min-width: 40px; height: 46px; padding: 0 10px; border-radius: 14px; font: 900 18px var(--font); color: var(--ink);
+  background: var(--bg2); border: 2px solid var(--line); box-shadow: 0 4px 0 #0006; transition: transform .1s, background .15s, box-shadow .1s; }
+.chipbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #0006; }
+.chipbtn.on { background: linear-gradient(135deg, #ffd75a, #ff9a3c); color: #2a1600; border-color: #fff6c9; box-shadow: 0 4px 0 #9b5a00, 0 0 16px #ffc21a66; transform: translateY(-1px) rotate(-2deg); }
+.seat[data-act] { cursor: pointer; }
