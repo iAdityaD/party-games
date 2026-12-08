@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import * as E from '../ludo/engine.js';
+
+// Simulated bot games for every player count.
+for (let n = 2; n <= 8; n++) {
+  let rolls = 0, done = 0;
+  const G = 60;
+  for (let k = 0; k < G; k++) {
+    const seats = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i, bot: true }));
+    const g = E.newGame(seats);
+    const F = E.finishPos(g.K);
+    let steps = 0;
+    while (g.phase !== 'over' && steps < 40000) {
+      if (g.phase === 'wait') { E.tick(g, Infinity); continue; }
+      const a = E.botMove(g);
+      assert.ok(a, 'bot has an action in phase ' + g.phase);
+      if (a.type === 'roll') rolls++;
+      const r = E.apply(g, E.current(g).id, a);
+      assert.ok(r.ok, r.error);
+      for (const p of g.players) for (const x of p.pieces) assert.ok(x >= -1 && x <= F);
+      steps++;
+    }
+    if (g.phase === 'over') done++;
+    JSON.parse(JSON.stringify(g));
+  }
+  console.log(`n=${n} K=${E.armsFor(n)} pieces=${E.defaultPieces(n)}: finished ${done}/${G}, avg rolls/game ${Math.round(rolls / G)}, per player ${Math.round(rolls / G / n)}`);
+  assert.equal(done, G);
+}
+
+// Rule checks.
+const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+g.turn = 0;
+const always = (v) => () => (v - 1) / 6 + 0.01;
+assert.equal(E.apply(g, 'b', { type: 'roll' }).ok, false, 'not your turn');
+E.apply(g, 'a', { type: 'roll' }, always(3));
+assert.equal(g.phase, 'wait', 'no move without a 6 when all in base');
+E.tick(g, Infinity);
+assert.equal(g.turn, 1);
+g.turn = 0; g.phase = 'roll';
+E.apply(g, 'a', { type: 'roll' }, always(6));
+assert.equal(g.phase, 'move');
+assert.ok(E.apply(g, 'a', { type: 'move', j: 0 }).ok);
+assert.equal(g.players[0].pieces[0], 0);
+assert.equal(g.turn, 0, 'extra roll after a 6');
+assert.equal(g.phase, 'roll');
+// Capture: put B's piece 4 squares ahead of A's piece on a non-safe square.
+const absA = E.absOf(g, 0, 0);
+g.players[0].pieces[0] = 1; // abs = start+1, not safe
+const target = E.absOf(g, 0, 5);
+assert.ok(!E.isSafeAbs(g.K, target));
+const L = E.trackLen(g.K);
+const bPos = (target - (13 * g.players[1].arm + E.START_LOCAL) + L) % L;
+g.players[1].pieces[0] = bPos;
+assert.equal(E.absOf(g, 1, bPos), target);
+E.apply(g, 'a', { type: 'roll' }, always(4));
+assert.ok(E.apply(g, 'a', { type: 'move', j: 0 }).ok);
+assert.equal(g.players[1].pieces[0], -1, 'captured piece goes back to base');
+assert.equal(g.turn, 0, 'extra roll after a capture');
+assert.equal(g.events.at(-1).caps.length, 1);
+// Safe square: no capture.
+g.players[0].pieces[0] = 0; g.players[1].pieces[0] = (E.absOf(g, 0, 0) - (13 * g.players[1].arm + E.START_LOCAL) + L) % L;
+g.players[0].pieces[1] = 10;
+const startOfA = E.absOf(g, 0, 0);
+assert.ok(E.isSafeAbs(g.K, startOfA));
+// Exact roll to finish.
+const F = E.finishPos(g.K);
+g.players[0].pieces = [F - 2, F, F, F];
+g.phase = 'roll'; g.turn = 0;
+E.apply(g, 'a', { type: 'roll' }, always(5));
+assert.equal(g.phase, 'wait', 'overshoot is not allowed');
+g.phase = 'roll'; g.turn = 0; g.sixes = 0;
+E.apply(g, 'a', { type: 'roll' }, always(2));
+assert.ok(E.apply(g, 'a', { type: 'move', j: 0 }).ok);
+assert.equal(g.phase, 'over');
+assert.equal(g.winner, 'a');
+// Three sixes forfeit.
+const h = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+h.turn = 0; h.players[0].pieces = [5, 9, 13, 20];
+for (let i = 0; i < 2; i++) { E.apply(h, 'a', { type: 'roll' }, always(6)); E.apply(h, 'a', { type: 'move', j: 0 }); }
+E.apply(h, 'a', { type: 'roll' }, always(6));
+assert.equal(h.phase, 'wait');
+assert.ok(h.events.at(-1).three6);
+console.log('ludo rules ok');
