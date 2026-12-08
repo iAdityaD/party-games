@@ -4,6 +4,7 @@ Free browser party games for 1 to 8 players on any device. One person hosts a ro
 
 - **Color Clash** (`/cards/`): a fast color-matching card game with bots.
 - **Draw and guess** (`/draw/`): draw the secret word while others guess.
+- **Emoji Movie Guess** (`/emoji/`): name the movie from emojis. Sets for Hollywood, Bollywood, Tollywood, plus Tamil, Malayalam and Kannada. Solo or up to 8 players.
 
 ## How rooms work
 
@@ -16,4 +17,4 @@ The games are static files on GitHub Pages. Devices connect to each other direct
 
 ## Develop
 
-No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules.
+No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, and `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching.
