@@ -246,19 +246,20 @@ button, input, select { font: inherit; color: inherit; }
 .winner-banner { text-align: center; margin-bottom: 8px; animation: pop .6s cubic-bezier(.2, 1.6, .4, 1) both; }
 .winner-avatars { display: flex; justify-content: center; gap: 14px; }
 .winner-one { position: relative; padding-top: 26px; }
-.avatar.big { width: 72px; height: 72px; font-size: 2rem; border-width: 3px; box-shadow: 0 0 0 6px #fff3c4, 0 0 26px 8px rgba(247, 184, 1, .75); animation: glow 1.6s ease-in-out infinite; }
-.crown { position: absolute; top: 0; left: 50%; font-size: 2.1rem; line-height: 1; transform: translateX(-50%) rotate(-8deg); animation: crown 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 0 var(--ink)); }
+.avatar.big { width: 72px; height: 72px; font-size: 2rem; border-width: 3px; box-shadow: 0 0 0 6px #fff3c4, 0 0 26px 8px rgba(247, 184, 1, .75); animation: glow 1.6s ease-in-out infinite; will-change: transform; }
+.crown { will-change: transform; position: absolute; top: 0; left: 50%; font-size: 2.1rem; line-height: 1; transform: translateX(-50%) rotate(-8deg); animation: crown 1.2s ease-in-out infinite; filter: drop-shadow(0 2px 0 var(--ink)); }
 .winner-name { margin-top: 12px; font-size: clamp(1.6rem, 6vw, 2.4rem); font-weight: 900; line-height: 1.1;
   background: linear-gradient(90deg, #ff6b35, #f7b801, #3bb273, #3a86ff, #8338ec, #ff3e9a, #ff6b35); background-size: 300% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 3s linear infinite; }
+  -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 100% 100%; }
 .winner-sub { font-weight: 800; color: var(--muted); margin-top: 2px; }
 .podium li.win { box-shadow: 0 0 0 3px var(--sun), 0 0 16px rgba(247, 184, 1, .6); }
-.pl.winner { background: #fff3c4; box-shadow: 0 0 0 3px var(--sun), 0 0 10px rgba(247, 184, 1, .6); animation: plglow 1.6s ease-in-out infinite; }
-@keyframes plglow { 50% { box-shadow: 0 0 0 3px var(--sun), 0 0 18px rgba(247, 184, 1, .9); } }
+.pl.winner { background: #fff3c4; box-shadow: 0 0 0 3px var(--sun), 0 0 10px rgba(247, 184, 1, .6); position: relative; }
+.pl.winner::after { content: ""; position: absolute; inset: -4px; border-radius: inherit; box-shadow: 0 0 18px rgba(247, 184, 1, .9); pointer-events: none; animation: plglow 1.6s ease-in-out infinite; will-change: opacity; }
+@keyframes plglow { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
 .pl.winner .pname::before { content: "👑 "; }
 @keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes crown { 0%, 100% { transform: translateX(-50%) translateY(0) rotate(-8deg); } 50% { transform: translateX(-50%) translateY(-7px) rotate(8deg); } }
-@keyframes glow { 50% { filter: brightness(1.12); box-shadow: 0 0 0 6px #fff3c4, 0 0 40px 14px rgba(247, 184, 1, .9); } }
+@keyframes glow { 50% { transform: scale(1.07); } }
 @keyframes shimmer { to { background-position: 300% 0; } }
 @media (prefers-reduced-motion: reduce) { .winner-banner, .crown, .avatar.big, .winner-name, .pl.winner { animation: none; } }
 
