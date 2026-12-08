@@ -46,6 +46,7 @@ const S = {
   skip: false,
   soloTotal: 4,
   soloPieces: 0,
+  soloAnim: true,
 };
 
 // ---------- utilities ----------
@@ -66,7 +67,7 @@ const miniKnight = (ci, size = 30) => `<svg class="mk" viewBox="0 -2 40 42" widt
 
 // ---------- host-side state ----------
 function freshHostState(code) {
-  return { code, phase: 'lobby', seats: [{ id: S.myId, name: S.name }], settings: { pieces: 0, total: 4 }, game: null, hostId: S.myId };
+  return { code, phase: 'lobby', seats: [{ id: S.myId, name: S.name }], settings: { pieces: 0, total: 4, anim: true }, game: null, hostId: S.myId };
 }
 function isOnline(id) {
   if (id === S.myId || S.mode === 'solo') return true;
@@ -128,13 +129,14 @@ function hostAction(cid, a) {
       hs.seats = hs.seats.filter((s) => s.id !== a.id);
       return changed();
     case 'setting':
-      if (!isHost || hs.phase !== 'lobby') return;
+      if (!isHost || (hs.phase !== 'lobby' && a.key !== 'anim')) return;
+      if (a.key === 'anim') { hs.settings.anim = !!a.value; if (hs.game) hs.game.fast = !hs.settings.anim; return changed(); }
       if (a.key === 'pieces') hs.settings.pieces = Math.max(0, Math.min(4, Number(a.value) || 0));
       return changed();
     case 'start':
     case 'again':
       if (!isHost || hs.seats.length < 2) return;
-      hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0 });
+      hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0, fast: hs.settings.anim === false });
       hs.phase = 'play';
       return changed();
     case 'lobby':
@@ -245,12 +247,13 @@ function requireName() {
   return n;
 }
 
-function startSolo(bots, pieces) {
+function startSolo(bots, pieces, anim = true) {
   if (!requireName()) return;
   leaveRoom(false);
   S.mode = 'solo';
   S.hs = freshHostState('SOLO');
   S.hs.settings.pieces = pieces;
+  S.hs.settings.anim = anim;
   for (let i = 0; i < bots; i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
   hostAction(S.myId, { type: 'start' });
   keepAwake(true);
@@ -367,6 +370,7 @@ function header(extra = '') {
     <span class="grow"></span>
     <span id="status"></span>
     ${extra}
+    ${(S.mode === 'host' || S.mode === 'solo') && S.view?.phase !== 'lobby' && S.view?.game ? `<button class="btn small ghost" data-act="animToggle" id="animbtn" aria-label="Animations on or off" title="Animations ${S.view.game.fast ? 'off' : 'on'}">${S.view.game.fast ? '⚡' : '✨'}</button>` : ''}
     <button class="btn small ghost" data-act="mute" aria-label="Sound on or off" id="mutebtn">${muted ? '🔇' : '🔊'}</button>
     <button class="btn small helpbtn" data-act="rules" aria-label="How to play">?</button>
   </header>`;
@@ -416,6 +420,7 @@ function menuHtml() {
         <div class="optblock"><div class="optlab"><b>Players</b><span class="muted">You + ${S.soloTotal - 1} bot${S.soloTotal > 2 ? 's' : ''}</span></div>
           <div class="chips">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="chipbtn ${k === S.soloTotal ? 'on' : ''}" data-act="soloTotal" data-v="${k}">${k}</button>`).join('')}</div></div>
         <div class="optblock"><div class="optlab"><b>Knights each</b></div>${piecesChips(S.soloPieces, S.soloTotal, 'soloPieces')}</div>
+        <div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div><div class="chips"><button class="chipbtn wide ${S.soloAnim ? 'on' : ''}" data-act="soloAnim" data-v="1">✨ On</button><button class="chipbtn wide ${!S.soloAnim ? 'on' : ''}" data-act="soloAnim" data-v="0">⚡ Off</button></div></div>
         <button class="btn violet" data-act="solo">Play vs bots</button>
       </div>
     </div>
@@ -450,7 +455,7 @@ function lobbyHtml(v) {
       ${isHost ? stepper('total', total, Math.max(2, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? `Open seats wait for friends to join` : 'A friend who joins takes a bot\'s seat') : `<h3 style="margin:0">Players (${n}/${total})</h3>`}
       <div class="col" style="gap:8px">${seats}</div>
-      ${isHost ? `<div class="optblock"><div class="optlab"><b>Knights each</b><span class="muted">Auto picks 4 for up to 4 players, 3 for 5–6, 2 for 7–8</span></div>${piecesChips(v.settings.pieces || 0, Math.max(2, n), 'pieces')}</div>` : ''}
+      ${isHost ? `<div class="optblock"><div class="optlab"><b>Knights each</b><span class="muted">Auto picks 4 for up to 4 players, 3 for 5–6, 2 for 7–8</span></div>${piecesChips(v.settings.pieces || 0, Math.max(2, n), 'pieces')}</div><div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div><div class="chips"><button class="chipbtn wide ${(v.settings.anim !== false) ? 'on' : ''}" data-act="animSet" data-v="1">✨ On</button><button class="chipbtn wide ${!(v.settings.anim !== false) ? 'on' : ''}" data-act="animSet" data-v="0">⚡ Off</button></div></div>` : ''}
       <p class="muted" style="margin:0;font-size:14px">Board: ${E.armsFor(Math.max(2, n))} paths · ${pcs} knight${pcs > 1 ? 's' : ''} each</p>
       ${isHost ? `<button class="btn primary" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`}</button>
         ${open && n >= 2 ? `<p class="muted" style="margin:0;font-size:13px;text-align:center">${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.</p>` : ''}`
@@ -497,7 +502,7 @@ function renderGame(v) {
     if (fresh.length) {
       const gap = fresh[0].n !== S.lastEvN + 1;
       S.lastEvN = fresh.at(-1).n;
-      if (gap || document.hidden || S.qLen > 4) { S.skip = true; enqueue(async () => {}); }
+      if (gap || document.hidden || S.qLen > 4 || g.fast) { S.skip = true; enqueue(async () => {}); }
       else for (const ev of fresh) enqueue(() => animateEvent(ev));
     }
   }
@@ -553,6 +558,8 @@ function updateHud(v) {
   }
   document.getElementById('banner').innerHTML = text;
   tray.classList.toggle('mine', myTurn);
+  const ab = document.getElementById('animbtn');
+  if (ab) { ab.textContent = g.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.fast ? 'off' : 'on'); }
   tray.classList.toggle('botturn', !!cur.bot || g.phase === 'over');
   updateHighlights();
 }
@@ -1011,9 +1018,12 @@ document.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   switch (t.dataset.act) {
-    case 'solo': startSolo(S.soloTotal - 1, S.soloPieces); break;
+    case 'solo': startSolo(S.soloTotal - 1, S.soloPieces, S.soloAnim); break;
     case 'soloTotal': S.soloTotal = Number(t.dataset.v); render(); break;
     case 'soloPieces': S.soloPieces = Number(t.dataset.v); render(); break;
+    case 'animToggle': { const on = !!S.view?.game?.fast; act({ type: 'setting', key: 'anim', value: on }); toast(on ? 'Animations on' : 'Animations off: fast moves'); break; }
+    case 'animSet': act({ type: 'setting', key: 'anim', value: t.dataset.v === '1' }); break;
+    case 'soloAnim': S.soloAnim = t.dataset.v === '1'; render(); break;
     case 'pieces': act({ type: 'setting', key: 'pieces', value: Number(t.dataset.v) }); break;
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;

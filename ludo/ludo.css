@@ -127,3 +127,5 @@ svg.board .mark { animation: markspin 2.4s linear infinite; transform-box: fill-
 .chipbtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #0006; }
 .chipbtn.on { background: linear-gradient(135deg, #ffd75a, #ff9a3c); color: #2a1600; border-color: #fff6c9; box-shadow: 0 4px 0 #9b5a00, 0 0 16px #ffc21a66; transform: translateY(-1px) rotate(-2deg); }
 .seat[data-act] { cursor: pointer; }
+#animbtn { width: 34px; height: 34px; padding: 0; }
+@media (max-width: 400px) { header.bar .title { font-size: 15px; } }
