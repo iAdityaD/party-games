@@ -24,7 +24,9 @@
 import * as F from './vendor/firebase.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
-const TTL_MS = 6 * 3600 * 1000;
+const PARTY_MS = 6 * 3600 * 1000; // a party ends 6 hours after it starts
+const IDLE_MS = 5 * 60 * 1000; // ...or once nobody has been in it for 5 minutes
+const WARN_MS = 10 * 60 * 1000; // heads-up before the 6 hours are up
 const BEAT_MS = 5000;
 const INDEX_MS = 60000;
 const HOST_GONE_MS = 18000; // rules allow a claim after 12s
@@ -147,7 +149,8 @@ export class Link {
     try {
       const s = await withTimeout(F.get(this.r('meta')), 10000, OFFLINE_MSG);
       const m = s.val();
-      return m && this.fb.now() - m.beat < TTL_MS ? m : null;
+      const now = this.fb.now();
+      return m && now - m.beat < IDLE_MS && now - m.created < PARTY_MS ? m : null;
     } catch { return null; }
   }
 
@@ -162,6 +165,12 @@ export class Link {
       throw e;
     }
     if (!s.exists()) return false;
+    // A party that already closed can't be reopened.
+    try {
+      const m = (await F.get(this.r('meta'))).val();
+      const now = this.fb.now();
+      if (!m || now - m.beat > IDLE_MS || now - m.created > PARTY_MS + WARN_MS) return false;
+    } catch { return false; }
     const joined = typeof s.val().joined === 'number' ? s.val().joined : F.serverTimestamp();
     try {
       await withTimeout(F.set(this.r(`members/${this.uid}`), this._me(joined)), 15000, OFFLINE_MSG);
@@ -303,21 +312,56 @@ export class Link {
 
   _hostOff() { this._hostUnsubs.forEach((f) => { try { f(); } catch {} }); this._hostUnsubs = []; }
 
-  /** Remove parties nobody has used for TTL_MS (from the last day of old buckets). */
+  /**
+   * Delete parties that ended (empty for IDLE_MS, or older than PARTY_MS).
+   * Live parties re-file themselves every minute in the current hour's bucket,
+   * so only buckets from before the last hour are readable and swept.
+   */
   async _sweep() {
-    const h = Math.floor((this.fb.now() - TTL_MS) / 3600000) - 1;
-    for (let b = h; b > h - 24 && !this.closed; b--) {
+    const h = Math.floor(this.fb.now() / 3600000) - 2;
+    for (let b = h; b > h - 30 && !this.closed; b--) {
       try {
         const s = await F.get(F.ref(this.fb.db, `roomIndex/h${b}`));
         const jobs = [];
         s.forEach((c) => {
           if (c.key === this.rid) return;
-          // Fails (and is skipped) if that party is still in use.
-          jobs.push(F.update(F.ref(this.fb.db), { [`rooms/${c.key}`]: null, [`roomIndex/h${b}/${c.key}`]: null }).catch(() =>
-            F.update(F.ref(this.fb.db), { [`roomIndex/h${b}/${c.key}`]: null }).catch(() => {})));
+          // Fails (and is skipped) if that party is still going.
+          jobs.push(F.update(F.ref(this.fb.db), { [`rooms/${c.key}`]: null, [`roomIndex/h${b}/${c.key}`]: null }).catch(() => {}));
         });
         await Promise.all(jobs);
-      } catch (e) { /* bucket not readable yet */ }
+      } catch (e) { /* bucket not readable */ }
+    }
+  }
+
+  /** ms until the party's 6 hours are up. */
+  timeLeft() {
+    const m = this.meta;
+    return m && typeof m.created === 'number' ? m.created + PARTY_MS - this.fb.now() : Infinity;
+  }
+
+  _expiryTick() {
+    const left = this.timeLeft();
+    if (left > WARN_MS) return;
+    // Heads-up banner on every page of the party.
+    let el = document.getElementById('pg-expiry');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'pg-expiry';
+      el.setAttribute('role', 'status');
+      el.style.cssText = 'position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#1b1530;color:#fff;font:800 14px/1.2 system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 4px 14px #0006;pointer-events:none;white-space:nowrap';
+      document.body.appendChild(el);
+    }
+    const mins = Math.max(0, Math.ceil(left / 60000));
+    const text = left > 0 ? `⏰ The party ends in ${mins} min` : '⏰ The party is over';
+    if (el.textContent !== text) el.textContent = text;
+    if (left <= 0) {
+      this.expired = true;
+      this.h.expired?.();
+      if (this.role === 'host') {
+        // Everyone back to the party page for the final scores, then close it.
+        if (this.meta.game !== 'lobby') this.setGame('lobby');
+        else if (left < -90000 && !this._ending) { this._ending = true; this.end(); }
+      }
     }
   }
 
@@ -343,6 +387,7 @@ export class Link {
   _tick() {
     if (this.closed || !this.meta) return;
     this._emitStatus();
+    this._expiryTick();
     if (this.role !== 'client' || !this.fb.conn.up) return;
     const pos = this.line().indexOf(this.uid);
     if (pos < 0) return;
