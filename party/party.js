@@ -115,8 +115,15 @@ function draw() {
         <p class="muted">Check with them, then try again.</p><button class="btn" data-act="retry">Try again</button></section>`;
   } else if (S.screen === 'notfound') {
     html = `<section class="card stack center"><div class="big-emoji">🔍</div><h2>Party ${esc(S.code)} not found</h2>
-        <p class="muted">Check the code with your host. Parties close after a few hours without games.</p>
+        <p class="muted">Check the code with your host. Parties close when everyone has left for 5 minutes, or 6 hours after they start.</p>
         <a class="btn" href="./">Start or join another party</a></section>`;
+  } else if (S.screen === 'over') {
+    const champ = champion(), tally = tallyWins();
+    html = `<section class="card stack center"><div class="big-emoji">🎉</div><h2>That's a wrap!</h2>
+        <p class="muted">The party's 6 hours are up.</p>
+        ${champ ? `<p class="champ">👑 Champion of the night: <span>${esc(champ.names.join(' & '))}</span></p>
+        <ul class="board">${tally.map(([n, w], i) => `<li><span class="crown">${i === 0 || w === tally[0][1] ? '👑' : i + 1}</span><span class="n">${esc(n)}</span><span>${w} win${w === 1 ? '' : 's'}</span></li>`).join('')}</ul>` : ''}
+        <a class="btn go" href="./">Start a new party</a></section>`;
   } else if (S.screen === 'removed') {
     html = `<section class="card stack center"><div class="big-emoji">👋</div><h2>You're no longer in this party</h2>
         <p class="muted">The host removed you, or the party closed.</p><a class="btn" href="./">Start or join another party</a></section>`;
@@ -157,6 +164,9 @@ function drawLobby() {
       ${isHost && uid !== L.uid ? `<button class="kick" data-act="kick" data-uid="${esc(uid)}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</li>`).join('')}</ul>`);
 
   const wait = waitingFor() === `${S.code}:${meta.round}` && meta.game !== 'lobby';
+  if (S.expired) {
+    put('pick', `<h2>⏰ The party is over</h2><p class="muted">The party's 6 hours are up. Here are the final scores. ${isHost ? 'The room closes in a minute.' : ''}</p><a class="btn go" href="./">Start a new party</a>`);
+  } else
   put('pick', `<h2>🎮 ${isHost ? 'Pick a game' : 'Games'}</h2>
     <div class="games">${GAMES.map((g) => `<button class="pick ${meta.game === g.id ? 'on' : ''}" style="background:${g.bg}" data-act="pick" data-g="${g.id}" ${isHost || wait ? '' : 'disabled'}>
       <span class="em">${g.em}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></button>`).join('')}</div>
@@ -198,7 +208,8 @@ function newLink() {
       results: (list) => { S.results = list; render(); },
       role: (role, old) => { if (role === 'host' && old === 'client') toast('The host left, so you are the host now.', 4000); render(); },
       status: (st) => { S.status = st; render(); },
-      gone: () => { S.link?.close(); S.link = null; S.screen = 'removed'; render(); },
+      gone: () => { const over = S.link && S.link.timeLeft() <= 0; S.link?.close(); S.link = null; S.screen = over ? 'over' : 'removed'; render(); },
+      expired: () => { if (!S.expired) { S.expired = true; render(); } },
     },
   });
   return S.link;
