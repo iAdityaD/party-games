@@ -229,13 +229,25 @@ setInterval(() => {
 setInterval(() => {
   const left = Math.max(0, (S.turnDeadline || 0) - Date.now());
   const frac = Math.min(1, left / E.TURN_MS);
+  const q = Math.round(frac * 60) / 60; // ring steps: 60 per turn, not 10 a second
   document.querySelectorAll('[data-timer]').forEach((el) => {
-    el.style.setProperty('--t', frac.toFixed(3));
-    el.classList.toggle('low', left < 6000);
+    if (!el.classList.contains('timerbar') && el._t !== q) { el._t = q; el.style.setProperty('--t', q.toFixed(3)); }
+    const low = left < 6000; if (el._low !== low) { el._low = low; el.classList.toggle('low', low); }
     const lab = el.querySelector('.tlabel');
     if (lab) lab.textContent = Math.ceil(left / 1000) + 's';
   });
 }, 100);
+
+/** The turn bar shrinks with one compositor animation (smooth, no repaint), not 10 updates a second. */
+function runTimerBar() {
+  const bar = document.querySelector('.timerbar i');
+  if (!bar) return;
+  bar._anim?.cancel();
+  const left = Math.max(0, S.turnDeadline - Date.now());
+  const frac = Math.min(1, left / E.TURN_MS);
+  const hold = Math.max(0, left - E.TURN_MS); // animation time before the countdown starts
+  bar._anim = bar.animate([{ transform: `scaleX(${frac})` }, { transform: `scaleX(${frac})`, offset: left ? hold / left : 0 }, { transform: 'scaleX(0)' }], { duration: Math.max(1, left), easing: 'linear', fill: 'forwards' });
+}
 
 // ---------- starting / joining ----------
 function requireName() {
@@ -522,6 +534,7 @@ function updateHud(v) {
   if (S.turnKey !== tk) {
     S.turnKey = tk;
     S.turnDeadline = Date.now() + Math.min(E.TURN_MS + 3000, g.turnLeft ?? E.TURN_MS);
+    runTimerBar();
     if (myTurn && g.phase === 'roll' && S.prevTurn !== cur.id) { sfx.turn(); try { navigator.vibrate?.(50); } catch {} }
     S.prevTurn = cur.id;
   }
