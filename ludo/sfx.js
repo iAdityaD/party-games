@@ -55,5 +55,6 @@ export const sfx = {
   respawn() { [392, 523].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.07, at: i * 0.07 })); },
   home() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.11, at: i * 0.09 })); },
   turn() { tone(880, 0.09, { vol: 0.06 }); tone(1320, 0.12, { vol: 0.05, at: 0.08 }); },
+  portal() { tone(300, 0.4, { type: 'sine', vol: 0.09, slide: 3 }); tone(1200, 0.35, { type: 'triangle', vol: 0.06, at: 0.45, slide: 0.4 }); noise(0.3, { vol: 0.05, hp: 3000, at: 0.1 }); },
   sad() { tone(300, 0.25, { type: 'triangle', vol: 0.08, slide: 0.7 }); },
 };

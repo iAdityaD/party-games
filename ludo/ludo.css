@@ -151,3 +151,5 @@ svg.board .keep-ico { dominant-baseline: middle; }
 .seat[data-act] { cursor: pointer; }
 #animbtn { width: 34px; height: 34px; padding: 0; }
 @media (max-width: 400px) { header.bar .title { font-size: 15px; } }
+#lkUnder .portal-ring { position: absolute; border: 2px dotted; border-radius: 50%; animation: markspin 3s linear infinite; will-change: transform; opacity: .9; }
+.fx.swirl { border-radius: 50%; background: conic-gradient(from 0deg, transparent, var(--c, #a78bfa), #fff, transparent 55%, var(--c, #a78bfa), transparent); -webkit-mask: radial-gradient(circle, transparent 28%, #000 32%, #000 62%, transparent 70%); mask: radial-gradient(circle, transparent 28%, #000 32%, #000 62%, transparent 70%); }
