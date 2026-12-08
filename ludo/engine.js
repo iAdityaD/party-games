@@ -1,0 +1,267 @@
+// Ludo Knights rules engine. Pure state + functions, no DOM.
+//
+// Board: K arms around a central keep (K = 4, 6 or 8 depending on player count).
+// Each arm is 3 lanes x 6 rows. The shared track runs out along one lane, across
+// the tip and back in along the other lane: 13 squares per arm, L = 13K in all.
+//
+// A piece's position (pos) is relative to its owner:
+//   -1            in base
+//   0 .. L-2      on the shared track (0 = the owner's start square)
+//   L-1 .. L+3    the owner's home column (5 squares)
+//   L+4           home (finished)
+
+export const MAX_PLAYERS = 8;
+export const TURN_MS = 20000;
+export const STEP_MS = 190;
+export const COLORS = ['#ff4d4d', '#3d8bff', '#2fc46b', '#ffc21a', '#9b5cff', '#ff8a1f', '#19c7d6', '#ff5fb0'];
+export const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Gold', 'Violet', 'Orange', 'Teal', 'Pink'];
+
+export const armsFor = (n) => (n <= 4 ? 4 : n <= 6 ? 6 : 8);
+export const defaultPieces = (n) => (n <= 4 ? 4 : n <= 6 ? 3 : 2);
+export const trackLen = (K) => 13 * K;
+export const finishPos = (K) => 13 * K + 4;
+
+/** Local index (0..12) inside an arm of the start square and the star square. */
+export const START_LOCAL = 8;
+export const STAR_LOCAL = 3;
+
+export function isSafeAbs(K, abs) {
+  const local = abs % 13;
+  return local === START_LOCAL || local === STAR_LOCAL;
+}
+
+/** Absolute track index of a piece, or -1 when it is not on the shared track. */
+export function absOf(g, pi, pos) {
+  const L = trackLen(g.K);
+  if (pos < 0 || pos > L - 2) return -1;
+  return (13 * g.players[pi].arm + START_LOCAL + pos) % L;
+}
+
+export function newGame(seats, settings = {}) {
+  const n = seats.length;
+  const K = armsFor(n);
+  const pc = Math.max(1, Math.min(4, settings.pieces || defaultPieces(n)));
+  const players = seats.map((s, i) => ({
+    id: s.id, name: s.name, bot: !!s.bot, color: i,
+    arm: Math.round((i * K) / n) % K,
+    pieces: Array(pc).fill(-1),
+  }));
+  const g = {
+    gid: Math.random().toString(36).slice(2, 9),
+    K, pc, players,
+    turn: Math.floor(Math.random() * n),
+    phase: 'roll', // roll | move | wait | over
+    dice: null,
+    sixes: 0,
+    movable: [],
+    seq: 0,
+    events: [],
+    waitUntil: 0,
+    turnStartedAt: Date.now() + 600,
+    winner: null,
+  };
+  return g;
+}
+
+export const current = (g) => g.players[g.turn];
+
+function pushEvent(g, ev) {
+  ev.n = ++g.seq;
+  ev.at = Date.now();
+  ev.ms = animMs(g, ev);
+  g.events.push(ev);
+  if (g.events.length > 8) g.events.shift();
+  return ev;
+}
+
+/** How long clients need to animate an event (host uses it to pace bots and timers). */
+export function animMs(g, ev) {
+  if (ev.kind === 'roll') return 950 + (ev.noMove || ev.three6 ? 500 : 0);
+  if (ev.kind === 'move') {
+    let ms = ev.out ? 1100 : Math.max(1, ev.to - ev.from) * STEP_MS + 150;
+    if (ev.caps?.length) ms += 2100;
+    if (ev.home) ms += 1300;
+    return ms;
+  }
+  return 0;
+}
+
+export function legalMoves(g, pi, d) {
+  const p = g.players[pi];
+  const F = finishPos(g.K);
+  const out = [];
+  p.pieces.forEach((pos, j) => {
+    if (pos === F) return;
+    if (pos === -1) { if (d === 6) out.push({ j, from: -1, to: 0 }); return; }
+    if (pos + d <= F) out.push({ j, from: pos, to: pos + d });
+  });
+  return out;
+}
+
+/** Moves that differ in outcome (pieces stacked on the same square count once). */
+export function distinctMoves(moves) {
+  const seen = new Set();
+  return moves.filter((m) => (seen.has(m.from) ? false : (seen.add(m.from), true)));
+}
+
+function startTimer(g, delay = 0) { g.turnStartedAt = Date.now() + delay; }
+
+export function nextTurn(g) {
+  const n = g.players.length;
+  g.turn = (g.turn + 1) % n;
+  g.phase = 'roll';
+  g.dice = null;
+  g.sixes = 0;
+  g.movable = [];
+  startTimer(g, 300);
+}
+
+function doRoll(g, d) {
+  const pi = g.turn;
+  g.dice = d;
+  g.sixes = d === 6 ? g.sixes + 1 : 0;
+  if (g.sixes >= 3) {
+    const ev = pushEvent(g, { kind: 'roll', who: pi, d, three6: true });
+    g.phase = 'wait';
+    g.movable = [];
+    g.waitUntil = Date.now() + ev.ms + 500;
+    return ev;
+  }
+  const moves = legalMoves(g, pi, d);
+  g.movable = moves.map((m) => m.j);
+  const ev = pushEvent(g, { kind: 'roll', who: pi, d, noMove: moves.length === 0 });
+  if (!moves.length) {
+    g.phase = 'wait';
+    g.waitUntil = Date.now() + ev.ms + 500;
+  } else {
+    g.phase = 'move';
+    startTimer(g, ev.ms);
+  }
+  return ev;
+}
+
+function doMove(g, j) {
+  const pi = g.turn;
+  const p = g.players[pi];
+  const d = g.dice;
+  const m = legalMoves(g, pi, d).find((x) => x.j === j);
+  if (!m) return { ok: false, error: 'That knight cannot move.' };
+  const F = finishPos(g.K);
+  p.pieces[j] = m.to;
+  const caps = [];
+  const abs = absOf(g, pi, m.to);
+  if (abs >= 0 && !isSafeAbs(g.K, abs)) {
+    g.players.forEach((o, oi) => {
+      if (oi === pi) return;
+      o.pieces.forEach((op, oj) => {
+        if (absOf(g, oi, op) === abs) { caps.push({ pi: oi, j: oj, from: op }); o.pieces[oj] = -1; }
+      });
+    });
+  }
+  const home = m.to === F;
+  const ev = pushEvent(g, { kind: 'move', who: pi, j, from: m.from, to: m.to, out: m.from === -1, caps, home });
+  g.movable = [];
+  if (p.pieces.every((x) => x === F)) {
+    g.phase = 'over';
+    g.winner = p.id;
+    return { ok: true, ev };
+  }
+  if (d === 6 || caps.length || home) {
+    g.phase = 'roll';
+    g.dice = null;
+    g.bonus = d === 6 ? 'six' : caps.length ? 'capture' : 'home';
+    startTimer(g, ev.ms);
+  } else {
+    g.bonus = null;
+    nextTurn(g);
+    startTimer(g, ev.ms + 300);
+  }
+  return { ok: true, ev };
+}
+
+/** Apply a player's action. Returns {ok, error?}. rng is injectable for tests. */
+export function apply(g, cid, a, rng = Math.random) {
+  if (g.phase === 'over') return { ok: false, error: 'The game is over.' };
+  const cur = current(g);
+  if (cur.id !== cid) return { ok: false, error: "It's not your turn." };
+  if (a.type === 'roll') {
+    if (g.phase !== 'roll') return { ok: false, error: 'Move a knight first.' };
+    const d = 1 + Math.floor(rng() * 6);
+    doRoll(g, d);
+    return { ok: true };
+  }
+  if (a.type === 'move') {
+    if (g.phase !== 'move') return { ok: false, error: 'Roll the die first.' };
+    return doMove(g, Number(a.j));
+  }
+  return { ok: false, error: 'Unknown action.' };
+}
+
+/** Host tick for the 'wait' phase (no legal move, or three sixes). */
+export function tick(g, now = Date.now()) {
+  if (g.phase === 'wait' && now >= g.waitUntil) { nextTurn(g); return true; }
+  return false;
+}
+
+// ---------- bots ----------
+function threatsAt(g, pi, abs) {
+  if (abs < 0 || isSafeAbs(g.K, abs)) return 0;
+  const L = trackLen(g.K);
+  let n = 0;
+  g.players.forEach((o, oi) => {
+    if (oi === pi) return;
+    for (const op of o.pieces) {
+      const oa = absOf(g, oi, op);
+      if (oa < 0) continue;
+      const dist = (abs - oa + L) % L;
+      // only count opponents that still travel past this square
+      if (dist >= 1 && dist <= 6 && op + dist <= L - 2) n++;
+    }
+  });
+  return n;
+}
+
+export function scoreMove(g, pi, m) {
+  const F = finishPos(g.K);
+  const L = trackLen(g.K);
+  let s = m.to / 10;
+  if (m.to === F) s += 80;
+  if (m.from === -1) s += 55;
+  const abs = absOf(g, pi, m.to);
+  if (abs >= 0 && !isSafeAbs(g.K, abs)) {
+    let caught = 0;
+    g.players.forEach((o, oi) => { if (oi !== pi) o.pieces.forEach((op) => { if (absOf(g, oi, op) === abs) caught += 1 + op / 20; }); });
+    s += caught * 100;
+  }
+  if (abs >= 0 && isSafeAbs(g.K, abs)) s += 14;
+  if (m.from <= L - 2 && m.to > L - 2) s += 30;
+  const fromAbs = absOf(g, pi, m.from);
+  const before = threatsAt(g, pi, fromAbs);
+  const after = threatsAt(g, pi, abs);
+  s += before * (20 + m.from / 4);
+  s -= after * (22 + m.to / 5);
+  return s;
+}
+
+export function botMove(g, rng = Math.random) {
+  if (g.phase === 'roll') return { type: 'roll' };
+  if (g.phase !== 'move') return null;
+  const moves = distinctMoves(legalMoves(g, g.turn, g.dice));
+  if (!moves.length) return null;
+  let best = moves[0], bs = -Infinity;
+  for (const m of moves) {
+    const sc = scoreMove(g, g.turn, m) + rng() * 3;
+    if (sc > bs) { bs = sc; best = m; }
+  }
+  return { type: 'move', j: best.j };
+}
+
+/** Rank players for the end screen: finished pieces, then total progress. */
+export function standings(g) {
+  const F = finishPos(g.K);
+  return g.players.map((p) => ({
+    id: p.id, name: p.name, color: p.color,
+    home: p.pieces.filter((x) => x === F).length,
+    progress: p.pieces.reduce((a, x) => a + Math.max(0, x + 1), 0),
+  })).sort((a, b) => (a.id === g.winner ? -1 : b.id === g.winner ? 1 : b.home - a.home || b.progress - a.progress));
+}

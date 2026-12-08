@@ -1,0 +1,1012 @@
+import * as E from './engine.js';
+import { S as SQ, makeGeom, boardSvg, knightSvg, KNIGHT_SCALE, shade } from './board.js';
+import { sfx, muted, setMuted } from './sfx.js';
+import { Room, getClientId, normalizeCode } from '../shared/net.js';
+import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
+
+const GAME = 'ludo';
+const SAVE_KEY = 'pg_ludo_host';
+const NAME_KEY = 'pg_name';
+const BOT_NAMES = ['Percy', 'Gwen', 'Lance', 'Mira', 'Bors', 'Elaine', 'Rowan', 'Isolde', 'Kay', 'Tristan'];
+const RULES_HTML = `<ul>
+  <li>Each player has a squad of knights waiting in their castle. Get all of them to the keep in the middle to win.</li>
+  <li>Tap the die to roll. Roll a <b>6</b> to bring a knight out of the castle onto your colored start square.</li>
+  <li>Knights march clockwise around the board, then turn up their own colored path to the keep. You need the exact number to reach the keep.</li>
+  <li>Land on an enemy knight to <b>defeat it</b>: it goes back to its castle. Squares with a <b>shield</b> are safe, so nobody can be defeated there.</li>
+  <li>You roll again after a <b>6</b>, after defeating a knight, and when a knight reaches the keep. Three 6s in a row and your turn ends.</li>
+  <li>You have <b>20 seconds</b> to roll and 20 to move. If time runs out, the game rolls or moves for you. When only one move is possible, it's made for you.</li>
+  <li>The board grows with the number of players: 4 paths for up to 4 players, 6 for 5–6, and 8 for 7–8.</li>
+</ul>`;
+
+const $app = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const S = {
+  myId: getClientId(),
+  name: localStorage.getItem(NAME_KEY) || '',
+  mode: null, // solo | host | client
+  room: null,
+  hs: null,
+  view: null,
+  status: { level: 'ok', text: '' },
+  modal: null,
+  busy: false,
+  joinError: '',
+  offlineSince: {},
+  lastChange: 0,
+  // board / animation
+  board: null, // { gid, G, els, st }
+  disp: null, // displayed positions [pi][j]
+  lastEvN: 0,
+  qLen: 0,
+  q: Promise.resolve(),
+  skip: false,
+};
+
+// ---------- utilities ----------
+function toast(text, ms = 2200) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+function setUrlRoom(code) {
+  const u = new URL(location.href);
+  if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
+  history.replaceState(null, '', u);
+}
+const colorOf = (ci) => E.COLORS[ci % E.COLORS.length];
+const miniKnight = (ci, size = 30) => `<svg class="mk" viewBox="0 -2 40 42" width="${size}" height="${size}" aria-hidden="true">${knightSvg(colorOf(ci))}</svg>`;
+
+// ---------- host-side state ----------
+function freshHostState(code) {
+  return { code, phase: 'lobby', seats: [{ id: S.myId, name: S.name }], settings: { pieces: 0 }, game: null, hostId: S.myId };
+}
+function isOnline(id) {
+  if (id === S.myId || S.mode === 'solo') return true;
+  return !!S.room?.members.get(id)?.connected;
+}
+function makeView(cid) {
+  const hs = S.hs;
+  const g = hs.game;
+  return {
+    code: hs.code,
+    phase: hs.phase,
+    hostId: S.myId,
+    you: cid,
+    settings: hs.settings,
+    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
+    game: g ? { ...g, turnLeft: E.TURN_MS - (Date.now() - g.turnStartedAt) } : null,
+  };
+}
+function persist() {
+  if (S.mode !== 'host') return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ code: S.hs.code, epoch: S.room?.epoch || 0, hs: S.hs, at: Date.now() })); } catch {}
+}
+function changed() {
+  S.lastChange = Date.now();
+  persist();
+  S.room?.broadcast();
+  S.view = makeView(S.myId);
+  render();
+}
+function botName() {
+  const used = new Set(S.hs.seats.map((s) => s.name));
+  return BOT_NAMES.find((n) => !used.has(n)) || 'Knight ' + (S.hs.seats.length + 1);
+}
+
+function hostAction(cid, a) {
+  const hs = S.hs;
+  if (!hs || !a || typeof a !== 'object') return;
+  const isHost = cid === S.myId;
+  switch (a.type) {
+    case 'addBot':
+      if (!isHost || hs.phase !== 'lobby' || hs.seats.length >= E.MAX_PLAYERS) return;
+      hs.seats.push({ id: 'bot' + Math.random().toString(36).slice(2, 8), name: botName(), bot: true });
+      return changed();
+    case 'removeSeat':
+      if (!isHost || hs.phase !== 'lobby' || a.id === S.myId) return;
+      hs.seats = hs.seats.filter((s) => s.id !== a.id);
+      return changed();
+    case 'setting':
+      if (!isHost || hs.phase !== 'lobby') return;
+      if (a.key === 'pieces') hs.settings.pieces = Math.max(0, Math.min(4, Number(a.value) || 0));
+      return changed();
+    case 'start':
+    case 'again':
+      if (!isHost || hs.seats.length < 2) return;
+      hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0 });
+      hs.phase = 'play';
+      return changed();
+    case 'lobby':
+      if (!isHost) return;
+      hs.phase = 'lobby';
+      hs.game = null;
+      return changed();
+    default: {
+      if (!hs.game || hs.phase !== 'play') return;
+      const r = E.apply(hs.game, cid, a);
+      if (!r.ok) { if (cid === S.myId) toast(r.error); return; }
+      if (hs.game.phase === 'over') hs.phase = 'over';
+      changed();
+    }
+  }
+}
+
+function onJoin(cid, name) {
+  const hs = S.hs;
+  delete S.offlineSince[cid];
+  const seat = hs.seats.find((s) => s.id === cid);
+  if (seat) {
+    seat.name = name;
+    const p = hs.game?.players.find((p) => p.id === cid);
+    if (p) p.name = name;
+  } else if (hs.phase === 'lobby') {
+    if (hs.seats.length >= E.MAX_PLAYERS) {
+      const bi = hs.seats.findIndex((s) => s.bot);
+      if (bi >= 0) hs.seats.splice(bi, 1); else return;
+    }
+    hs.seats.push({ id: cid, name });
+    toast(`${name} joined`);
+  }
+  changed();
+}
+function onLeave(cid) {
+  S.offlineSince[cid] = Date.now();
+  const seat = S.hs?.seats.find((s) => s.id === cid);
+  if (seat) toast(`${seat.name} disconnected`);
+  S.view = makeView(S.myId);
+  render();
+}
+function canJoin(cid) {
+  const hs = S.hs;
+  if (!hs) return false;
+  if (hs.seats.some((s) => s.id === cid)) return true;
+  if (hs.phase !== 'lobby') return true; // can watch
+  return hs.seats.length < E.MAX_PLAYERS || hs.seats.some((s) => s.bot);
+}
+
+// Host loop: bots (with a pause so people can follow), away players,
+// auto-moves when only one move is possible, and the turn timer.
+setInterval(() => {
+  if ((S.mode !== 'host' && S.mode !== 'solo') || !S.hs?.game || S.hs.phase !== 'play') return;
+  const g = S.hs.game;
+  const now = Date.now();
+  if (g.phase === 'wait') { if (E.tick(g, now)) changed(); return; }
+  const last = g.events.at(-1);
+  const animEnd = Math.max(last ? last.at + last.ms : 0, S.lastChange);
+  const cur = E.current(g);
+  const auto = cur.bot || !isOnline(cur.id);
+  const doIt = (a) => { if (!a) return; const r = E.apply(g, cur.id, a); if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); } };
+  if (auto) {
+    if (S.botFor !== S.lastChange) { S.botFor = S.lastChange; S.botPause = g.phase === 'roll' ? 1000 + Math.random() * 500 : 450 + Math.random() * 250; }
+    if (now >= animEnd + S.botPause) doIt(E.botMove(g));
+    return;
+  }
+  if (g.phase === 'move' && now >= animEnd + 500) {
+    const moves = E.distinctMoves(E.legalMoves(g, g.turn, g.dice));
+    if (moves.length === 1) return doIt({ type: 'move', j: moves[0].j });
+  }
+  if (now - g.turnStartedAt >= E.TURN_MS) doIt(E.botMove(g));
+}, 150);
+
+// Timer display, updated without re-rendering.
+setInterval(() => {
+  const left = Math.max(0, (S.turnDeadline || 0) - Date.now());
+  const frac = Math.min(1, left / E.TURN_MS);
+  document.querySelectorAll('[data-timer]').forEach((el) => {
+    el.style.setProperty('--t', frac.toFixed(3));
+    el.classList.toggle('low', left < 6000);
+    const lab = el.querySelector('.tlabel');
+    if (lab) lab.textContent = Math.ceil(left / 1000) + 's';
+  });
+}, 100);
+
+// ---------- starting / joining ----------
+function requireName() {
+  const el = document.getElementById('name');
+  const n = (el ? el.value : S.name).trim().slice(0, 16);
+  if (!n) { toast('Enter your name first'); el?.focus(); return null; }
+  S.name = n;
+  localStorage.setItem(NAME_KEY, n);
+  return n;
+}
+
+function startSolo(bots, pieces) {
+  if (!requireName()) return;
+  leaveRoom(false);
+  S.mode = 'solo';
+  S.hs = freshHostState('SOLO');
+  S.hs.settings.pieces = pieces;
+  for (let i = 0; i < bots; i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
+  hostAction(S.myId, { type: 'start' });
+  keepAwake(true);
+}
+
+const roomHandlers = {
+  onAction: (cid, a) => hostAction(cid, a),
+  getView: (cid) => makeView(cid),
+  exportState: () => S.hs,
+  onJoin, onLeave, canJoin,
+  onState: (view) => { S.view = view; render(); },
+  onStatus: (st) => { S.status = st; renderStatus(); },
+  onReject: (reason) => { toast(reason, 4000); leaveRoom(); },
+  onPromote: (state) => {
+    S.mode = 'host';
+    S.hs = state;
+    S.hs.hostId = S.myId;
+    const now = Date.now();
+    for (const s of S.hs.seats) if (!s.bot && s.id !== S.myId) S.offlineSince[s.id] = now;
+    toast('The host left, so you are the host now.', 3500);
+    changed();
+  },
+  onDemote: () => {
+    S.mode = 'client';
+    S.hs = null;
+    localStorage.removeItem(SAVE_KEY);
+    toast('Another player took over hosting while you were away. You are back in as a player.', 4000);
+  },
+  onRole: () => renderStatus(),
+};
+
+async function createRoom() {
+  if (!requireName() || S.busy) return;
+  S.busy = true; render();
+  try {
+    leaveRoom(false);
+    const room = await Room.create({ game: GAME, name: S.name, handlers: roomHandlers });
+    S.room = room;
+    S.mode = 'host';
+    S.hs = freshHostState(room.code);
+    setUrlRoom(room.code);
+    keepAwake(true);
+    changed();
+  } catch (e) {
+    toast('Could not create a room: ' + (e.message || e.type || e), 4000);
+  } finally { S.busy = false; render(); }
+}
+
+function loadSave() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (s && Date.now() - s.at < 3 * 3600e3) return s;
+  } catch {}
+  return null;
+}
+
+async function joinRoom(code) {
+  code = normalizeCode(code);
+  if (!code) { toast('Enter a room code'); return; }
+  if (!requireName() || S.busy) return;
+  S.busy = true; S.joinError = ''; render();
+  try {
+    leaveRoom(false);
+    const saved = loadSave();
+    let room;
+    if (saved && saved.code === code) {
+      room = await Room.resume({ game: GAME, code, name: S.name, epoch: saved.epoch, handlers: roomHandlers });
+      if (room.role === 'host') { S.hs = saved.hs; S.hs.hostId = S.myId; const now = Date.now(); for (const s of S.hs.seats) if (!s.bot && s.id !== S.myId) S.offlineSince[s.id] = now; }
+      else localStorage.removeItem(SAVE_KEY);
+    } else {
+      room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
+    }
+    S.room = room;
+    S.mode = room.role === 'host' ? 'host' : 'client';
+    setUrlRoom(code);
+    keepAwake(true);
+    if (S.mode === 'host') changed(); else render();
+  } catch (e) {
+    S.joinError = e.message || String(e);
+    toast(S.joinError, 4000);
+  } finally { S.busy = false; render(); }
+}
+
+function leaveRoom(goMenu = true) {
+  if (S.room) { try { S.room.close(); } catch {} }
+  if (goMenu && S.mode === 'host') localStorage.removeItem(SAVE_KEY);
+  S.room = null;
+  if (goMenu) {
+    S.mode = null; S.hs = null; S.view = null; S.modal = null; S.board = null;
+    setUrlRoom(null);
+    keepAwake(false);
+    render();
+  }
+}
+
+function act(a) {
+  if (S.mode === 'solo' || S.mode === 'host') hostAction(S.myId, a);
+  else S.room?.send(a);
+}
+
+// ---------- rendering ----------
+function renderStatus() {
+  const el = document.getElementById('status');
+  if (!el) return;
+  if (S.mode === 'solo' || !S.room) { el.innerHTML = ''; return; }
+  const st = S.status || {};
+  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc((S.mode === 'host' ? 'Host · ' : '') + (st.text || ''))}</span>`;
+}
+
+function header(extra = '') {
+  return `<header class="bar">
+    ${S.mode ? `<button class="btn small ghost" data-act="leave" aria-label="Leave">✕</button>` : `<a class="btn small ghost" href="../" aria-label="All games">←</a>`}
+    <span class="title">Ludo Knights</span>
+    <span class="grow"></span>
+    <span id="status"></span>
+    ${extra}
+    <button class="btn small ghost" data-act="mute" aria-label="Sound on or off" id="mutebtn">${muted ? '🔇' : '🔊'}</button>
+    <button class="btn small helpbtn" data-act="rules" aria-label="How to play">?</button>
+  </header>`;
+}
+const shareBtn = () => `<button class="btn small" data-act="share" aria-label="Invite players">Invite</button>`;
+
+function render() {
+  const v = S.view;
+  let screen = 'menu';
+  if (S.mode && v) screen = v.phase === 'lobby' ? 'lobby' : 'game';
+  else if (S.mode) screen = 'connecting';
+  if (screen === 'game') {
+    renderGame(v);
+  } else {
+    S.board = null;
+    if (screen === 'menu') $app.innerHTML = header() + menuHtml();
+    else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen" style="justify-content:center;text-align:center"><p class="muted">Connecting to room…</p></div>`;
+    else $app.innerHTML = header(shareBtn()) + lobbyHtml(v);
+  }
+  S.screen = screen;
+  renderStatus();
+  renderModal();
+}
+
+function menuHtml() {
+  const code = normalizeCode(new URLSearchParams(location.search).get('room'));
+  const hero = [0, 1, 2, 3].map((c, i) => `<span class="hk" style="--i:${i}">${miniKnight(c, 64)}</span>`).join('');
+  return `<div class="screen">
+    <div class="hero"><div class="hknights">${hero}</div><h1>Ludo <b>Knights</b></h1><p class="muted" style="margin:6px 0 0">Roll, march, and duel your way to the keep. 1 to 8 players.</p></div>
+    <div class="panel col">
+      <label class="muted" for="name" style="font-weight:700">Your name</label>
+      <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
+    </div>
+    ${code ? `<div class="panel col"><h3 style="margin:0">You're invited to room <span style="letter-spacing:.12em">${esc(code)}</span></h3>
+      <button class="btn primary" data-act="joinInvite" data-code="${esc(code)}" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Joining…' : 'Join game'}</button>
+      ${S.joinError ? `<p class="muted" style="margin:0">${esc(S.joinError)}</p>` : ''}</div>` : ''}
+    <div class="menu-grid">
+      <div class="panel col">
+        <h3 style="margin:0">Play with friends</h3>
+        <p class="muted" style="margin:0">Create a room and share the link or QR code. Up to 8 players, and bots can fill empty seats.</p>
+        <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Opening room…' : 'Create room'}</button>
+        <div class="row"><input class="field" id="joinCode" placeholder="ROOM CODE" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"><button class="btn" data-act="join" ${S.busy ? 'disabled' : ''}>Join</button></div>
+      </div>
+      <div class="panel col">
+        <h3 style="margin:0">Play solo</h3>
+        <p class="muted" style="margin:0">Take on bot knights on this device.</p>
+        <div class="row"><label for="bots" class="muted grow">Bots</label><select class="field" id="bots" style="width:auto">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option ${n === 3 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="row"><label for="soloPieces" class="muted grow">Knights each</label>${piecesSelect('soloPieces', 0)}</div>
+        <button class="btn violet" data-act="solo">Play vs bots</button>
+      </div>
+    </div>
+    <details class="panel rules"><summary>How to play</summary>${RULES_HTML}</details>
+  </div>`;
+}
+function piecesSelect(id, val, attrs = '') {
+  const opts = [[0, 'Auto (by players)'], [1, '1 (quick)'], [2, '2'], [3, '3'], [4, '4 (classic)']];
+  return `<select class="field" id="${id}" style="width:auto" ${attrs}>${opts.map(([v, l]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+}
+
+function lobbyHtml(v) {
+  const isHost = S.mode === 'host';
+  const url = S.room ? S.room.shareUrl() : '';
+  const n = v.seats.length;
+  const seats = v.seats.map((s, i) => `<div class="seat">${miniKnight(i, 34)}
+      <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
+      ${s.id === v.hostId ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">BOT</span>' : ''}${!s.online ? '<span class="tag off">OFFLINE</span>' : ''}
+      ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="Remove">✕</button>` : ''}</div>`).join('');
+  const pcs = v.settings.pieces || E.defaultPieces(Math.max(2, n));
+  return `<div class="screen lobby">
+    <div class="panel col" style="text-align:center">
+      <div class="muted" style="font-weight:700">Room code</div>
+      <div class="code-big">${esc(v.code)}</div>
+      <div class="qr">${url ? qrSvg(url) : ''}</div>
+      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
+      <p class="muted" style="margin:0;font-size:14px">Friends can scan the code or open the link. You can switch apps to share. The room stays open, and everyone reconnects when you come back.</p>
+    </div>
+    <div class="panel col">
+      <div class="row"><h3 style="margin:0" class="grow">Knights (${n}/${E.MAX_PLAYERS})</h3>
+        ${isHost && n < E.MAX_PLAYERS ? '<button class="btn small" data-act="addBot">+ Add bot</button>' : ''}</div>
+      <div class="col" style="gap:8px">${seats}</div>
+      ${isHost ? `<div class="row"><label for="lobbyPieces" class="grow"><b>Knights each</b><br><span class="muted" style="font-size:14px">Fewer knights make a quicker game</span></label>${piecesSelect('lobbyPieces', v.settings.pieces || 0, 'data-act="pieces"')}</div>` : ''}
+      <p class="muted" style="margin:0;font-size:14px">Board: ${E.armsFor(Math.max(2, n))} paths · ${pcs} knight${pcs > 1 ? 's' : ''} each</p>
+      ${isHost ? `<button class="btn primary" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players… (or add a bot)' : 'Start game'}</button>`
+      : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
+    </div>
+  </div>`;
+}
+
+// ---------- game screen ----------
+const DIE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const dieFace = (n, cls) => `<div class="face ${cls}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<i class="${PIPS[n].includes(k) ? 'on' : ''}"></i>`).join('')}</div>`;
+const DIE_HTML = `<div class="die3d" id="die">${dieFace(1, 'f1')}${dieFace(2, 'f2')}${dieFace(6, 'f6')}${dieFace(5, 'f5')}${dieFace(3, 'f3')}${dieFace(4, 'f4')}</div>`;
+
+function renderGame(v) {
+  const g = v.game;
+  if (!g) return;
+  const myIdx = g.players.findIndex((p) => p.id === v.you);
+  if (!S.board || S.board.gid !== g.gid || !document.getElementById('boardwrap')) {
+    const G = makeGeom(g);
+    $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + `<div class="screen game">
+      <div class="players" id="hudPlayers"></div>
+      <div class="boardwrap" id="boardwrap">${boardSvg(g, G, myIdx)}</div>
+      <div class="tray" id="tray">
+        <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><div class="diescene">${DIE_HTML}</div><span class="tap">TAP</span></button>
+        <div class="traytxt"><div class="banner" id="banner"></div><div class="timerbar" data-timer><i></i></div></div>
+      </div>
+    </div>`;
+    buildPieces(g, G);
+    S.lastEvN = g.events.at(-1)?.n ?? 0;
+    S.q = Promise.resolve(); S.qLen = 0;
+    S.dieRot = [0, 0];
+    if (g.dice) setDie(g.dice);
+  } else {
+    // queue animations for new events
+    const fresh = g.events.filter((e) => e.n > S.lastEvN);
+    if (fresh.length) {
+      const gap = fresh[0].n !== S.lastEvN + 1;
+      S.lastEvN = fresh.at(-1).n;
+      if (gap || document.hidden || S.qLen > 4) { S.skip = true; enqueue(async () => {}); }
+      else for (const ev of fresh) enqueue(() => animateEvent(ev));
+    }
+  }
+  if (!S.qLen) settle();
+  updateHud(v);
+}
+
+function updateHud(v) {
+  const g = v.game;
+  const F = E.finishPos(g.K);
+  const seatsOnline = Object.fromEntries(v.seats.map((s) => [s.id, s.online]));
+  const cur = g.players[g.turn];
+  const myTurn = cur.id === v.you && g.phase !== 'over';
+  const tk = g.gid + ':' + g.turn + ':' + g.phase + ':' + g.seq;
+  if (S.turnKey !== tk) {
+    S.turnKey = tk;
+    S.turnDeadline = Date.now() + Math.min(E.TURN_MS + 3000, g.turnLeft ?? E.TURN_MS);
+    if (myTurn && g.phase === 'roll' && S.prevTurn !== cur.id) { sfx.turn(); try { navigator.vibrate?.(50); } catch {} }
+    S.prevTurn = cur.id;
+  }
+  const hp = document.getElementById('hudPlayers');
+  hp.style.setProperty('--cols', g.players.length <= 2 ? 2 : g.players.length <= 4 ? 4 : 4);
+  hp.innerHTML = g.players.map((p, i) => {
+    const home = p.pieces.filter((x) => x === F).length;
+    const isT = i === g.turn && g.phase !== 'over';
+    return `<div class="pchip ${isT ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" style="--pc:${colorOf(p.color)}">
+      <span class="pk" ${isT ? 'data-timer' : ''}>${miniKnight(p.color, 26)}</span>
+      <span class="pt"><span class="pn">${esc(p.id === v.you ? 'You' : p.name)}</span>
+      <span class="ph">${Array.from({ length: g.pc }, (_, k) => `<i class="${k < home ? 'on' : ''}"></i>`).join('')}</span></span>
+      ${p.bot ? '<span class="tag">BOT</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
+    </div>`;
+  }).join('');
+  // tray
+  const tray = document.getElementById('tray');
+  tray.style.setProperty('--pc', colorOf(cur.color));
+  const busy = S.qLen > 0;
+  const canRoll = myTurn && g.phase === 'roll' && !busy;
+  const db = document.getElementById('diebtn');
+  db.classList.toggle('can', canRoll);
+  db.disabled = !canRoll;
+  let text = '';
+  const name = esc(cur.name);
+  const bonus = g.bonus === 'six' ? 'Rolled a 6! ' : g.bonus === 'capture' ? 'Enemy defeated! ' : g.bonus === 'home' ? 'Knight home! ' : '';
+  if (g.phase === 'over') text = 'Game over';
+  else if (myTurn) {
+    if (g.phase === 'roll') text = `${bonus && S.lastBonusTurn === tk ? '' : ''}${bonus ? bonus + 'Roll again' : 'Your turn: tap the die'}`;
+    else if (g.phase === 'move') text = `Pick a glowing knight to move <b>${g.dice}</b>`;
+    else text = g.events.at(-1)?.three6 ? 'Three 6s! Your turn is over' : 'No move this time';
+  } else {
+    if (g.phase === 'roll') text = `${bonus ? bonus : ''}<b>${name}</b> is rolling…`;
+    else if (g.phase === 'move') text = `<b>${name}</b> rolled ${g.dice}`;
+    else text = g.events.at(-1)?.three6 ? `<b>${name}</b> rolled three 6s` : `<b>${name}</b> can't move`;
+  }
+  document.getElementById('banner').innerHTML = text;
+  tray.classList.toggle('mine', myTurn);
+  tray.classList.toggle('botturn', !!cur.bot || g.phase === 'over');
+  updateHighlights();
+}
+
+// ---------- pieces ----------
+function buildPieces(g, G) {
+  const layer = document.getElementById('lkPieces');
+  let h = '';
+  g.players.forEach((p, pi) => {
+    for (let j = 0; j < g.pc; j++) {
+      h += `<g class="pc" id="pc-${pi}-${j}" data-pi="${pi}" data-j="${j}">
+        <ellipse class="ring" cx="0" cy="0" rx="${SQ * 0.55}" ry="${SQ * 0.26}" fill="none" stroke="#fff" stroke-width="1.3"/>
+        <g class="pin">${knightSvg(colorOf(p.color))}</g>
+        <circle class="hit" cx="0" cy="${-SQ * 0.5}" r="${SQ * 0.75}" fill="transparent"/>
+      </g>`;
+    }
+  });
+  layer.innerHTML = h;
+  const els = g.players.map((p, pi) => Array.from({ length: g.pc }, (_, j) => document.getElementById(`pc-${pi}-${j}`)));
+  const st = g.players.map((p, pi) => Array.from({ length: g.pc }, (_, j) => ({ x: 0, y: 0, lift: 0, sc: 1, sy: 1, rot: 0, flip: (pi % 2 ? -1 : 1), arm: 12, op: 1, bright: 1 })));
+  S.board = { gid: g.gid, G, els, st, g };
+  S.disp = g.players.map((p) => p.pieces.slice());
+  layoutAll(false);
+}
+
+function draw(pi, j) {
+  const b = S.board;
+  const s = b.st[pi][j], el = b.els[pi][j];
+  if (!el) return;
+  el.setAttribute('transform', `translate(${s.x.toFixed(2)} ${(s.y).toFixed(2)})`);
+  const k = KNIGHT_SCALE * s.sc;
+  el.querySelector('.pin').setAttribute('transform', `translate(0 ${(-s.lift).toFixed(2)}) rotate(${s.rot.toFixed(1)}) scale(${(k * s.flip).toFixed(3)} ${(k * s.sy).toFixed(3)}) translate(-20 -38)`);
+  el.querySelector('.kn-arm').setAttribute('transform', `rotate(${s.arm.toFixed(1)} 30.5 26)`);
+  el.style.opacity = s.op;
+  el.style.filter = s.bright !== 1 ? `brightness(${s.bright.toFixed(2)})` : '';
+}
+
+/** Board point where a piece's feet stand. */
+function spot(pi, pos, j) {
+  const p = S.board.G.pieceXY(pi, pos, j);
+  return { x: p.x, y: p.y + SQ * 0.36 };
+}
+
+function targets() {
+  const b = S.board, G = b.G, g = b.g;
+  const groups = {};
+  S.disp.forEach((arr, pi) => arr.forEach((pos, j) => { const k = G.squareKey(pi, pos, j); (groups[k] ||= []).push([pi, j]); }));
+  const F = E.finishPos(g.K);
+  const out = {};
+  for (const list of Object.values(groups)) {
+    const n = list.length;
+    list.forEach(([pi, j], k) => {
+      const pos = S.disp[pi][j];
+      const p = spot(pi, pos, j);
+      const fin = pos === F;
+      const sc = fin ? 0.72 : n > 1 ? Math.max(0.62, 0.92 - n * 0.06) : 1;
+      const dx = n > 1 ? (k - (n - 1) / 2) * SQ * Math.min(0.42, 1.2 / n) : 0;
+      const dy = n > 1 ? (k % 2 ? -SQ * 0.1 : 0) : 0;
+      out[pi + ':' + j] = { x: p.x + dx, y: p.y + dy, sc };
+    });
+  }
+  return out;
+}
+
+function layoutAll(animate = true, skip = []) {
+  const b = S.board;
+  if (!b) return Promise.resolve();
+  const T = targets();
+  const moves = [];
+  b.st.forEach((arr, pi) => arr.forEach((s, j) => {
+    if (skip.includes(pi + ':' + j)) return;
+    const t = T[pi + ':' + j];
+    if (!animate || reduceMotion) { Object.assign(s, { x: t.x, y: t.y, sc: t.sc, lift: 0, rot: 0, sy: 1, op: 1, bright: 1 }); draw(pi, j); return; }
+    if (Math.abs(s.x - t.x) + Math.abs(s.y - t.y) + Math.abs(s.sc - t.sc) < 0.05) return;
+    moves.push({ s, pi, j, x0: s.x, y0: s.y, c0: s.sc, t });
+  }));
+  // depth order: lower pieces drawn on top
+  const layer = document.getElementById('lkPieces');
+  const order = b.st.flatMap((arr, pi) => arr.map((s, j) => ({ pi, j, y: T[pi + ':' + j].y }))).sort((a, c) => a.y - c.y);
+  for (const o of order) layer.appendChild(b.els[o.pi][o.j]);
+  if (!moves.length) return Promise.resolve();
+  return tween(220, (e) => { for (const m of moves) { m.s.x = m.x0 + (m.t.x - m.x0) * e; m.s.y = m.y0 + (m.t.y - m.y0) * e; m.s.sc = m.c0 + (m.t.sc - m.c0) * e; draw(m.pi, m.j); } });
+}
+
+/** After animations: make sure the board shows exactly the latest state. */
+function settle() {
+  const g = S.view?.game;
+  if (!g || !S.board || S.board.gid !== g.gid) return;
+  S.board.g = g;
+  S.disp = g.players.map((p) => p.pieces.slice());
+  S.board.st.forEach((arr) => arr.forEach((s) => { s.rot = 0; s.sy = 1; s.lift = 0; s.op = 1; s.bright = 1; s.arm = 12; }));
+  layoutAll(true);
+  if (g.dice && S.shownDice !== g.seq) setDie(g.dice);
+  updateHighlights();
+}
+
+function updateHighlights() {
+  const b = S.board, v = S.view;
+  if (!b || !v?.game) return;
+  const g = v.game;
+  const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen;
+  const can = new Set(mine ? g.movable : []);
+  b.els.forEach((arr, pi) => arr.forEach((el, j) => el.classList.toggle('can', pi === g.turn && can.has(j))));
+  const marks = document.getElementById('lkMarks');
+  if (!marks) return;
+  if (!mine) { marks.innerHTML = ''; return; }
+  const seen = new Set();
+  let h = '';
+  for (const m of E.legalMoves(g, g.turn, g.dice)) {
+    if (seen.has(m.to)) continue;
+    seen.add(m.to);
+    const p = b.G.pieceXY(g.turn, m.to, m.j);
+    h += `<circle class="mark" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${SQ * 0.3}" fill="none" stroke="${colorOf(g.players[g.turn].color)}" stroke-width="1.4" stroke-dasharray="2 1.6"/>`;
+  }
+  marks.innerHTML = h;
+}
+
+// ---------- animation helpers ----------
+const easeIO = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const easeOut = (t) => 1 - (1 - t) ** 3;
+const easeBack = (t) => { const c = 1.7; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
+function tween(ms, fn, ease = easeIO) {
+  return new Promise((res) => {
+    if (reduceMotion || S.skip || ms <= 0) { fn(1); res(); return; }
+    const t0 = performance.now();
+    let done = false;
+    const fin = () => { if (done) return; done = true; fn(1); res(); };
+    const step = (now) => {
+      if (done) return;
+      if (S.skip) return fin();
+      const t = Math.max(0, Math.min(1, (now - t0) / ms));
+      fn(ease(t));
+      if (t < 1) requestAnimationFrame(step); else fin();
+    };
+    requestAnimationFrame(step);
+    setTimeout(fin, ms + 600); // never hang if frames stop (hidden tab)
+  });
+}
+const wait = (ms) => (reduceMotion || S.skip ? Promise.resolve() : sleep(ms));
+
+function enqueue(fn) {
+  S.qLen++;
+  updateHighlights();
+  S.q = S.q.then(fn).catch((e) => console.warn('[ludo anim]', e)).then(() => {
+    S.qLen--;
+    if (!S.qLen) { S.skip = false; settle(); if (S.view?.game) updateHud(S.view); }
+  });
+}
+
+function fxLayer() { return document.getElementById('lkFx'); }
+function svgEl(tag, attrs, parent = fxLayer()) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  parent?.appendChild(el);
+  return el;
+}
+function floatText(x, y, text, color, size = SQ * 0.95) {
+  if (reduceMotion || S.skip) return;
+  const t = svgEl('text', { x, y, 'text-anchor': 'middle', class: 'ftext', fill: color, 'font-size': size });
+  t.textContent = text;
+  tween(1100, (e) => { t.setAttribute('y', y - e * SQ * 1.6); t.setAttribute('opacity', e < 0.7 ? 1 : 1 - (e - 0.7) / 0.3); t.setAttribute('transform', `translate(${x} ${y}) scale(${0.6 + Math.min(1, e * 4) * 0.5}) translate(${-x} ${-y})`); }, easeOut).then(() => t.remove());
+}
+function sparks(x, y, colors = ['#fff', '#ffd75a', '#ffb000'], n = 14, dist = SQ * 1.4) {
+  if (reduceMotion || S.skip) return;
+  const g = svgEl('g', {});
+  const parts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 * i) / n + Math.random() * 0.4;
+    const r = dist * (0.6 + Math.random() * 0.6);
+    const l = svgEl('line', { x1: x, y1: y, x2: x, y2: y, stroke: colors[i % colors.length], 'stroke-width': 0.9 + Math.random() * 0.6, 'stroke-linecap': 'round' }, g);
+    parts.push({ l, a, r });
+  }
+  const flash = svgEl('circle', { cx: x, cy: y, r: SQ * 0.2, fill: '#fff' }, g);
+  tween(480, (e) => {
+    for (const p of parts) {
+      const r1 = p.r * e, r0 = Math.max(0, p.r * (e - 0.35));
+      p.l.setAttribute('x1', x + Math.cos(p.a) * r0); p.l.setAttribute('y1', y + Math.sin(p.a) * r0);
+      p.l.setAttribute('x2', x + Math.cos(p.a) * r1); p.l.setAttribute('y2', y + Math.sin(p.a) * r1);
+      p.l.setAttribute('opacity', 1 - e);
+    }
+    flash.setAttribute('r', SQ * (0.2 + e * 0.9)); flash.setAttribute('opacity', (1 - e) * 0.9);
+  }, easeOut).then(() => g.remove());
+}
+function ringPulse(x, y, color, r1 = SQ * 1.3, ms = 600) {
+  if (reduceMotion || S.skip) return;
+  const c = svgEl('ellipse', { cx: x, cy: y, rx: 1, ry: 0.5, fill: 'none', stroke: color, 'stroke-width': 1.6 });
+  tween(ms, (e) => { c.setAttribute('rx', r1 * e); c.setAttribute('ry', r1 * e * 0.5); c.setAttribute('opacity', 1 - e); c.setAttribute('stroke-width', 1.6 * (1 - e) + 0.2); }, easeOut).then(() => c.remove());
+}
+function shake() {
+  const w = document.getElementById('boardwrap');
+  if (!w || reduceMotion) return;
+  w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake');
+}
+
+async function hop(pi, j, to, { lift = SQ * 0.55, ms = E.STEP_MS - 20, face = true } = {}) {
+  const s = S.board.st[pi][j];
+  const x0 = s.x, y0 = s.y;
+  if (face && Math.abs(to.x - x0) > 0.5) s.flip = to.x > x0 ? 1 : -1;
+  const c0 = s.sc, c1 = to.sc ?? 1;
+  bringToFront(pi, j);
+  await tween(ms, (e) => {
+    s.x = x0 + (to.x - x0) * e;
+    s.y = y0 + (to.y - y0) * e;
+    s.lift = Math.sin(Math.PI * e) * lift;
+    s.sy = e < 0.15 ? 1 - e * 0.8 : e > 0.85 ? 1 - (1 - e) * 0.8 : 1.05;
+    s.sc = c0 + (c1 - c0) * e;
+    draw(pi, j);
+  }, (t) => t);
+  s.sy = 1; s.lift = 0; draw(pi, j);
+}
+function bringToFront(pi, j) { const el = S.board.els[pi][j]; el?.parentNode?.appendChild(el); }
+
+// ---------- dice ----------
+function setDie(n) {
+  const die = document.getElementById('die');
+  if (!die) return;
+  const [rx, ry] = DIE_ROT[n];
+  S.dieRot = [rx, ry];
+  die.style.transition = 'none';
+  die.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  S.shownDice = S.view?.game?.seq;
+}
+async function rollDie(n, color) {
+  const die = document.getElementById('die');
+  if (!die) return;
+  const tray = document.getElementById('tray');
+  tray?.style.setProperty('--pc', color);
+  sfx.roll();
+  if (reduceMotion || S.skip) { setDie(n); return; }
+  const [rx, ry] = DIE_ROT[n];
+  const sx = 720 + 360 * Math.floor(Math.random() * 2), sy = 720 + 360 * Math.floor(Math.random() * 2);
+  const from = `rotateX(${S.dieRot[0]}deg) rotateY(${S.dieRot[1]}deg)`;
+  const to = `rotateX(${rx + sx}deg) rotateY(${ry + sy}deg)`;
+  const btn = document.getElementById('diebtn');
+  btn?.classList.add('rolling');
+  const anim = die.animate([{ transform: from }, { transform: to }], { duration: 800, easing: 'cubic-bezier(.2,.75,.3,1)' });
+  btn?.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-26px) rotate(-8deg)', offset: 0.3 }, { transform: 'translateY(0) rotate(4deg)', offset: 0.75 }, { transform: 'translateY(-5px)', offset: 0.88 }, { transform: 'translateY(0)' }], { duration: 800, easing: 'ease-out' });
+  await new Promise((r) => { anim.onfinish = r; setTimeout(r, 1000); });
+  die.style.transition = 'none';
+  die.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  S.dieRot = [rx, ry];
+  btn?.classList.remove('rolling');
+  sfx.land();
+  if (n === 6) btn?.animate([{ filter: 'drop-shadow(0 0 0 #ffd75a)' }, { filter: 'drop-shadow(0 0 16px #ffd75a)' }, { filter: 'drop-shadow(0 0 0 #ffd75a)' }], { duration: 700 });
+}
+
+// ---------- event animations ----------
+async function animateEvent(ev) {
+  const b = S.board;
+  if (!b) return;
+  const g = b.g;
+  const p = g.players[ev.who];
+  const color = colorOf(p.color);
+  if (ev.kind === 'roll') {
+    await rollDie(ev.d, color);
+    S.shownDice = ev.n;
+    const bp = b.G.baseCenter(p.arm);
+    if (ev.three6) { floatText(bp.x, bp.y, 'Three 6s!', '#ff9a9a', SQ * 0.8); sfx.sad(); await wait(450); }
+    else if (ev.noMove) { floatText(bp.x, bp.y, 'No move', '#ffffffcc', SQ * 0.75); await wait(350); }
+    return;
+  }
+  if (ev.kind !== 'move') return;
+  const { who: pi, j } = ev;
+  const s = b.st[pi][j];
+  if (ev.out) await animRevive(pi, j, color);
+  else {
+    const last = ev.to;
+    const stepsEnd = ev.caps.length ? last - 1 : last;
+    for (let pos = ev.from + 1; pos <= stepsEnd; pos++) {
+      const t = spot(pi, pos, j);
+      const fin = pos === E.finishPos(g.K);
+      sfx.step(pos - ev.from);
+      await hop(pi, j, { ...t, sc: fin ? 1.1 : 1 }, fin ? { lift: SQ * 1.4, ms: 380 } : {});
+      S.disp[pi][j] = pos;
+    }
+    if (ev.caps.length) await animDuel(ev, color);
+  }
+  S.disp[pi][j] = ev.to;
+  if (ev.home) await animHome(pi, j, color);
+  s.arm = 12;
+  await layoutAll(true);
+}
+
+async function animRevive(pi, j, color) {
+  const b = S.board;
+  const s = b.st[pi][j];
+  const t = spot(pi, 0, j);
+  // beam of light at the castle slot
+  if (!reduceMotion && !S.skip) {
+    const bw = SQ * 1.0, bh = SQ * 3.2;
+    const beam = svgEl('rect', { x: s.x - bw / 2, y: s.y - bh, width: bw, height: bh, fill: 'url(#lkBeam)', rx: bw / 2, opacity: 0 });
+    tween(900, (e) => { beam.setAttribute('opacity', e < 0.3 ? e / 0.3 : 1 - (e - 0.3) / 0.7); beam.setAttribute('width', bw * (0.4 + e)); beam.setAttribute('x', s.x - (bw * (0.4 + e)) / 2); }, (x) => x).then(() => beam.remove());
+    ringPulse(s.x, s.y, '#fff3b0', SQ * 1.2, 700);
+  }
+  sfx.revive();
+  floatText(s.x, s.y - SQ * 1.4, 'ARISE!', '#fff3b0', SQ * 0.8);
+  // sink, then rise up bigger with a sparkle
+  await tween(180, (e) => { s.sy = 1 - e * 0.45; s.sc = 1 - e * 0.2; draw(pi, j); });
+  sparks(s.x, s.y - SQ * 0.6, ['#fff3b0', '#fff', color], 12, SQ * 1.1);
+  await tween(380, (e) => { s.sy = 0.55 + e * 0.45; s.sc = 0.8 + e * 0.45; s.lift = Math.sin(Math.PI * e) * SQ * 0.9; s.arm = 12 - 40 * Math.sin(Math.PI * e); draw(pi, j); }, easeOut);
+  await hop(pi, j, { ...t, sc: 1 }, { lift: SQ * 1.5, ms: 420 });
+  ringPulse(t.x, t.y, color, SQ * 1.1, 500);
+  s.arm = 12; draw(pi, j);
+}
+
+async function animDuel(ev, color) {
+  const b = S.board, g = b.g;
+  const pi = ev.who, j = ev.j;
+  const a = b.st[pi][j];
+  const target = spot(pi, ev.to, j);
+  const side = a.x <= target.x ? -1 : 1; // attacker stands on this side
+  const gapX = SQ * 0.62;
+  const victims = ev.caps.map((c) => ({ ...c, s: b.st[c.pi][c.j] }));
+  // attacker leaps in, victims step aside to face it
+  const vx = target.x - side * gapX;
+  victims.forEach((v, k) => { v.x0 = v.s.x; v.y0 = v.s.y; v.tx = vx - side * k * SQ * 0.25; v.ty = target.y - k * SQ * 0.12; });
+  bringToFront(pi, j);
+  const Z = 1.65; // duelists grow for the fight
+  let spot2 = null;
+  if (!reduceMotion && !S.skip) {
+    spot2 = svgEl('circle', { cx: target.x, cy: target.y - SQ * 0.4, r: SQ * 2.6, fill: 'url(#lkSpot)', opacity: 0 }, document.getElementById('lkUnder'));
+  }
+  const ax0 = a.x, ay0 = a.y;
+  const ax1 = target.x + side * gapX, ay1 = target.y;
+  a.flip = -side;
+  await tween(300, (e) => {
+    a.x = ax0 + (ax1 - ax0) * e; a.y = ay0 + (ay1 - ay0) * e; a.lift = Math.sin(Math.PI * e) * SQ * 0.9; a.sc = 1 + (Z - 1) * e;
+    spot2?.setAttribute('opacity', e);
+    for (const v of victims) { v.s.x = v.x0 + (v.tx - v.x0) * e; v.s.y = v.y0 + (v.ty - v.y0) * e; v.s.flip = side; v.s.sc = 1 + (Z - 1) * e; draw(v.pi, v.j); }
+    draw(pi, j);
+  });
+  const mid = { x: (ax1 + vx) / 2, y: target.y - SQ * 1.5 };
+  // two sword clashes
+  for (let k = 0; k < 2; k++) {
+    await tween(170, (e) => { a.arm = 12 - 55 * e; for (const v of victims) { v.s.arm = 12 - 55 * e; draw(v.pi, v.j); } draw(pi, j); });
+    await tween(110, (e) => { a.arm = -43 + 103 * e; a.x = ax1 - side * SQ * 0.12 * e; for (const v of victims) { v.s.arm = -43 + 103 * e; draw(v.pi, v.j); } draw(pi, j); }, (t) => t * t);
+    sfx.clang();
+    sparks(mid.x, mid.y, ['#fff', '#ffd75a', '#9fd8ff'], 16, SQ * 1.5);
+    shake();
+    await tween(140, (e) => { a.x = ax1 - side * SQ * 0.12 * (1 - e); for (const v of victims) { v.s.x = v.tx - side * SQ * 0.15 * Math.sin(Math.PI * e); draw(v.pi, v.j); } draw(pi, j); });
+  }
+  // final strike
+  await tween(150, (e) => { a.arm = 12 - 70 * e; draw(pi, j); });
+  await tween(120, (e) => { a.arm = -58 + 150 * e; a.x = ax1 - side * SQ * 0.25 * e; draw(pi, j); }, (t) => t * t);
+  sfx.slain();
+  sparks(vx, target.y - SQ * 0.7, ['#fff', '#ff6b6b', '#ffd75a'], 20, SQ * 1.7);
+  shake();
+  floatText(target.x, target.y - SQ * 1.8, 'DEFEATED!', color, SQ * 0.9);
+  // victims flash, topple and fade, a spirit rises
+  await tween(520, (e) => {
+    for (const v of victims) {
+      v.s.bright = e < 0.3 ? 1 + 2 * Math.sin((e / 0.3) * Math.PI) : 1 - (e - 0.3) * 0.6;
+      v.s.rot = 90 * -side * Math.min(1, e * 1.4) * -1;
+      v.s.x = v.tx - side * SQ * 0.35 * e;
+      v.s.op = e < 0.6 ? 1 : 1 - (e - 0.6) / 0.4;
+      draw(v.pi, v.j);
+    }
+  }, easeOut);
+  for (const v of victims) spirit(v.s.x, v.s.y - SQ * 0.5, colorOf(g.players[v.pi].color));
+  // victims reappear in their castles
+  for (const v of victims) {
+    S.disp[v.pi][v.j] = -1;
+    const home = spot(v.pi, -1, v.j);
+    Object.assign(v.s, { x: home.x, y: home.y, rot: 0, sc: 0.01, op: 1, bright: 2, arm: 12, flip: v.s.flip });
+    draw(v.pi, v.j);
+  }
+  await wait(380);
+  sfx.respawn();
+  for (const v of victims) ringPulse(v.s.x, v.s.y, colorOf(g.players[v.pi].color), SQ * 1.2, 600);
+  const back = tween(420, (e) => { for (const v of victims) { v.s.sc = e; v.s.bright = 2 - e; draw(v.pi, v.j); } }, easeBack);
+  // attacker steps onto the square, raising the sword
+  await tween(260, (e) => { a.x = ax1 - side * SQ * 0.25 + (target.x - ax1 + side * SQ * 0.25) * e; a.y = ay1 + (target.y - ay1) * e; a.lift = Math.sin(Math.PI * e) * SQ * 0.5; a.arm = 92 - 110 * e; a.sc = Z - (Z - 1) * e; spot2?.setAttribute('opacity', 1 - e); draw(pi, j); });
+  spot2?.remove();
+  await back;
+  a.arm = 12; a.lift = 0; draw(pi, j);
+}
+
+function spirit(x, y, color) {
+  if (reduceMotion || S.skip) return;
+  const g = svgEl('g', { opacity: 0.9 });
+  svgEl('path', { d: `M-2.6 0 a2.6 2.6 0 0 1 5.2 0 v3.4 l-1.3 -1 l-1.3 1 l-1.3 -1 l-1.3 1 z`, fill: '#fff', stroke: color, 'stroke-width': 0.6 }, g);
+  svgEl('circle', { cx: -0.9, cy: 0.2, r: 0.45, fill: '#222' }, g);
+  svgEl('circle', { cx: 0.9, cy: 0.2, r: 0.45, fill: '#222' }, g);
+  tween(1100, (e) => { g.setAttribute('transform', `translate(${x + Math.sin(e * 9) * 1.5} ${y - e * SQ * 2.4}) scale(${1 + e * 0.4})`); g.setAttribute('opacity', 0.9 * (1 - e)); }, (t) => t).then(() => g.remove());
+}
+
+async function animHome(pi, j, color) {
+  const b = S.board;
+  const s = b.st[pi][j];
+  sfx.home();
+  // golden rays
+  if (!reduceMotion && !S.skip) {
+    const g = svgEl('g', {});
+    const rays = [];
+    for (let i = 0; i < 12; i++) rays.push(svgEl('path', { d: 'M0 0 L-1 -6 L1 -6 Z', fill: i % 2 ? '#ffd75a' : '#fff6c9' }, g));
+    const glow = svgEl('circle', { cx: s.x, cy: s.y - SQ * 0.5, r: SQ, fill: 'url(#lkGold)' }, g);
+    tween(1200, (e) => {
+      rays.forEach((r, i) => r.setAttribute('transform', `translate(${s.x} ${s.y - SQ * 0.5}) rotate(${i * 30 + e * 90}) scale(${0.4 + e * 1.4} ${0.4 + e * 2.2})`));
+      g.setAttribute('opacity', e < 0.6 ? 1 : 1 - (e - 0.6) / 0.4);
+      glow.setAttribute('r', SQ * (0.6 + e * 1.6));
+    }, easeOut).then(() => g.remove());
+    sparks(s.x, s.y - SQ * 0.6, ['#ffd75a', '#fff', color], 18, SQ * 2);
+  }
+  floatText(s.x, s.y - SQ * 1.6, 'HOME!', '#ffd75a', SQ * 1.1);
+  // victory jumps with sword raised
+  for (let k = 0; k < 2; k++) {
+    await tween(300, (e) => { s.lift = Math.sin(Math.PI * e) * SQ * 0.8; s.arm = 12 - 40 * Math.sin(Math.PI * e); s.flip = k ? -1 : 1; draw(pi, j); });
+  }
+  await tween(300, (e) => { s.sc = 1.1 - e * 0.38; draw(pi, j); });
+}
+
+// ---------- modals ----------
+function renderModal() {
+  document.querySelector('.modal-bg')?.remove();
+  const v = S.view;
+  let html = '';
+  if (S.modal === 'rules') {
+    html = `<div class="modal panel col rules"><h3 style="margin:0">How to play Ludo Knights</h3>${RULES_HTML}
+      <button class="btn primary" data-act="closeModal">Got it</button></div>`;
+  } else if (S.modal === 'invite' && S.room) {
+    const url = S.room.shareUrl();
+    html = `<div class="modal panel col" style="text-align:center"><div class="muted" style="font-weight:700">Room code</div><div class="code-big">${esc(S.room.code)}</div>
+      <div class="qr">${qrSvg(url)}</div>
+      <div class="row" style="justify-content:center"><button class="btn primary" data-act="shareNative">Share</button><button class="btn" data-act="copy">Copy link</button></div>
+      <button class="btn ghost" data-act="closeModal">Close</button></div>`;
+  } else if (v?.game && v.phase === 'over' && v.game.winner) {
+    const g = v.game;
+    if (S.qLen) { setTimeout(renderModal, 300); return; }
+    const w = g.players.find((p) => p.id === g.winner);
+    const mine = g.winner === v.you;
+    if (S._celebrated !== g.gid) {
+      S._celebrated = g.gid;
+      S._celebrateUntil = Date.now() + 3600;
+      setTimeout(() => celebrate(mine ? 'You!' : (w?.name || ''), { sub: mine ? 'You conquered the keep!' : 'conquered the keep!', duration: 3000 }), 300);
+      setTimeout(renderModal, 3700);
+    }
+    if (Date.now() < S._celebrateUntil) return;
+    const isHost = S.mode === 'host' || S.mode === 'solo';
+    const rows = E.standings(g).map((p, i) => `<div class="row standing">${miniKnight(p.color, 28)}<span class="grow">${i + 1}. ${esc(p.name)}${p.id === v.you ? ' (you)' : ''}</span><b>${p.home}/${g.pc} home</b></div>`).join('');
+    html = `<div class="modal panel col winner"><h2 style="font-size:40px;margin:0;text-align:center">${winnerNameHtml(w?.name || '')}</h2><p style="text-align:center;margin:0;font-weight:800">${mine ? 'You conquered the keep!' : 'conquered the keep!'}</p>
+      <div class="col" style="gap:6px">${rows}</div>
+      ${isHost ? `<button class="btn primary" data-act="again">Play again</button>${S.mode === 'host' ? '<button class="btn" data-act="toLobby">Back to lobby</button>' : ''}` : '<p class="muted" style="text-align:center;margin:0">Waiting for the host to start the next game…</p>'}
+      <button class="btn ghost" data-act="leave">Leave</button></div>`;
+  }
+  if (!html) return;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = html;
+  document.body.appendChild(bg);
+}
+
+// ---------- events ----------
+document.addEventListener('click', async (e) => {
+  const pc = e.target.closest('.pc.can');
+  if (pc) { act({ type: 'move', j: Number(pc.dataset.j) }); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  switch (t.dataset.act) {
+    case 'solo': startSolo(Number(document.getElementById('bots').value) || 3, Number(document.getElementById('soloPieces').value) || 0); break;
+    case 'create': createRoom(); break;
+    case 'join': joinRoom(document.getElementById('joinCode').value); break;
+    case 'joinInvite': joinRoom(t.dataset.code); break;
+    case 'leave': if (S.mode !== 'solo' && S.view?.phase === 'play' && !window.confirm('Leave this game?')) return; leaveRoom(); break;
+    case 'share': S.modal = 'invite'; renderModal(); break;
+    case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Ludo Knights with me'); if (r === 'copied') toast('Link copied'); break; }
+    case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
+    case 'closeModal': S.modal = null; renderModal(); break;
+    case 'rules': S.modal = 'rules'; renderModal(); break;
+    case 'mute': setMuted(!muted); t.textContent = muted ? '🔇' : '🔊'; break;
+    case 'addBot': act({ type: 'addBot' }); break;
+    case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
+    case 'start': act({ type: 'start' }); break;
+    case 'again': act({ type: 'again' }); break;
+    case 'toLobby': act({ type: 'lobby' }); break;
+    case 'roll': if (!t.disabled) { t.classList.remove('can'); act({ type: 'roll' }); } break;
+  }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-act="pieces"]')) act({ type: 'setting', key: 'pieces', value: e.target.value });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
+  if ((e.key === ' ' || e.key === 'Enter') && S.screen === 'game' && !e.target.closest('input,select,button')) {
+    const db = document.getElementById('diebtn');
+    if (db && !db.disabled) { e.preventDefault(); db.click(); }
+  }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'name') { S.name = e.target.value.trim().slice(0, 16); localStorage.setItem(NAME_KEY, S.name); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.qLen) S.skip = true; });
+window.addEventListener('beforeunload', (e) => { if (S.mode === 'host' && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- boot ----------
+render();
+const inviteCode = normalizeCode(new URLSearchParams(location.search).get('room'));
+if (inviteCode && S.name) joinRoom(inviteCode);
+window.__lk = S;
+S.dbg = { changed, hostAction };
