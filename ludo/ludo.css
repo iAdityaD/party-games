@@ -30,7 +30,7 @@ details.rules li, .modal.rules li { margin: 6px 0; }
 
 /* ---------- game ---------- */
 .screen.game { gap: 8px; padding: 2px 8px max(8px, env(safe-area-inset-bottom)); align-items: center; justify-content: center; }
-.players { width: 100%; max-width: 640px; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 5px; }
+.players { will-change: transform; width: 100%; max-width: 640px; display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 5px; }
 .pchip { position: relative; display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 3px; border-radius: 12px; background: var(--bg2);
   border: 2px solid color-mix(in srgb, var(--pc) 35%, transparent); min-width: 0; transition: transform .2s, box-shadow .2s, border-color .2s; }
 .pchip.turn { border-color: var(--pc); box-shadow: 0 0 16px color-mix(in srgb, var(--pc) 60%, transparent); transform: translateY(-1px); }
@@ -83,7 +83,7 @@ svg.board .keep-ico { dominant-baseline: middle; }
 @keyframes ringpulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(1.35); } }
 @keyframes canbob { 50% { translate: 0 -2px; } }
 
-.tray { width: 100%; max-width: 640px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px;
+.tray { will-change: transform; width: 100%; max-width: 640px; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px;
   background: color-mix(in srgb, var(--pc, #7c5cff) 16%, var(--bg2)); border: 2px solid color-mix(in srgb, var(--pc, #7c5cff) 55%, transparent); transition: background .3s, border-color .3s; }
 .tray.mine { box-shadow: 0 0 22px color-mix(in srgb, var(--pc) 45%, transparent); }
 .traytxt { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -95,12 +95,17 @@ svg.board .keep-ico { dominant-baseline: middle; }
 
 .diebtn { position: relative; flex: 0 0 auto; width: 64px; height: 64px; padding: 0; border: 0; background: none; cursor: default; perspective: 300px; }
 .diebtn.can { cursor: pointer; }
-.diebtn.can .diescene { animation: dienudge 1s ease-in-out infinite; }
-@keyframes dienudge { 50% { transform: translateY(-5px) rotate(-6deg); } }
+.diebtn { overflow: visible; }
+.diehop { position: absolute; inset: 0; will-change: transform; transform-style: preserve-3d; }
+.diehalo { position: absolute; inset: -6px; border-radius: 18px; background: radial-gradient(circle, color-mix(in srgb, var(--pc) 70%, #fff) 0, transparent 70%); opacity: 0; will-change: transform, opacity; pointer-events: none; }
+.diebtn.can .diehalo { animation: diecall 1.1s ease-in-out infinite; }
+@keyframes diecall { 0%, 100% { transform: scale(.85); opacity: .15; } 50% { transform: scale(1.12); opacity: .85; } }
+.diebtn.can .tap { animation: tapbob 1s ease-in-out infinite; }
+@keyframes tapbob { 50% { transform: translateX(-50%) translateY(-3px); } }
 .diebtn .tap { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); font-size: 10px; font-weight: 900; letter-spacing: .1em; padding: 1px 6px; border-radius: 999px; background: var(--pc); color: #fff; display: none; text-shadow: 0 1px 2px #0008; }
 .diebtn.can .tap { display: block; }
 .diescene { width: 52px; height: 52px; margin: 6px; position: relative; transform-style: preserve-3d; }
-.die3d { position: absolute; inset: 0; transform-style: preserve-3d; }
+.die3d { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
 .die3d .face { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(145deg, #ffffff, #e6e1f2); border: 2px solid color-mix(in srgb, var(--pc, #7c5cff) 70%, #000);
   display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 6px; gap: 1px; backface-visibility: hidden; box-shadow: inset 0 -3px 6px #0002; }
 .die3d .face i { width: 9px; height: 9px; border-radius: 50%; place-self: center; }
@@ -123,7 +128,7 @@ svg.board .keep-ico { dominant-baseline: middle; }
   .tray { grid-column: 2; grid-row: 2; align-self: start; }
   .pchip .pn { font-size: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .hk, .diebtn.can .diescene, .pc.can .ring, .pc.can .pin, #lkUnder .mark, #lkUnder .you-ring { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .hk, .diebtn.can .diehalo, .diebtn.can .tap, .pc.can .ring, .pc.can .pin, #lkUnder .mark, #lkUnder .you-ring { animation: none !important; } }
 @media (max-width: 440px) {
   #status .pill { font-size: 0; gap: 0; padding: 6px; }
   header.bar { gap: 4px; }
