@@ -137,6 +137,26 @@
   .t-castle p { color: #e0d4bb; }
   .t-castle .go { background: linear-gradient(180deg, #d0382d, #8f1d16); border-color: #e8c158; font-family: "Cinzel", Georgia, serif; border-radius: 10px; }
   .t-castle .stage { border-color: #e8c158; border-radius: 8px; }
+
+  /* Odd One Out preview */
+  .game:nth-child(5) { --tilt: -1.5deg; }
+  .odd-stage { background: radial-gradient(120% 90% at 30% -10%, #4a3a26, #15120f 65%); }
+  .odd-stage::before { content: ""; position: absolute; inset: -40%; background: repeating-linear-gradient(-28deg, transparent 0 18px, #f2c36b14 18px 30px); animation: oblind 9s ease-in-out infinite alternate; will-change: transform; }
+  @keyframes oblind { to { transform: translate3d(12%, 6%, 0); } }
+  .osus { position: absolute; bottom: 16px; width: 22%; height: 104px; border-radius: 6px; background: linear-gradient(180deg, #ece2c8, #d9caa3); box-shadow: 0 8px 14px #000b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #231f18; }
+  .osus i { font-style: normal; font-size: 30px; filter: grayscale(1) contrast(1.2); }
+  .osus b { font-family: "Special Elite", monospace; font-weight: 400; font-size: 13px; }
+  .osus.o1 { left: 3%; transform: rotate(-3deg); } .osus.o2 { left: 27%; transform: rotate(2deg); } .osus.o3 { left: 51%; transform: rotate(-1deg); } .osus.o4 { left: 75%; transform: rotate(3deg); }
+  .ostamp { position: absolute; left: 51%; bottom: 52px; width: 22%; text-align: center; font-family: "Bebas Neue", sans-serif; font-size: 24px; letter-spacing: .1em; color: #c8102e; border: 3px solid #c8102e; border-radius: 6px; opacity: 0; animation: ostamp 5s ease infinite; }
+  @keyframes ostamp { 0%, 50% { opacity: 0; transform: rotate(-14deg) scale(2.4); } 56%, 90% { opacity: .95; transform: rotate(-14deg) scale(1); } 100% { opacity: 0; transform: rotate(-14deg) scale(1); } }
+  .olens { position: absolute; left: 0; top: 4px; font-size: 46px; filter: drop-shadow(0 8px 8px #000c); animation: olens 5s cubic-bezier(.45,0,.55,1) infinite; will-change: transform; }
+  @keyframes olens { 0% { transform: translate(10px, 10px) rotate(-10deg); } 20% { transform: translate(80px, 4px) rotate(4deg); } 36% { transform: translate(230px, 12px) rotate(-6deg); } 48%, 90% { transform: translate(160px, 6px) rotate(6deg); } 100% { transform: translate(10px, 10px) rotate(-10deg); } }
+  .t-noir { background: radial-gradient(400px 220px at 30% 0, #3b3022, transparent 70%), #0e0d10; color: #ece6da; }
+  .t-noir h2 { font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 42px; letter-spacing: .05em; color: #ece2c8; text-shadow: 0 3px 0 #000; }
+  .t-noir h2 b { font-weight: 400; color: #e11d3a; }
+  .t-noir p { color: #c9bfae; }
+  .t-noir .go { background: linear-gradient(180deg, #d8152f, #8f0b20); font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 22px; letter-spacing: .1em; border-radius: 10px; }
+  .t-noir .stage { border-color: #ece2c8; border-radius: 10px; }
 </style>
 <script src="shared/keyboard.js" defer></script>
 </head>
@@ -205,6 +225,16 @@
       <p>Roll the die and march your sword knights to the keep. Land on a rival to duel them back to their castle.</p>
       <span class="go">Play Ludo Knights →</span>
     </a>
+    <a class="game t-noir" href="./odd/">
+      <span class="sticker" style="background:#ff8a8a">Spot the imposter!</span>
+      <div class="stage odd-stage" aria-hidden="true">
+        <div class="osus o1"><i>🧔</i><b>rice</b></div><div class="osus o2"><i>👩</i><b>spicy</b></div><div class="osus o3"><i>🕵</i><b>peas</b></div><div class="osus o4"><i>👨‍🦱</i><b>dum</b></div>
+        <span class="ostamp">ODD!</span><span class="olens">🔍</span>
+      </div>
+      <h2>Odd One <b>Out</b></h2>
+      <p>Everyone shares a secret word except the imposter. Give one-word clues, rate them, and vote out the odd one.</p>
+      <span class="go">Play Odd One Out →</span>
+    </a>
   </div>
 
   <div class="how">
@@ -217,7 +247,7 @@
     <h3>Got a room code? Jump in 👇</h3>
     <form id="joinForm">
       <input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code">
-      <select id="which" aria-label="Game"><option value="cards">Color Clash</option><option value="draw">Doodlebop</option><option value="emoji">Emoji Movie Guess</option><option value="ludo">Ludo Knights</option></select>
+      <select id="which" aria-label="Game"><option value="cards">Color Clash</option><option value="draw">Doodlebop</option><option value="emoji">Emoji Movie Guess</option><option value="ludo">Ludo Knights</option><option value="odd">Odd One Out</option></select>
       <button type="submit">Join!</button>
     </form>
   </section>
@@ -240,7 +270,7 @@
 
   // Floating party bits.
   const bg = document.getElementById('bg');
-  const BITS = ['🃏', '✏️', '🎲', '⭐', '🎈', '🖍️', '🎉', '💥', '🟥', '🟦', '🟩', '🟨', '🍿', '⚔️'];
+  const BITS = ['🃏', '✏️', '🎲', '⭐', '🎈', '🖍️', '🎉', '💥', '🟥', '🟦', '🟩', '🟨', '🍿', '⚔️', '🔍', '🕵'];
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (let i = 0; i < 10; i++) {
       const f = document.createElement('span');
