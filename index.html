@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14111f">
+<title>Party Games: play together on any device</title>
+<meta name="description" content="Free browser party games for 1 to 8 players on phones, tablets and laptops. No sign-up: create a room and share the link.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+<link rel="stylesheet" href="shared/ui.css">
+<style>
+  main { max-width: 880px; margin: 0 auto; padding: 40px 18px 60px; }
+  h1 { font-size: clamp(36px, 8vw, 60px); margin: 0 0 6px; line-height: 1; letter-spacing: -.02em; }
+  h1 span { background: linear-gradient(90deg, #ff7a45, #ff4d6d, #7c5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 18px; margin: 0 0 30px; }
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .game { text-decoration: none; display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); position: relative; overflow: hidden; transition: transform .15s ease, border-color .15s; min-height: 250px; }
+  .game:hover, .game:focus-visible { transform: translateY(-3px); border-color: #fff4; }
+  .game h2 { margin: 0; font-size: 26px; }
+  .game p { margin: 0; color: var(--muted); }
+  .game .go { margin-top: auto; align-self: flex-start; }
+  .art { height: 92px; position: relative; }
+  .mini { position: absolute; width: 54px; height: 80px; border-radius: 10px; border: 3px solid #fff; display: grid; place-items: center; font-weight: 900; font-size: 26px; color: #fff; box-shadow: 0 6px 14px #0006; }
+  .draw-art { height: 92px; border-radius: 14px; background: #fffdf6; position: relative; overflow: hidden; }
+  .join { margin-top: 30px; }
+  .join form { display: flex; gap: 10px; flex-wrap: wrap; }
+  .join .field { flex: 1; min-width: 160px; text-transform: uppercase; letter-spacing: .15em; font-weight: 800; }
+  footer { margin-top: 40px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Party <span>Games</span></h1>
+  <p class="lead muted">Play together on phones, tablets and laptops. One person hosts a room and shares the link or QR code. No accounts, no installs, and 1 to 8 players.</p>
+
+  <div class="games">
+    <a class="game" href="./cards/">
+      <div class="art" aria-hidden="true">
+        <div class="mini" style="left:0;top:8px;background:linear-gradient(150deg,#ff8a5c,#e8401c);transform:rotate(-12deg)">7</div>
+        <div class="mini" style="left:40px;top:2px;background:linear-gradient(150deg,#5aa2ff,#1d5fe0);transform:rotate(-3deg)">⇄</div>
+        <div class="mini" style="left:80px;top:4px;background:linear-gradient(150deg,#4fd69a,#159a5c);transform:rotate(6deg)">+2</div>
+        <div class="mini" style="left:120px;top:12px;background:conic-gradient(#ff5a36 0 25%,#2f80ff 0 50%,#2bb673 0 75%,#ffc21a 0);transform:rotate(14deg)">✦</div>
+      </div>
+      <h2>Color Clash</h2>
+      <p>A fast color-matching card game. Match the color or the symbol, hit your rivals with Skips and +2s, and call <b>CLASH!</b> when you're down to one card. Bots can fill empty seats.</p>
+      <span class="btn primary go">Play Color Clash</span>
+    </a>
+    <a class="game" href="./draw/">
+      <div class="draw-art" aria-hidden="true">
+        <svg viewBox="0 0 300 92" width="100%" height="92"><path d="M20 70 C 60 10, 90 10, 120 55 S 190 90, 220 30" fill="none" stroke="#7c5cff" stroke-width="6" stroke-linecap="round"/><circle cx="250" cy="40" r="18" fill="none" stroke="#ff4d6d" stroke-width="6"/><path d="M40 80 l30 -6" stroke="#2bb673" stroke-width="6" stroke-linecap="round"/></svg>
+      </div>
+      <h2>Draw and guess</h2>
+      <p>One player draws a secret word while everyone else races to guess it. Faster guesses score more points.</p>
+      <span class="btn violet go">Play Draw and guess</span>
+    </a>
+  </div>
+
+  <section class="join panel">
+    <h3 style="margin:0 0 10px">Got a room code?</h3>
+    <form id="joinForm">
+      <input class="field" id="code" placeholder="ROOM CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code">
+      <select class="field" id="which" style="flex:0 0 auto;width:auto" aria-label="Game">
+        <option value="cards">Color Clash</option>
+        <option value="draw">Draw and guess</option>
+      </select>
+      <button class="btn primary" type="submit">Join</button>
+    </form>
+  </section>
+
+  <footer class="muted">Rooms connect your devices directly (WebRTC via PeerJS). If the host's phone goes to the background, the room stays open, and if the host is gone too long another player takes over automatically.</footer>
+</main>
+<script>
+  document.getElementById('joinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = document.getElementById('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!code) return;
+    location.href = `./${document.getElementById('which').value}/?room=${code}`;
+  });
+</script>
+</body>
+</html>
