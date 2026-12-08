@@ -224,3 +224,19 @@ button, input, select { font: inherit; color: inherit; }
   .practice-col .card { padding: 12px; }
 }
 @media (max-width: 760px) { .pl.drawer, .pl.guessed { padding-right: 16px; } .pl .badge { right: -4px; top: -10px; } }
+
+/* word sets */
+.sets-block { margin-bottom: 16px; }
+.sets-summary { text-transform: none; letter-spacing: 0; font-weight: 700; }
+.set-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 2px solid var(--ink); background: #fffdf8; border-radius: 999px; padding: 5px 11px; font-weight: 800; font-size: .88rem; cursor: pointer; }
+.chip.on { background: var(--sun); box-shadow: 2px 2px 0 var(--ink); }
+.chip.all { background: #fff; border-style: dashed; }
+.chip.all.on { background: var(--accent-2); color: #fff; border-style: solid; }
+.chip:disabled { cursor: default; opacity: 1; }
+.chip:disabled:not(.on) { opacity: .45; }
+.custom-box { margin-top: 10px; }
+.custom-box summary { cursor: pointer; font-weight: 800; font-size: .9rem; }
+.custom-box textarea { display: block; width: 100%; margin-top: 8px; border: 2px solid var(--ink); border-radius: 10px; padding: .5em .6em; font: inherit; resize: vertical; background: #fffdf8; }
+.check { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; margin-top: 6px; }
+.letters i.punct { border-bottom: none; width: auto; }

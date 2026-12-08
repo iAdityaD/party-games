@@ -1,6 +1,6 @@
 // Host-side game rules. Runs only in the host's browser; everyone else just
 // renders the state the host sends them.
-import { WORDS } from './words.js';
+import { SETS, SET_IDS, DEFAULT_SETS } from './words.js';
 import { reduceOps, validOp } from './board.js';
 
 export const MAX_PLAYERS = 8;
@@ -33,7 +33,7 @@ export class HostGame {
     this.sendTo = sendTo; // (pid, msg) -> void, including to the host itself
     this.s = {
       phase: 'lobby',
-      settings: { rounds: 3, drawTime: 80 },
+      settings: { rounds: 3, drawTime: 80, sets: [...DEFAULT_SETS], custom: [], customOnly: false },
       players: [],
       round: 0,
       drawerPid: null,
@@ -57,7 +57,7 @@ export class HostGame {
   // Rebuild a game from the last state a client saw, after the host vanished.
   static fromView(v, opts) {
     const g = new HostGame(opts);
-    g.s.settings = { ...v.settings };
+    g.s.settings = { ...g.s.settings, ...v.settings };
     g.s.round = v.round;
     g.s.drawn = [...(v.drawn || [])];
     g.s.turnNo = v.turnNo || 0;
@@ -93,6 +93,15 @@ export class HostGame {
           const r = Math.round(m.rounds), d = Math.round(m.drawTime);
           if (r >= 1 && r <= 10) this.s.settings.rounds = r;
           if (d >= 30 && d <= 240) this.s.settings.drawTime = d;
+          if (Array.isArray(m.sets)) {
+            const sets = m.sets.filter((x) => SET_IDS.includes(x));
+            this.s.settings.sets = [...new Set(sets)];
+          }
+          if (Array.isArray(m.custom)) {
+            const seen = new Set();
+            this.s.settings.custom = m.custom.map((w) => clean(w, 40)).filter((w) => squash(w).length >= 2 && !seen.has(squash(w)) && seen.add(squash(w))).slice(0, 300);
+          }
+          if (typeof m.customOnly === 'boolean') this.s.settings.customOnly = m.customOnly;
           this.syncAll();
         }
         return;
@@ -251,9 +260,19 @@ export class HostGame {
     this.syncAll();
   }
 
+  wordPool() {
+    const st = this.s.settings;
+    const custom = st.custom || [];
+    if (st.customOnly && custom.length >= 3) return [...new Set(custom)];
+    let sets = (st.sets || []).filter((x) => SETS[x]);
+    if (!sets.length) sets = DEFAULT_SETS;
+    return [...new Set([...sets.flatMap((x) => SETS[x].words), ...custom])];
+  }
+
   _pickWords(n) {
-    let pool = WORDS.filter((w) => !this.used.has(w));
-    if (pool.length < n) { this.used.clear(); pool = WORDS.slice(); }
+    const all = this.wordPool();
+    let pool = all.filter((w) => !this.used.has(w));
+    if (pool.length < n) { this.used.clear(); pool = all.slice(); }
     const out = shuffle(pool).slice(0, n);
     return out;
   }
@@ -305,7 +324,7 @@ export class HostGame {
       this._beginDrawing(this.choices[Math.floor(Math.random() * this.choices.length)]);
     } else if (s.phase === 'drawing') {
       const frac = (now - this.turnStart) / (this.deadline - this.turnStart);
-      const letters = [...this.word].map((ch, i) => (ch === ' ' ? -1 : i)).filter((i) => i >= 0);
+      const letters = [...this.word].map((ch, i) => (/[a-z0-9]/i.test(ch) ? i : -1)).filter((i) => i >= 0);
       const max = Math.max(0, Math.min(3, Math.floor(letters.length / 3)));
       const want = Math.min(max, frac > 0.85 ? 3 : frac > 0.65 ? 2 : frac > 0.45 ? 1 : 0);
       if (this.revealed.size < want) {
@@ -333,7 +352,8 @@ export class HostGame {
       hostPid: this.myPid,
       me: pid,
       phase: s.phase,
-      settings: s.settings,
+      // Custom words stay with the host so nobody sees them in advance.
+      settings: pid === this.myPid ? s.settings : { ...s.settings, custom: [], customCount: (s.settings.custom || []).length },
       players: s.players.map(({ pid: id, name, color, score, online, order }) => ({ pid: id, name, color, score, online, order })),
       round: s.round,
       drawerPid: s.drawerPid,
@@ -346,7 +366,8 @@ export class HostGame {
     if (s.phase === 'choosing' && pid === s.drawerPid) v.choices = this.choices;
     if (s.phase === 'drawing' && this.word) {
       const knows = pid === s.drawerPid || this.guessed.has(pid);
-      v.hint = [...this.word].map((ch, i) => (ch === ' ' ? ' ' : knows || this.revealed.has(i) ? ch : '_')).join('');
+      // Only letters and digits are hidden; spaces and punctuation are shown as they are.
+      v.hint = [...this.word].map((ch, i) => (!/[a-z0-9]/i.test(ch) || knows || this.revealed.has(i) ? ch : '_')).join('');
       if (knows) v.word = this.word;
     }
     return v;

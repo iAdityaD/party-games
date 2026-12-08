@@ -7,6 +7,7 @@ One player draws a secret word, everyone else races to guess it in the chat. 2 t
 - **Scoring:** faster guesses earn more points, the first correct guess gets a bonus, and the drawer earns points for each player who guesses.
 - **Reconnects:** if a phone locks or switches apps, it rejoins its seat (with its score) when it comes back.
 - **Host handoff:** if the host is gone for about 30 seconds, the next player in the room takes over hosting with the same room code. If the old host comes back, they rejoin as a player.
+- **Word sets:** the host picks any mix of sets in the lobby: Everyday things, Animals, Food, Computer science, Hollywood movies, Hindi movies, Telugu movies (about 110 each, hits and famous flops), Sports & games, Places & landmarks, and Jobs & actions. "All mixed" turns them all on, and the host can add their own words (kept hidden from other players).
 - **Practice solo:** draw random words against a 60-second timer to try the tools.
 
 ## Code

@@ -80,6 +80,15 @@
               <select id="setTime"><option value="45">45 s</option><option value="60">60 s</option><option value="80" selected>80 s</option><option value="100">100 s</option><option value="120">120 s</option></select>
             </label>
           </div>
+          <div class="sets-block">
+            <div class="label">Word sets <span id="setsSummary" class="sets-summary"></span></div>
+            <div id="setChips" class="set-chips"></div>
+            <details id="customBox" class="custom-box">
+              <summary>Add your own words</summary>
+              <textarea id="customWords" rows="3" maxlength="6000" placeholder="One per line or separated by commas, e.g. our school, Ravi's bike, Goa trip"></textarea>
+              <label class="check"><input type="checkbox" id="customOnly"> Use only my words</label>
+            </details>
+          </div>
           <button id="btnStart" class="btn primary big">Start game</button>
           <p id="lobbyNote" class="hint-text"></p>
         </div>

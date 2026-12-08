@@ -1,7 +1,8 @@
 import { Room, makeCode } from './net.js';
 import { HostGame } from './game.js';
 import { Board } from './board.js';
-import { WORDS } from './words.js';
+import { SETS, SET_IDS } from './words.js';
+const ALL_WORDS = [...new Set(SET_IDS.flatMap((id) => SETS[id].words))];
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -259,12 +260,44 @@ function renderLobby() {
   $('#lobbyPlayers').innerHTML = ps.map((p) => `<li class="${p.online ? '' : 'away'}">${playerChip(p, `${p.pid === s.hostPid ? '<span class="tag">host</span>' : ''}${p.online ? '' : '<span class="tag dim">away</span>'}${isHost && p.pid !== pid ? `<button class="kick" data-kick="${p.pid}" aria-label="Remove ${esc(p.name)}">&times;</button>` : ''}`)}</li>`).join('');
   $('#setRounds').value = s.settings.rounds; $('#setTime').value = s.settings.drawTime;
   $('#setRounds').disabled = $('#setTime').disabled = !isHost;
+  renderSets(s, isHost);
   $('#btnStart').hidden = !isHost;
   $('#btnStart').disabled = online < 2;
   $('#lobbyNote').textContent = isHost ? (online < 2 ? 'Waiting for at least one more player to join…' : `Ready when you are. ${online} players.`) : 'Waiting for the host to start the game…';
 }
 $('#lobbyPlayers').addEventListener('click', (e) => { const b = e.target.closest('[data-kick]'); if (b) toHost({ t: 'kick', pid: b.dataset.kick }); });
 $('#setRounds').onchange = $('#setTime').onchange = () => toHost({ t: 'settings', rounds: +$('#setRounds').value, drawTime: +$('#setTime').value });
+
+// ---------- word sets ----------
+function parseCustom(text) { return text.split(/[\n,]+/).map((w) => w.trim()).filter(Boolean); }
+function renderSets(s, isHost) {
+  const sel = new Set(s.settings.sets || []);
+  const allOn = SET_IDS.every((id) => sel.has(id));
+  $('#setChips').innerHTML = `<button class="chip all${allOn ? ' on' : ''}" data-set="*" ${isHost ? '' : 'disabled'}>🎲 All mixed</button>` +
+    SET_IDS.map((id) => `<button class="chip${sel.has(id) ? ' on' : ''}" data-set="${id}" ${isHost ? '' : 'disabled'}>${SETS[id].icon} ${esc(SETS[id].name)}</button>`).join('');
+  const custom = isHost ? (s.settings.custom || []).length : (s.settings.customCount || 0);
+  const words = s.settings.customOnly && custom >= 3 ? custom : [...sel].reduce((n, id) => n + SETS[id].words.length, 0) + custom;
+  $('#setsSummary').textContent = `· ${words} words${custom ? ` (${custom} custom${s.settings.customOnly ? ', only these' : ''})` : ''}`;
+  $('#customBox').hidden = !isHost;
+  const ta = $('#customWords');
+  if (isHost && document.activeElement !== ta && !ta.dataset.dirty) ta.value = (s.settings.custom || []).join('\n');
+  $('#customOnly').checked = !!s.settings.customOnly;
+}
+$('#setChips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-set]'); if (!b || !view || view.hostPid !== pid) return;
+  let sel = new Set(view.settings.sets || []);
+  if (b.dataset.set === '*') sel = SET_IDS.every((id) => sel.has(id)) ? new Set(['everyday']) : new Set(SET_IDS);
+  else if (sel.has(b.dataset.set)) { if (sel.size > 1 || (view.settings.custom || []).length >= 3) sel.delete(b.dataset.set); }
+  else sel.add(b.dataset.set);
+  toHost({ t: 'settings', sets: [...sel] });
+});
+let customT;
+$('#customWords').addEventListener('input', (e) => {
+  e.target.dataset.dirty = '1';
+  clearTimeout(customT);
+  customT = setTimeout(() => { toHost({ t: 'settings', custom: parseCustom(e.target.value) }); delete e.target.dataset.dirty; }, 400);
+});
+$('#customOnly').onchange = (e) => toHost({ t: 'settings', customOnly: e.target.checked });
 $('#btnStart').onclick = () => toHost({ t: 'start' });
 
 function renderGame(prev) {
@@ -277,7 +310,7 @@ function renderGame(prev) {
   // word / hint
   const wh = $('#wordHint');
   if (drawing && iDraw) wh.innerHTML = `<span class="draw-this">Draw:</span> <b>${esc(s.word)}</b>`;
-  else if (drawing && s.hint) wh.innerHTML = `<span class="letters">${[...s.hint].map((c) => (c === ' ' ? '<i class="gap"></i>' : `<i>${c === '_' ? '' : esc(c)}</i>`)).join('')}</span><sup>${[...s.hint].filter((c) => c !== ' ').length}</sup>`;
+  else if (drawing && s.hint) wh.innerHTML = `<span class="letters">${[...s.hint].map((c, i) => (c === ' ' ? '<i class="gap"></i>' : /[a-z0-9_]/i.test(c) ? `<i>${c === '_' ? '' : esc(c)}</i>` : `<i class="punct">${esc(c)}</i>`)).join('')}</span><sup>${s.hint.split(' ').map((w) => w.replace(/[^a-z0-9_]/gi, '').length).filter(Boolean).join(' ')}</sup>`;
   else if (s.phase === 'choosing') wh.textContent = iDraw ? 'Pick a word' : `${drawer ? drawer.name : 'Someone'} is choosing…`;
   else wh.textContent = '';
 
@@ -411,7 +444,7 @@ function startPractice() {
   }, 500);
 }
 function nextPracticeWord() {
-  const w = WORDS[Math.floor(Math.random() * WORDS.length)];
+  const w = ALL_WORDS[Math.floor(Math.random() * ALL_WORDS.length)];
   $('#practiceWord').textContent = w;
   $('#wordHint').innerHTML = `<span class="draw-this">Draw:</span> <b>${esc(w)}</b>`;
   board.load([]);
