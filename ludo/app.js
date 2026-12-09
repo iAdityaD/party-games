@@ -204,6 +204,9 @@ function canJoin(cid) {
   return hs.seats.length < E.MAX_PLAYERS || hs.seats.some((s) => s.bot);
 }
 
+const REMOTE_AUTO_MS = 6000; // fallback if a player's own phone doesn't play its only move
+const REMOTE_GRACE_MS = 2500;
+
 // Host loop: bots (with a pause so people can follow), away players,
 // auto-moves when only one move is possible, and the turn timer.
 setInterval(() => {
@@ -221,11 +224,16 @@ setInterval(() => {
     if (now >= animEnd + S.botPause) doIt(E.botMove(g));
     return;
   }
-  if (g.phase === 'move' && now >= animEnd + 500) {
+  // Only one possible move: play it. On the host's own turn that happens here;
+  // a player on another phone plays it themselves once their screen has shown
+  // the roll (see autoOnly), and the host only steps in if that never comes.
+  const remote = cur.id !== S.myId && S.mode === 'host';
+  if (g.phase === 'move' && now >= animEnd + (remote ? REMOTE_AUTO_MS : 500)) {
     const moves = E.distinctMoves(E.legalMoves(g, g.turn, g.dice));
     if (moves.length === 1) return doIt({ type: 'move', j: moves[0].j });
   }
-  if (now - g.turnStartedAt >= E.TURN_MS) doIt(E.botMove(g));
+  // Players on other phones see the turn a little later, so they get a little longer.
+  if (now - g.turnStartedAt >= E.TURN_MS + (remote ? REMOTE_GRACE_MS : 0)) doIt(E.botMove(g));
 }, 150);
 
 // Timer display, updated without re-rendering.
@@ -562,7 +570,9 @@ function updateHud(v) {
   const canRoll = myTurn && g.phase === 'roll' && !busy;
   const db = document.getElementById('diebtn');
   db.classList.toggle('can', canRoll);
-  db.disabled = !canRoll;
+  // Still tappable while the last moves finish animating: the roll goes once they're done.
+  db.disabled = !(myTurn && g.phase === 'roll') || db.classList.contains('wait');
+  if (!(myTurn && g.phase === 'roll')) dieWaiting(false);
   const tk2 = document.getElementById('trayk');
   if (tk2 && tk2.dataset.c !== String(cur.color)) { tk2.dataset.c = cur.color; tk2.innerHTML = miniKnight(cur.color, 40); }
   tray.classList.toggle('mine', myTurn);
@@ -570,6 +580,7 @@ function updateHud(v) {
   if (ab) { ab.textContent = g.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.fast ? 'off' : 'on'); }
   tray.classList.toggle('botturn', !!cur.bot || g.phase === 'over');
   updateHighlights();
+  afterSettle(v);
 }
 
 // ---------- pieces ----------
@@ -710,7 +721,7 @@ function updateHighlights() {
   const b = S.board, v = S.view;
   if (!b || !v?.game) return;
   const g = v.game;
-  const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen;
+  const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen && S.sentMove !== g.gid + ':' + g.seq;
   const can = new Set(mine ? g.movable : []);
   b.els.forEach((arr, pi) => arr.forEach((el, j) => el.classList.toggle('can', pi === g.turn && can.has(j))));
   const under = document.getElementById('lkUnder');
@@ -724,7 +735,7 @@ function updateHighlights() {
     seen.add(m.to);
     const p = b.G.pieceXY(g.turn, m.to, m.j);
     const r = SQ * 0.32 * b.k;
-    h += `<i class="mark" style="left:${(px(p.x) - r).toFixed(1)}px;top:${(py(p.y) - r).toFixed(1)}px;width:${(2 * r).toFixed(1)}px;height:${(2 * r).toFixed(1)}px;border-color:${colorOf(g.players[g.turn].color)}"></i>`;
+    h += `<i class="mark" data-j="${m.j}" style="left:${(px(p.x) - r).toFixed(1)}px;top:${(py(p.y) - r).toFixed(1)}px;width:${(2 * r).toFixed(1)}px;height:${(2 * r).toFixed(1)}px;border-color:${colorOf(g.players[g.turn].color)}"></i>`;
   }
   under.insertAdjacentHTML('beforeend', h);
 }
@@ -759,6 +770,36 @@ function enqueue(fn) {
     S.qLen--;
     if (!S.qLen) { S.skip = false; settle(); if (S.view?.game) updateHud(S.view); }
   });
+}
+
+/**
+ * On a player's own phone (not the host): once the screen has caught up, roll
+ * if they already tapped the die, or play the only possible move.
+ */
+function afterSettle(v) {
+  if (S.mode !== 'client' || S.qLen || !v?.game) return;
+  const g = v.game;
+  if (g.players[g.turn]?.id !== v.you || g.phase === 'over') { S.wantRoll = false; return; }
+  if (g.phase === 'roll' && S.wantRoll) { S.wantRoll = false; act({ type: 'roll' }); dieWaiting(true); return; }
+  if (g.phase !== 'move') return;
+  const key = g.gid + ':' + g.seq;
+  if (S.autoKey === key) return;
+  const moves = E.distinctMoves(E.legalMoves(g, g.turn, g.dice));
+  if (moves.length !== 1) return;
+  S.autoKey = key;
+  setTimeout(() => {
+    const w = S.view?.game;
+    if (S.mode === 'client' && w && w.gid + ':' + w.seq === key && !S.qLen) act({ type: 'move', j: moves[0].j });
+  }, 650);
+}
+
+/** The die wiggles from the tap until the roll comes back, so a tap always shows. */
+function dieWaiting(on) {
+  const db = document.getElementById('diebtn');
+  if (!db) return;
+  db.classList.toggle('wait', on);
+  clearTimeout(S.dieWaitT);
+  if (on) S.dieWaitT = setTimeout(() => db.classList.remove('wait'), 4000);
 }
 
 function fxLayer() { return document.getElementById('lkFx'); }
@@ -837,6 +878,7 @@ function setDie(n) {
   S.shownDice = S.view?.game?.seq;
 }
 async function rollDie(n, color) {
+  dieWaiting(false);
   const die = document.getElementById('die');
   if (!die) return;
   const tray = document.getElementById('tray');
@@ -1088,9 +1130,39 @@ function renderModal() {
 }
 
 // ---------- events ----------
+/**
+ * Which of my movable knights a tap means. Pieces are small and often stand on
+ * top of each other, so a tap counts for the nearest movable knight, or the
+ * nearest highlighted landing square, within about one square of the finger.
+ */
+function pickPiece(x, y) {
+  const b = S.board;
+  if (!b?.k) return null;
+  const reach = SQ * b.k * 1.15;
+  let best = null, bestD = Infinity;
+  const look = (el, j) => {
+    const r = el.getBoundingClientRect();
+    const d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
+    if (d < bestD && d <= Math.max(reach, r.width * 0.75)) { bestD = d; best = j; }
+  };
+  document.querySelectorAll('#lkPieces .pc.can').forEach((el) => look(el, Number(el.dataset.j)));
+  document.querySelectorAll('#lkUnder .mark[data-j]').forEach((el) => look(el, Number(el.dataset.j)));
+  return best;
+}
+function movePiece(j) {
+  // Clear the highlights at once so the tap visibly took, and a second tap can't send twice.
+  S.board?.els.forEach((arr) => arr.forEach((el) => el.classList.remove('can')));
+  document.querySelectorAll('#lkUnder .mark').forEach((m) => m.remove());
+  S.sentMove = S.view?.game ? S.view.game.gid + ':' + S.view.game.seq : null;
+  try { navigator.vibrate?.(15); } catch {}
+  act({ type: 'move', j });
+}
+
 document.addEventListener('click', async (e) => {
-  const pc = e.target.closest('.pc.can');
-  if (pc) { act({ type: 'move', j: Number(pc.dataset.j) }); return; }
+  if (e.target.closest('#boardwrap')) {
+    const j = pickPiece(e.clientX, e.clientY);
+    if (j != null) { movePiece(j); return; }
+  }
   const t = e.target.closest('[data-act]');
   if (!t) return;
   switch (t.dataset.act) {
@@ -1120,7 +1192,13 @@ document.addEventListener('click', async (e) => {
     case 'start': act({ type: 'start' }); break;
     case 'again': act({ type: 'again' }); break;
     case 'toLobby': act({ type: 'lobby' }); break;
-    case 'roll': if (!t.disabled) { t.classList.remove('can'); act({ type: 'roll' }); } break;
+    case 'roll':
+      if (t.disabled) break;
+      t.classList.remove('can');
+      if (S.qLen && S.mode === 'client') { S.wantRoll = true; dieWaiting(true); break; }
+      if (S.mode === 'client') dieWaiting(true);
+      act({ type: 'roll' });
+      break;
   }
 });
 document.addEventListener('change', (e) => {
