@@ -23,7 +23,8 @@ Under the hood:
 - **Any network:** parties live in a Firebase Realtime Database (`shared/fire.js`), so players can be on home Wi-Fi, office Wi-Fi or mobile data. Each device signs in anonymously.
 - **Host runs the game:** the host's browser runs the rules. Everyone else sends moves through the database, and the host writes back each player's own view, so nobody can see another player's hand.
 - **Locked down:** `database.rules.json` only lets approved members read or write their party, keeps the passcode check unreadable, limits sizes, rate-limits join requests and stops anyone but the host from changing the game.
-- **Reconnects and host handoff:** a phone that drops comes back to its seat on its own. If the host is gone for about 20 seconds, the next player takes over with a backup of the game, and the old host rejoins as a player.
+- **Reconnects and host handoff:** a phone that drops comes back to its seat on its own, and the page redials at once instead of waiting out Firebase's growing back-off. A player whose connection is down sees a note with a Refresh button. Every open page says "still here" every 8 seconds, so a locked phone or a dead connection counts as away after about 25 seconds, and a bot plays that player's turns until they're back. If the host closes the page, the next player takes over after about 15 seconds (about 35 seconds if the host's phone is locked), with a backup of the game, and the old host rejoins as a player. The host can also hand over with *Make host* in the party room.
+- **Fair dice:** Ludo rolls use the browser's secure random source, so each face comes up exactly 1 time in 6.
 - **Party lifetime:** a party closes once nobody has been in it for 5 minutes, or 6 hours after it started (with a 10-minute warning, then everyone gets the final scores). Closed parties can't be opened again and are deleted by the next party that starts. The host can also end a party at any time.
 
 ## Firebase setup

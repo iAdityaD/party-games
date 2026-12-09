@@ -61,6 +61,8 @@ export class Room {
         status: (st) => this._onStatus(st),
         meta: (m) => { if (this._ready && !this.navigating && m.game !== GAME) this.go(gameUrl(m.game, this.code)); },
         gone: () => this.go(partyUrl(this.code)),
+        // Back on the page after a while: say hello so the host marks us here again.
+        resync: () => { if (this.role === 'client' && !this.destroyed) this.emit('connected'); },
       },
     });
   }

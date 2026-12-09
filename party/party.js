@@ -161,7 +161,9 @@ function drawLobby() {
       <span class="av" style="background:${AV[i % AV.length]}">${esc((m.name || '?')[0].toUpperCase())}</span>
       <span class="nm">${esc(m.name)}${uid === L.uid ? ' (you)' : ''}</span>
       <span class="tag">${uid === meta.host ? '🏠' : ''}${champ && champ.names.includes(m.name) ? '👑' : ''}${m.online ? '' : ' away'}</span>
-      ${isHost && uid !== L.uid ? `<button class="kick" data-act="kick" data-uid="${esc(uid)}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</li>`).join('')}</ul>`);
+      ${isHost && uid !== L.uid && m.online ? `<button class="btn tiny mkhost" data-act="mkhost" data-uid="${esc(uid)}" aria-label="Make ${esc(m.name)} the host">🏠 Make host</button>` : ''}
+      ${isHost && uid !== L.uid ? `<button class="kick" data-act="kick" data-uid="${esc(uid)}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</li>`).join('')}</ul>
+    ${isHost && people.length > 1 ? '<p class="muted small">If you leave or lose connection, the next player becomes host on their own after about 15 seconds.</p>' : ''}`);
 
   const wait = waitingFor() === `${S.code}:${meta.round}` && meta.game !== 'lobby';
   if (S.expired) {
@@ -206,7 +208,13 @@ function newLink() {
         if (fresh.length) { toast(`🔔 ${fresh.map(([, x]) => x.name).join(', ')} wants to join`); try { navigator.vibrate?.(120); } catch {} }
       },
       results: (list) => { S.results = list; render(); },
-      role: (role, old) => { if (role === 'host' && old === 'client') toast('The host left, so you are the host now.', 4000); render(); },
+      role: (role, old) => {
+        if (role === 'host' && old === 'client') toast('You are the host now.', 4000);
+        else if (role === 'client' && old === 'host') toast(S.handing ? `${S.members[S.meta?.host]?.name || 'They'} is the host now.` : 'Someone else is hosting now.', 4000);
+        else if (role === old && role === 'client') toast(`${S.members[S.meta?.host]?.name || 'Someone'} is the host now.`, 3500);
+        S.handing = false;
+        render();
+      },
       status: (st) => { S.status = st; render(); },
       gone: () => { const over = S.link && S.link.timeLeft() <= 0; S.link?.close(); S.link = null; S.screen = over ? 'over' : 'removed'; render(); },
       expired: () => { if (!S.expired) { S.expired = true; render(); } },
@@ -331,6 +339,13 @@ document.addEventListener('click', async (e) => {
     case 'yes': case 'no': {
       const uid = t.dataset.uid;
       L?.answer(uid, S.requests[uid] || {}, t.dataset.act === 'yes');
+      break;
+    }
+    case 'mkhost': {
+      const m = S.members[t.dataset.uid];
+      if (!m || !L || !confirm(`Make ${m.name} the host? They will pick the games and let people in.`)) break;
+      S.handing = true;
+      if (!(await L.giveHost(t.dataset.uid))) { S.handing = false; toast(`Couldn't hand over. Is ${m.name} still here?`); }
       break;
     }
     case 'kick': {

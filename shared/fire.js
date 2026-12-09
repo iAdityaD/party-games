@@ -29,9 +29,18 @@ const IDLE_MS = 5 * 60 * 1000; // ...or once nobody has been in it for 5 minutes
 const WARN_MS = 10 * 60 * 1000; // heads-up before the 6 hours are up
 const BEAT_MS = 5000;
 const INDEX_MS = 60000;
-const HOST_GONE_MS = 18000; // rules allow a claim after 12s
-const BEAT_DEAD_MS = 40000; // rules allow a claim after 30s
-const STEP_MS = 5000; // extra wait per place in line
+const HOST_GONE_MS = 15000; // rules allow a claim after 12s
+const BEAT_DEAD_MS = 33000; // rules allow a claim after 30s
+const STEP_MS = 4000; // extra wait per place in line
+// Every open page says "still here" this often. A player whose page stops
+// (phone locked, app switched, network gone without a clean disconnect) is
+// treated as away once their last "still here" is older than AWAY_MS, so the
+// game plays for them instead of waiting.
+const ALIVE_MS = 8000;
+const AWAY_MS = 25000;
+const ACK_MS = 9000; // a write not confirmed by then means the socket is dead
+const KICK_EVERY_MS = 12000; // how often to force a fresh connection while down
+const DROP_NOTE_MS = 4000; // show the "you got disconnected" note after this
 // The cleanup index is split into hourly buckets; only buckets older than the
 // TTL can be read, so live party codes are never listed.
 const bucket = (t) => 'h' + Math.floor(t / 3600000);
@@ -81,8 +90,33 @@ export function firebase() {
     const uid = user ? user.uid : (await F.signInAnonymously(auth)).user.uid;
     let offset = 0;
     F.onValue(F.ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; });
-    const conn = { up: false, subs: new Set() };
-    F.onValue(F.ref(db, '.info/connected'), (s) => { conn.up = !!s.val(); conn.subs.forEach((f) => f(conn.up)); });
+    const conn = { up: false, since: Date.now(), kicked: 0, subs: new Set() };
+    F.onValue(F.ref(db, '.info/connected'), (s) => {
+      const up = !!s.val();
+      if (up !== conn.up) conn.since = Date.now();
+      conn.up = up;
+      conn.subs.forEach((f) => f(conn.up));
+    });
+    // Drop the connection and dial again at once, instead of waiting out the
+    // SDK's growing back-off (it can reach minutes after a few failed tries).
+    conn.kick = (why) => {
+      if (Date.now() - conn.kicked < 3000) return;
+      conn.kicked = Date.now();
+      console.info('[fire] reconnecting:', why);
+      try { F.goOffline(db); } catch {}
+      setTimeout(() => { try { F.goOnline(db); } catch {} }, 250);
+    };
+    // Coming back to the page or the network: if we're not connected, try now.
+    const wake = () => { if (!conn.up && Date.now() - conn.kicked > 2000) conn.kick('back'); };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
+    // While down, keep forcing a fresh try every few seconds.
+    setInterval(() => {
+      if (conn.up || document.visibilityState !== 'visible') return;
+      const down = Date.now() - conn.since;
+      if (down > 5000 && Date.now() - conn.kicked > KICK_EVERY_MS) conn.kick('still down');
+    }, 1000);
     return { db, uid, conn, now: () => Date.now() + offset };
   })(), 20000, OFFLINE_MSG).catch((e) => { boot = null; console.warn('[fire]', e); throw new Error(OFFLINE_MSG); });
   return boot;
@@ -94,7 +128,12 @@ const denied = (e) => /permission/i.test(String(e?.code || e?.message || e));
  * One page's link to one party.
  * chan: which game this page runs ('lobby' for the party page).
  * h: { role(newRole, oldRole), meta(meta, prev), members(obj), requests(obj),
- *      results(list), inbox(uid, action), view(v), mail(m), status({up, hostAway}), gone(why) }
+ *      results(list), inbox(uid, action), view(v), mail(m), status({up, hostAway}), gone(why),
+ *      resync() (the page is back after being hidden or offline: say hello again) }
+ *
+ * members(obj) gets each member with `online` set to what we believe: a
+ * member whose page stopped saying "still here" shows as online: false with
+ * away: true, even before the database notices the dropped connection.
  */
 export class Link {
   constructor({ code, chan, cid, name, h }) {
@@ -107,6 +146,8 @@ export class Link {
     this.role = null;
     this.meta = null;
     this.members = {};
+    this.raw = {}; // members exactly as stored
+    this._awayKey = '';
     this.closed = false;
     this._unsubs = [];
     this._hostUnsubs = [];
@@ -215,8 +256,19 @@ export class Link {
       if (this.closed) return;
       if (up) goneMark().then(() => F.update(me, { online: true, seen: F.serverTimestamp() })).catch(() => {});
       this._emitStatus();
+      this._dropBanner();
     };
     this.fb.conn.subs.add(this._conn);
+    // Back on the page after a while: say "still here" now and let the page resync.
+    this._vis = () => {
+      if (this.closed) return;
+      if (document.visibilityState === 'hidden') { this._hiddenAt = Date.now(); return; }
+      const wasAway = this._hiddenAt && Date.now() - this._hiddenAt > 3000;
+      this._hiddenAt = 0;
+      this._alive(true);
+      if (wasAway) this.h.resync?.();
+    };
+    document.addEventListener('visibilitychange', this._vis);
     // When moving between pages, the old page's "gone" mark can land late: say "here" again.
     setTimeout(() => { if (!this.closed) F.update(me, { online: true, seen: F.serverTimestamp() }).catch(() => {}); }, 2500);
 
@@ -227,9 +279,8 @@ export class Link {
     let ready;
     const first = new Promise((res) => { ready = res; });
     this._unsubs.push(F.onValue(this.r('members'), (s) => {
-      this.members = s.val() || {};
-      this.h.members?.(this.members);
-      this._emitStatus();
+      this.raw = s.val() || {};
+      this._applyMembers();
     }, lost('members')));
     this._unsubs.push(F.onValue(this.r('meta'), (s) => { this._onMeta(s.val()); ready(); }, (e) => { lost('meta')(e); ready(); }));
     this._unsubs.push(F.onValue(this.r(`views/${this.uid}`), (s) => {
@@ -257,6 +308,47 @@ export class Link {
     }
     await withTimeout(first, 15000, OFFLINE_MSG);
     this._timer = setInterval(() => this._tick(), 1000);
+  }
+
+  /** Members as we believe they are: a stalled page counts as away. */
+  _applyMembers() {
+    const now = this.fb.now();
+    const eff = {};
+    const away = [];
+    for (const [u, m] of Object.entries(this.raw)) {
+      if (u !== this.uid && m && m.online && typeof m.seen === 'number' && now - m.seen > AWAY_MS) {
+        eff[u] = { ...m, online: false, away: true };
+        away.push(u);
+      } else eff[u] = m;
+    }
+    this._awayKey = away.sort().join(',');
+    this.members = eff;
+    this.h.members?.(eff);
+    this._emitStatus();
+  }
+
+  _awayNow() {
+    const now = this.fb.now();
+    return Object.entries(this.raw)
+      .filter(([u, m]) => u !== this.uid && m && m.online && typeof m.seen === 'number' && now - m.seen > AWAY_MS)
+      .map(([u]) => u).sort().join(',');
+  }
+
+  /**
+   * Say "still here". A player's hidden page stays quiet, so others see them
+   * as away after a while; the host keeps going because it runs the game.
+   * If the database doesn't confirm the write, the socket is dead: redial.
+   */
+  _alive(force) {
+    if (this.closed || !this.fb.conn.up) return;
+    if (!force && this.role !== 'host' && document.visibilityState === 'hidden') return;
+    this._aliveAt = Date.now();
+    let acked = false;
+    F.update(this.r(`members/${this.uid}`), { online: true, seen: F.serverTimestamp() })
+      .then(() => { acked = true; }, (e) => { acked = true; if (denied(e) && !this.closed) this.h.gone?.('removed'); });
+    setTimeout(() => {
+      if (!acked && !this.closed && this.fb.conn.up && document.visibilityState === 'visible') this.fb.conn.kick('no reply');
+    }, ACK_MS);
   }
 
   _onMeta(meta) {
@@ -384,15 +476,36 @@ export class Link {
       .map(([u]) => u);
   }
 
+  /** Tell a player whose connection dropped what is going on, with a Refresh button. */
+  _dropBanner() {
+    const down = !this.closed && this.fb && !this.fb.conn.up && Date.now() - this.fb.conn.since > DROP_NOTE_MS;
+    let el = document.getElementById('pg-drop');
+    if (!down) { if (el) el.style.display = 'none'; return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'pg-drop';
+      el.setAttribute('role', 'alert');
+      el.style.cssText = 'position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:10000;width:min(92vw,440px);box-sizing:border-box;background:#1b1530;color:#fff;font:700 15px/1.35 system-ui,sans-serif;padding:12px 14px;border-radius:16px;box-shadow:0 6px 20px #0008;display:flex;gap:12px;align-items:center';
+      el.innerHTML = '<span style="font-size:24px">📡</span><span style="flex:1"><b style="display:block;font-size:16px">You got disconnected</b>Trying to reconnect… If you\'re stuck, tap Refresh to get back into the game.</span><button type="button" style="font:900 15px system-ui,sans-serif;border:0;border-radius:999px;padding:10px 16px;background:#ff5a36;color:#fff;cursor:pointer">Refresh</button>';
+      el.querySelector('button').onclick = () => location.reload();
+      document.body.appendChild(el);
+    }
+    el.style.display = 'flex';
+  }
+
   _tick() {
+    this._dropBanner();
     if (this.closed || !this.meta) return;
+    if (Date.now() - (this._aliveAt || 0) >= ALIVE_MS) this._alive();
+    if (this._awayNow() !== this._awayKey) this._applyMembers();
     this._emitStatus();
     this._expiryTick();
     if (this.role !== 'client' || !this.fb.conn.up) return;
     const pos = this.line().indexOf(this.uid);
     if (pos < 0) return;
     const m = this.meta;
-    const hm = this.members[m.host];
+    // The rules look at what is stored, so judge the host the same way.
+    const hm = this.raw[m.host];
     const now = this.fb.now();
     const extra = pos * STEP_MS;
     const gone = !hm
@@ -467,6 +580,17 @@ export class Link {
     return F.update(this.r(), upd).catch((e) => console.warn('[fire] answer', e?.message));
   }
 
+  /** Host: hand hosting to another player who is here. Resolves true on success. */
+  async giveHost(uid) {
+    if (this.role !== 'host' || uid === this.uid) return false;
+    const m = this.members[uid];
+    if (!m || !m.online || !m.cid) return false;
+    try {
+      await F.update(this.r('meta'), { host: uid, hostCid: String(m.cid).slice(0, 40), epoch: this.epoch + 1, beat: F.serverTimestamp() });
+      return true;
+    } catch (e) { console.warn('[fire] giveHost', e?.message); return false; }
+  }
+
   /** Host: remove a player from the party. */
   kick(uid) {
     if (this.role !== 'host' || uid === this.uid) return Promise.resolve();
@@ -494,8 +618,10 @@ export class Link {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this._timer);
+    this._dropBanner();
     this._cancelRequest?.();
     this._hostOff();
+    if (this._vis) document.removeEventListener('visibilitychange', this._vis);
     this._unsubs.forEach((f) => { try { f(); } catch {} });
     this._unsubs = [];
     if (this.fb && this._conn) {
