@@ -198,8 +198,21 @@ function doMove(g, j) {
   return { ok: true, ev };
 }
 
+/**
+ * A fair die: each face exactly 1 in 6, from the browser's secure random
+ * source. Rejection sampling drops the few top values of a byte that would
+ * favor low faces.
+ */
+export function fairRandom() {
+  const c = globalThis.crypto;
+  if (!c?.getRandomValues) return Math.random();
+  const b = new Uint8Array(1);
+  do c.getRandomValues(b); while (b[0] >= 252); // 252 = 42 * 6
+  return (b[0] % 6 + 0.5) / 6; // the middle of face k's slice, so floor(x * 6) === k
+}
+
 /** Apply a player's action. Returns {ok, error?}. rng is injectable for tests. */
-export function apply(g, cid, a, rng = Math.random) {
+export function apply(g, cid, a, rng = fairRandom) {
   if (g.phase === 'over') return { ok: false, error: 'The game is over.' };
   const cur = current(g);
   if (cur.id !== cid) return { ok: false, error: "It's not your turn." };

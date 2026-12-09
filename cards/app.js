@@ -223,11 +223,21 @@ setInterval(() => {
     }
   }
   const cur = E.current(g);
-  if (cur.bot) {
+  // Bots, and players who are away (a bot plays for them so nobody waits).
+  const away = !cur.bot && !isOnline(cur.id);
+  if (cur.bot || away) {
     if (!S.botDelay || S.botDelayFor !== S.lastChange) { S.botDelayFor = S.lastChange; S.botDelay = 1500 + Math.random() * 600; }
     if (now >= S.lastChange + S.botDelay) {
       const r = E.apply(g, cur.id, E.botMove(g, cur.id));
-      if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); }
+      if (r.ok) {
+        if (away) { g.log.push({ n: ++g.seq, text: `(${cur.name} is away, so a bot moved for them.)` }); g.flash = { n: g.seq, text: `${cur.name} is away`, kind: 'timeout' }; }
+        if (g.phase === 'over') S.hs.phase = 'over';
+        changed();
+      } else if (away && now - (g.turnStartedAt || now) >= E.TURN_MS) {
+        E.timeoutTurn(g);
+        if (g.phase === 'over') S.hs.phase = 'over';
+        changed();
+      }
     }
     return;
   }
