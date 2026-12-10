@@ -41,12 +41,12 @@ const o = revealOrder('The Lion King', 7);
 assert.deepEqual(o.slice(0, 3), [0, 4, 9]);
 
 // Every puzzle matches its own title and alternates, and nothing is duplicated.
-const seen = new Set();
-for (const k of SET_ORDER) for (const p of SETS[k].list) {
+// A dub may share its original's title in another set, so titles are unique per set.
+for (const k of SET_ORDER) { const seen = new Set(); for (const p of SETS[k].list) {
   assert.equal(check(p.t, p), 'yes', p.t);
   for (const a of p.a) assert.equal(check(a, p), 'yes', `${p.t} / ${a}`);
   assert.ok(!seen.has(p.t), 'duplicate ' + p.t);
   seen.add(p.t);
   assert.ok(p.e && p.c && p.y, 'incomplete ' + p.t);
-}
+} }
 console.log('emoji tests passed');
