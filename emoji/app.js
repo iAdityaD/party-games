@@ -91,6 +91,15 @@ function buildQueue(settings) {
   });
   if (!pool.length) for (const set of settings.sets) SETS[set]?.list.forEach((p, idx) => pool.push({ set, idx, seen: seen.has(p.t) }));
   pool = [...shuffle(pool.filter((r) => !r.seen)), ...shuffle(pool.filter((r) => r.seen))];
+  // A film can sit in two sets (a Telugu dub and its Tamil original): play it once per game.
+  const used = new Set();
+  const names = (p) => [p.t, ...p.a].map((x) => x.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  pool = pool.filter((r) => {
+    const n = names(puzzleOf(r));
+    if (n.some((x) => used.has(x))) return false;
+    n.forEach((x) => used.add(x));
+    return true;
+  });
   return pool.slice(0, settings.rounds).map(({ set, idx }) => ({ set, idx }));
 }
 
