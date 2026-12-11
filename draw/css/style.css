@@ -129,6 +129,7 @@ button, input, select { font: inherit; color: inherit; }
 .letters { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
 .letters i { font-style: normal; width: .95em; border-bottom: 3px solid var(--ink); text-align: center; font-size: 1.3rem; line-height: 1.2; text-transform: lowercase; }
 .letters i.gap { border: none; width: .6em; }
+.letters i.mine { color: #2a9d55; border-bottom-color: #2a9d55; }
 .word-hint sup { color: var(--muted); font-size: .7rem; margin-left: 4px; }
 .bar-right { display: flex; align-items: center; gap: 8px; }
 

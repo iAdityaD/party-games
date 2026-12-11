@@ -23,6 +23,20 @@ function lev(a, b) {
   }
   return dp[b.length];
 }
+// Letters of a wrong guess that sit in the right place in the word, as indexes into the word.
+// The guess is lined up with the word from the start and from the end, so one missing or
+// extra letter only spoils one side. Returns null unless at least half the letters match,
+// so only real near misses count (typing "aaaaaa" reveals nothing).
+export function rightLetters(word, guess) {
+  const pos = [...word].map((ch, i) => [norm(ch), i]).filter(([c]) => /^[a-z0-9]$/.test(c));
+  const g = squash(guess);
+  if (pos.length < 3 || !g) return null;
+  const hit = new Set();
+  pos.forEach(([c, i], k) => { if (g[k] === c) hit.add(i); });
+  const off = g.length - pos.length;
+  pos.forEach(([c, i], k) => { if (g[k + off] === c) hit.add(i); });
+  return hit.size * 2 >= pos.length ? hit : null;
+}
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -48,6 +62,10 @@ export class HostGame {
     this.deadline = 0;
     this.turnStart = 0;
     this.guessed = new Map();
+    this.near = new Map(); // pid -> Set of word indexes their near-miss guesses got right
+    this.chatSeq = 0;
+    this.chatTag = Math.random().toString(36).slice(2, 7);
+    this.seenChat = new Map(); // pid -> recent chat ids, so a repeated delivery is dropped
     this.drawerGain = 0;
     this.ops = [];
     this.used = new Set();
@@ -85,7 +103,7 @@ export class HostGame {
     const isHost = pid === this.myPid;
     switch (m.t) {
       case 'hello': return this._hello(pid, m);
-      case 'chat': return this._chat(pid, clean(m.text, 100));
+      case 'chat': return this._chat(pid, clean(m.text, 100), clean(m.id, 24));
       case 'pick': return this._pick(pid, m.i);
       case 'op': return this._op(pid, m.op);
       case 'settings':
@@ -158,10 +176,17 @@ export class HostGame {
     for (const p of this.online()) if (p.pid !== pid) this.sendTo(p.pid, { t: 'op', op });
   }
 
-  _chat(pid, text) {
+  _chat(pid, text, cid) {
     const p = this.player(pid);
     if (!p || !text) return;
-    const line = { kind: 'msg', pid, name: p.name, color: p.color, text };
+    if (cid) {
+      // The same message arriving twice is shown once.
+      const seen = this.seenChat.get(pid) || [];
+      if (seen.includes(cid)) return;
+      seen.push(cid); if (seen.length > 40) seen.shift();
+      this.seenChat.set(pid, seen);
+    }
+    const line = { kind: 'msg', pid, name: p.name, color: p.color, text, id: cid ? `${pid}:${cid}` : `${this.chatTag}:${++this.chatSeq}` };
     const s = this.s;
     if (s.phase === 'drawing') {
       const insider = pid === s.drawerPid || this.guessed.has(pid);
@@ -174,7 +199,19 @@ export class HostGame {
       if (squash(text) === squash(this.word)) return this._correct(p);
       this._broadcastChat(line);
       const d = lev(squash(text), squash(this.word));
-      if (d === 1 && squash(this.word).length >= 4) this.sendTo(pid, { t: 'chat', m: { kind: 'close', text: `"${text}" is really close!` } });
+      if (d === 1 && squash(this.word).length >= 4) this._system(`"${text}" is really close!`, pid, 'close');
+      // A near miss fills in the letters that are right, for this guesser only.
+      const hit = rightLetters(this.word, text);
+      if (hit) {
+        const mine = this.near.get(pid) || new Set();
+        const before = mine.size;
+        for (const i of hit) if (!this.revealed.has(i)) mine.add(i);
+        this.near.set(pid, mine);
+        if (mine.size > before) {
+          if (!d || d > 1) this._system(`Some letters of "${text}" are right. They are filled in for you.`, pid, 'close');
+          this.sendTo(pid, { t: 'state', s: this.view(pid) });
+        }
+      }
       return;
     }
     this._broadcastChat(line);
@@ -191,15 +228,18 @@ export class HostGame {
     const drawer = this.player(s.drawerPid);
     if (drawer) { const g = Math.max(20, Math.round(pts / 4)); drawer.score += g; this.drawerGain += g; }
     this._broadcastChat({ kind: 'correct', text: `${p.name} guessed the word!`, pid: p.pid });
-    this.sendTo(p.pid, { t: 'chat', m: { kind: 'you', text: `You got it: ${this.word}  (+${pts})` } });
+    this._system(`You got it: ${this.word}  (+${pts})`, p.pid, 'you');
     this.sendTo(p.pid, { t: 'ops', ops: this.ops });
     this._checkTurn();
     this.syncAll();
   }
 
-  _broadcastChat(m) { for (const p of this.online()) this.sendTo(p.pid, { t: 'chat', m }); }
-  _system(text, onlyPid) {
-    const m = { kind: 'system', text };
+  _broadcastChat(m) {
+    m.id ||= `${this.chatTag}:${++this.chatSeq}`;
+    for (const p of this.online()) this.sendTo(p.pid, { t: 'chat', m });
+  }
+  _system(text, onlyPid, kind = 'system') {
+    const m = { kind, text, id: `${this.chatTag}:${++this.chatSeq}` };
     if (onlyPid) this.sendTo(onlyPid, { t: 'chat', m }); else this._broadcastChat(m);
   }
 
@@ -252,6 +292,7 @@ export class HostGame {
     this.word = null;
     this.choices = this._pickWords(3);
     this.revealed = new Set();
+    this.near = new Map();
     this.guessed = new Map();
     this.drawerGain = 0;
     this.deadline = Date.now() + CHOOSE_MS;
@@ -367,7 +408,9 @@ export class HostGame {
     if (s.phase === 'drawing' && this.word) {
       const knows = pid === s.drawerPid || this.guessed.has(pid);
       // Only letters and digits are hidden; spaces and punctuation are shown as they are.
-      v.hint = [...this.word].map((ch, i) => (!/[a-z0-9]/i.test(ch) || knows || this.revealed.has(i) ? ch : '_')).join('');
+      const mine = knows ? null : this.near.get(pid);
+      v.hint = [...this.word].map((ch, i) => (!/[a-z0-9]/i.test(ch) || knows || this.revealed.has(i) || mine?.has(i) ? ch : '_')).join('');
+      if (mine?.size) v.mine = [...mine];
       if (knows) v.word = this.word;
     }
     return v;
