@@ -39,6 +39,12 @@ export function rightLetters(word, guess) {
 }
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, n);
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// Words this device drew in recent games, kept in localStorage (missing in node tests).
+const RECENT_KEY = 'doodlebop.recentWords';
+const recentWords = () => { try { return JSON.parse(globalThis.localStorage?.getItem(RECENT_KEY) || '[]'); } catch { return []; } };
+const rememberWord = (w) => {
+  try { globalThis.localStorage?.setItem(RECENT_KEY, JSON.stringify([...recentWords().filter((x) => x !== w), w].slice(-600))); } catch { }
+};
 
 export class HostGame {
   constructor({ myPid, code, sendTo }) {
@@ -314,6 +320,10 @@ export class HostGame {
     const all = this.wordPool();
     let pool = all.filter((w) => !this.used.has(w));
     if (pool.length < n) { this.used.clear(); pool = all.slice(); }
+    // Prefer words this device hasn't drawn in earlier games, so regulars get new ones.
+    const recent = new Set(recentWords());
+    const fresh = pool.filter((w) => !recent.has(w));
+    if (fresh.length >= n) pool = fresh;
     const out = shuffle(pool).slice(0, n);
     return out;
   }
@@ -321,6 +331,7 @@ export class HostGame {
   _beginDrawing(word) {
     this.word = word;
     this.used.add(word);
+    rememberWord(word);
     this.s.phase = 'drawing';
     this.turnStart = Date.now();
     this.deadline = Date.now() + this.s.settings.drawTime * 1000;
