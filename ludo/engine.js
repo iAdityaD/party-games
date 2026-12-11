@@ -96,7 +96,7 @@ export function animMs(g, ev) {
   if (ev.kind === 'roll') return 950 + (ev.noMove || ev.three6 ? 500 : 0);
   if (ev.kind === 'move') {
     let ms = ev.out ? 1100 : Math.max(1, (ev.portal ?? ev.to) - ev.from) * STEP_MS + 150 + (ev.portal != null ? 1000 : 0);
-    if (ev.caps?.length) ms += 2100;
+    if (ev.caps?.length || ev.slain) ms += 2100;
     if (ev.home) ms += 1300;
     return ms;
   }
@@ -121,6 +121,18 @@ export function legalMoves(g, pi, d) {
 export function distinctMoves(moves) {
   const seen = new Set();
   return moves.filter((m) => (seen.has(m.from) ? false : (seen.add(m.from), true)));
+}
+
+/** An enemy color with 2+ knights on track square abs (a guarded square), or null. */
+export function guardAt(g, pi, abs) {
+  if (abs < 0 || isSafeAbs(g.K, abs)) return null;
+  for (let oi = 0; oi < g.players.length; oi++) {
+    if (oi === pi) continue;
+    const js = [];
+    g.players[oi].pieces.forEach((op, oj) => { if (absOf(g, oi, op) === abs) js.push(oj); });
+    if (js.length >= 2) return { pi: oi, js };
+  }
+  return null;
 }
 
 function startTimer(g, delay = 0) { g.turnStartedAt = Date.now() + delay; }
@@ -168,17 +180,25 @@ function doMove(g, j) {
   const F = finishPos(g.K);
   p.pieces[j] = m.to;
   const caps = [];
+  let slain = null;
   const abs = absOf(g, pi, m.to);
   if (abs >= 0 && !isSafeAbs(g.K, abs)) {
-    g.players.forEach((o, oi) => {
-      if (oi === pi) return;
-      o.pieces.forEach((op, oj) => {
-        if (absOf(g, oi, op) === abs) { caps.push({ pi: oi, j: oj, from: op }); o.pieces[oj] = -1; }
+    // Two or more knights of one color on a square guard it: an enemy landing there is defeated.
+    const guard = guardAt(g, pi, abs);
+    if (guard) {
+      slain = { by: guard.pi, defs: guard.js };
+      p.pieces[j] = -1;
+    } else {
+      g.players.forEach((o, oi) => {
+        if (oi === pi) return;
+        o.pieces.forEach((op, oj) => {
+          if (absOf(g, oi, op) === abs) { caps.push({ pi: oi, j: oj, from: op }); o.pieces[oj] = -1; }
+        });
       });
-    });
+    }
   }
   const home = m.to === F;
-  const ev = pushEvent(g, { kind: 'move', who: pi, j, from: m.from, to: m.to, out: m.from === -1, caps, home, portal: m.portal ?? null });
+  const ev = pushEvent(g, { kind: 'move', who: pi, j, from: m.from, to: m.to, out: m.from === -1, caps, slain, home, portal: m.portal ?? null });
   g.movable = [];
   if (p.pieces.every((x) => x === F)) {
     g.phase = 'over';
@@ -260,6 +280,7 @@ export function scoreMove(g, pi, m) {
   if (m.to === F) s += 80;
   if (m.from === -1) s += 55;
   const abs = absOf(g, pi, m.to);
+  if (guardAt(g, pi, abs)) return s - 300 - m.from; // walking into a guarded square loses the knight
   if (abs >= 0 && !isSafeAbs(g.K, abs)) {
     let caught = 0;
     g.players.forEach((o, oi) => { if (oi !== pi) o.pieces.forEach((op) => { if (absOf(g, oi, op) === abs) caught += 1 + op / 20; }); });
@@ -270,7 +291,10 @@ export function scoreMove(g, pi, m) {
   if (m.portal != null) s += 25;
   const fromAbs = absOf(g, pi, m.from);
   const before = threatsAt(g, pi, fromAbs);
-  const after = threatsAt(g, pi, abs);
+  // joining your own knight on a square makes a guard that single enemies can't take
+  const pairs = abs >= 0 && !isSafeAbs(g.K, abs) && g.players[pi].pieces.some((x, k) => k !== m.j && absOf(g, pi, x) === abs);
+  if (pairs) s += 18;
+  const after = pairs ? 0 : threatsAt(g, pi, abs);
   s += before * (20 + m.from / 4);
   s -= after * (22 + m.to / 5);
   return s;

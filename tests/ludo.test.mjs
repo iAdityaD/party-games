@@ -108,3 +108,32 @@ console.log('ludo rules ok');
   for (const K of [4, 6, 8]) { const o = E.portalOut(K); assert.ok(o < 13 * K - 2 - 6 && !E.isSafeAbs(K, (E.START_LOCAL + o) % (13 * K))); }
   console.log('portals ok');
 }
+// Guards: two knights of one color on a square defeat an enemy that lands there.
+{
+  const always = (v) => () => (v - 1) / 6 + 0.01;
+  const g = E.newGame([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  const L = E.trackLen(g.K);
+  g.turn = 0; g.phase = 'roll';
+  g.players[0].pieces = [1, -1, -1, -1];
+  const target = E.absOf(g, 0, 5);
+  assert.ok(!E.isSafeAbs(g.K, target));
+  const bPos = (target - (13 * g.players[1].arm + E.START_LOCAL) + L) % L;
+  g.players[1].pieces = [bPos, bPos, -1, -1];
+  assert.deepEqual(E.guardAt(g, 0, target), { pi: 1, js: [0, 1] });
+  assert.ok(E.scoreMove(g, 0, { j: 0, from: 1, to: 5 }) < 0, 'bots avoid guarded squares');
+  E.apply(g, 'a', { type: 'roll' }, always(4));
+  assert.ok(E.apply(g, 'a', { type: 'move', j: 0 }).ok);
+  assert.equal(g.players[0].pieces[0], -1, 'the attacker goes back to its castle');
+  assert.deepEqual(g.players[1].pieces.slice(0, 2), [bPos, bPos], 'the guards stay');
+  const ev = g.events.at(-1);
+  assert.deepEqual(ev.slain, { by: 1, defs: [0, 1] });
+  assert.equal(ev.caps.length, 0);
+  assert.equal(g.turn, 1, 'no extra roll for walking into a guard');
+  // a single knight is still captured
+  g.turn = 0; g.phase = 'roll'; g.players[0].pieces = [1, -1, -1, -1]; g.players[1].pieces = [bPos, -1, -1, -1];
+  E.apply(g, 'a', { type: 'roll' }, always(4));
+  E.apply(g, 'a', { type: 'move', j: 0 });
+  assert.equal(g.players[1].pieces[0], -1);
+  assert.equal(g.players[0].pieces[0], 5);
+  console.log('guards ok');
+}
