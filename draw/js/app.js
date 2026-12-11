@@ -314,7 +314,7 @@ function renderGame(prev) {
   // word / hint
   const wh = $('#wordHint');
   if (drawing && iDraw) wh.innerHTML = `<span class="draw-this">Draw:</span> <b>${esc(s.word)}</b>`;
-  else if (drawing && s.hint) wh.innerHTML = `<span class="letters">${[...s.hint].map((c, i) => (c === ' ' ? '<i class="gap"></i>' : /[a-z0-9_]/i.test(c) ? `<i>${c === '_' ? '' : esc(c)}</i>` : `<i class="punct">${esc(c)}</i>`)).join('')}</span><sup>${s.hint.split(' ').map((w) => w.replace(/[^a-z0-9_]/gi, '').length).filter(Boolean).join(' ')}</sup>`;
+  else if (drawing && s.hint) wh.innerHTML = `<span class="letters">${[...s.hint].map((c, i) => (c === ' ' ? '<i class="gap"></i>' : /[a-z0-9_]/i.test(c) ? `<i${s.mine?.includes(i) ? ' class="mine" title="Right letter from your guess"' : ''}>${c === '_' ? '' : esc(c)}</i>` : `<i class="punct">${esc(c)}</i>`)).join('')}</span><sup>${s.hint.split(' ').map((w) => w.replace(/[^a-z0-9_]/gi, '').length).filter(Boolean).join(' ')}</sup>`;
   else if (s.phase === 'choosing') wh.textContent = iDraw ? 'Pick a word' : `${drawer ? drawer.name : 'Someone'} is choosing…`;
   else wh.textContent = '';
 
@@ -408,7 +408,14 @@ function tickTimer() {
 requestAnimationFrame(tickTimer);
 
 // ---------- chat ----------
+// Ids of the chat lines shown lately: a line delivered twice is shown once.
+const shownChat = new Set();
 function addChat(m) {
+  if (m.id) {
+    if (shownChat.has(m.id)) return;
+    shownChat.add(m.id);
+    if (shownChat.size > 300) shownChat.delete(shownChat.values().next().value);
+  }
   const log = $('#chatLog');
   const div = document.createElement('div');
   div.className = 'line ' + m.kind;
@@ -424,7 +431,7 @@ $('#chatForm').onsubmit = (e) => {
   e.preventDefault();
   const i = $('#chatInput'); const text = i.value.trim();
   if (!text) return;
-  toHost({ t: 'chat', text }); i.value = '';
+  toHost({ t: 'chat', text, id: Math.random().toString(36).slice(2, 12) }); i.value = '';
 };
 
 // ---------- tools ----------

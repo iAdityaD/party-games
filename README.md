@@ -37,4 +37,4 @@ The web config is in `shared/firebase-config.js`. The SDK is bundled in `shared/
 
 ## Develop
 
-No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching, `node tests/ludo.test.mjs` to test the Ludo rules, and `node tests/odd.test.mjs` to test Odd One Out.
+No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching, `node tests/ludo.test.mjs` to test the Ludo rules, `node tests/odd.test.mjs` to test Odd One Out, and `node tests/draw.test.mjs` to test Doodle Draw chat and near-miss letters.
