@@ -68,7 +68,7 @@ function seenTitles() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) |
 function markSeen(t) {
   const s = seenTitles().filter((x) => x !== t);
   s.push(t);
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(s.slice(-220))); } catch {}
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(s.slice(-700))); } catch {}
 }
 
 // ---------- host-side state ----------
