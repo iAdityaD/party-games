@@ -157,3 +157,10 @@ svg.board .keep-ico { dominant-baseline: middle; }
 .diebtn.wait .diehop { animation: diewait .32s ease-in-out infinite alternate; }
 @keyframes diewait { from { transform: rotate(-14deg) scale(1.06); } to { transform: rotate(14deg) scale(1.06); } }
 @media (prefers-reduced-motion: reduce) { .diebtn.wait .diehop { animation: none; opacity: .7; } }
+.autobtn { appearance: none; cursor: pointer; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  font: 800 13px var(--font); color: var(--muted); background: #ffffff10; border: 1px solid #ffffff22; touch-action: manipulation; }
+.autobtn b { color: var(--ink); }
+.autobtn.on { color: #1c2a00; background: linear-gradient(135deg, #b7ff5a, #3fd17a); border-color: #e8ffd0; box-shadow: 0 0 14px #5dff8a55; }
+.autobtn.on b { color: #0d1a00; }
+.autobtn:active { transform: translateY(2px); }
+.tag.auto { background: #3fd17a33; color: #7dffa8; }

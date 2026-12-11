@@ -14,7 +14,9 @@ const RULES_HTML = `<ul>
   <li>Tap the die to roll. Roll a <b>6</b> to bring a knight out of the castle onto your colored start square.</li>
   <li>Knights march clockwise around the board, then turn up their own colored path to the keep. You need the exact number to reach the keep.</li>
   <li>Land on an enemy knight to <b>defeat it</b>: it goes back to its castle. Squares with a <b>shield</b> are safe, so nobody can be defeated there.</li>
+  <li>Two or more knights of one color on the same square form a <b>guard</b>. An enemy that lands on a guard is defeated by them and goes back to its castle instead.</li>
   <li>You roll again after a <b>6</b>, after defeating a knight, and when a knight reaches the keep. Three 6s in a row and your turn ends.</li>
+  <li>Tap <b>🤖 Auto</b> under the die to let a bot play your turns. Tap it again to take back control from where the game is.</li>
   <li>You have <b>20 seconds</b> to roll and 20 to move. If time runs out, the game rolls or moves for you. When only one move is possible, it's made for you.</li>
   <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path. Land on it <b>exactly</b> and your knight teleports to the matching marked square about a third of a lap ahead. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
   <li>The board grows with the number of players: 4 paths for up to 4 players, 6 for 5–6, and 8 for 7–8.</li>
@@ -142,6 +144,15 @@ function hostAction(cid, a) {
       hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0, fast: hs.settings.anim === false, portals: hs.settings.portals ?? null });
       hs.phase = 'play';
       return changed();
+    case 'autoplay': {
+      // any player can hand their own turns to a bot and take them back
+      const p = hs.game?.players.find((x) => x.id === cid);
+      if (!p || p.bot || hs.phase !== 'play') return;
+      p.auto = !!a.on;
+      // taking back control mid-turn starts a fresh turn clock
+      if (!p.auto && E.current(hs.game) === p && hs.game.phase !== 'wait') hs.game.turnStartedAt = Date.now();
+      return changed();
+    }
     case 'lobby':
       if (!isHost) return;
       hs.phase = 'lobby';
@@ -217,7 +228,7 @@ setInterval(() => {
   const last = g.events.at(-1);
   const animEnd = Math.max(last ? last.at + last.ms : 0, S.lastChange);
   const cur = E.current(g);
-  const auto = cur.bot || !isOnline(cur.id);
+  const auto = cur.bot || cur.auto || !isOnline(cur.id);
   const doIt = (a) => { if (!a) return; const r = E.apply(g, cur.id, a); if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); } };
   if (auto) {
     if (S.botFor !== S.lastChange) { S.botFor = S.lastChange; S.botPause = g.phase === 'roll' ? 1000 + Math.random() * 500 : 450 + Math.random() * 250; }
@@ -513,7 +524,7 @@ function renderGame(v) {
       <div class="tray" id="tray">
         <span class="trayk" id="trayk"></span>
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
-        <div class="traytxt"><div class="timerbar" data-timer><i></i></div></div>
+        <div class="traytxt"><div class="timerbar" data-timer><i></i></div>${myIdx >= 0 ? '<button class="autobtn" id="autobtn" data-act="autoplay" aria-pressed="false">🤖 Auto <b>Off</b></button>' : ''}</div>
       </div>
     </div>`;
     buildPieces(g, G, myIdx);
@@ -541,7 +552,8 @@ function updateHud(v) {
   const F = E.finishPos(g.K);
   const seatsOnline = Object.fromEntries(v.seats.map((s) => [s.id, s.online]));
   const cur = g.players[g.turn];
-  const myTurn = cur.id === v.you && g.phase !== 'over';
+  const me = g.players.find((p) => p.id === v.you);
+  const myTurn = cur.id === v.you && g.phase !== 'over' && !cur.auto;
   const tk = g.gid + ':' + g.turn + ':' + g.phase + ':' + g.seq;
   if (S.turnKey !== tk) {
     S.turnKey = tk;
@@ -559,7 +571,7 @@ function updateHud(v) {
       <span class="pk" ${isT ? 'data-timer' : ''}>${miniKnight(p.color, 26)}</span>
       <span class="pt"><span class="pn">${esc(p.id === v.you ? 'You' : p.name)}</span>
       <span class="ph">${Array.from({ length: g.pc }, (_, k) => `<i class="${k < home ? 'on' : ''}"></i>`).join('')}</span></span>
-      ${p.bot ? '<span class="tag">BOT</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
+      ${p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
     </div>`;
   }).join('');
   if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; }
@@ -578,7 +590,13 @@ function updateHud(v) {
   tray.classList.toggle('mine', myTurn);
   const ab = document.getElementById('animbtn');
   if (ab) { ab.textContent = g.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.fast ? 'off' : 'on'); }
-  tray.classList.toggle('botturn', !!cur.bot || g.phase === 'over');
+  tray.classList.toggle('botturn', !!cur.bot || !!cur.auto || g.phase === 'over');
+  const autoBtn = document.getElementById('autobtn');
+  if (autoBtn) {
+    const on = !!me?.auto;
+    if (autoBtn._on !== on) { autoBtn._on = on; autoBtn.classList.toggle('on', on); autoBtn.setAttribute('aria-pressed', on); autoBtn.innerHTML = `🤖 Auto <b>${on ? 'On' : 'Off'}</b>`; }
+    autoBtn.hidden = g.phase === 'over';
+  }
   updateHighlights();
   afterSettle(v);
 }
@@ -721,7 +739,7 @@ function updateHighlights() {
   const b = S.board, v = S.view;
   if (!b || !v?.game) return;
   const g = v.game;
-  const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen && S.sentMove !== g.gid + ':' + g.seq;
+  const mine = g.players[g.turn]?.id === v.you && !g.players[g.turn].auto && g.phase === 'move' && !S.qLen && S.sentMove !== g.gid + ':' + g.seq;
   const can = new Set(mine ? g.movable : []);
   b.els.forEach((arr, pi) => arr.forEach((el, j) => el.classList.toggle('can', pi === g.turn && can.has(j))));
   const under = document.getElementById('lkUnder');
@@ -779,7 +797,7 @@ function enqueue(fn) {
 function afterSettle(v) {
   if (S.mode !== 'client' || S.qLen || !v?.game) return;
   const g = v.game;
-  if (g.players[g.turn]?.id !== v.you || g.phase === 'over') { S.wantRoll = false; return; }
+  if (g.players[g.turn]?.id !== v.you || g.players[g.turn].auto || g.phase === 'over') { S.wantRoll = false; return; }
   if (g.phase === 'roll' && S.wantRoll) { S.wantRoll = false; act({ type: 'roll' }); dieWaiting(true); return; }
   if (g.phase !== 'move') return;
   const key = g.gid + ':' + g.seq;
@@ -925,7 +943,8 @@ async function animateEvent(ev) {
   if (ev.out) await animRevive(pi, j, color);
   else {
     const last = ev.portal ?? ev.to;
-    const stepsEnd = ev.caps.length && ev.portal == null ? last - 1 : last;
+    const fight = ev.caps.length || ev.slain;
+    const stepsEnd = fight && ev.portal == null ? last - 1 : last;
     for (let pos = ev.from + 1; pos <= stepsEnd; pos++) {
       const t = spot(pi, pos, j);
       const fin = pos === E.finishPos(g.K);
@@ -933,7 +952,8 @@ async function animateEvent(ev) {
       await hop(pi, j, { ...t, sc: fin ? 1.1 : 1 }, fin ? { lift: SQ * 1.4, ms: 380 } : {});
       S.disp[pi][j] = pos;
     }
-    if (ev.portal != null) await animTeleport(pi, j, ev.caps.length ? ev.to - 1 : ev.to, color);
+    if (ev.portal != null) await animTeleport(pi, j, fight ? ev.to - 1 : ev.to, color);
+    if (ev.slain) { await animGuard(ev, color); s.arm = 12; await layoutAll(true); return; }
     if (ev.caps.length) await animDuel(ev, color);
   }
   S.disp[pi][j] = ev.to;
@@ -1061,6 +1081,75 @@ async function animDuel(ev, color) {
   a.arm = 12; a.lift = 0; draw(pi, j);
 }
 
+/** A knight lands on a guarded square: the guards stand left and right of it and strike together. */
+async function animGuard(ev, color) {
+  const b = S.board, g = b.g;
+  const pi = ev.who, j = ev.j;
+  const a = b.st[pi][j];
+  const gpi = ev.slain.by;
+  const gColor = colorOf(g.players[gpi].color);
+  const target = spot(pi, ev.to, j);
+  const gapX = SQ * 1.05;
+  const guards = ev.slain.defs.map((gj, k) => ({ pi: gpi, j: gj, s: b.st[gpi][gj], side: k % 2 ? 1 : -1, row: Math.floor(k / 2) }));
+  guards.forEach((d) => { d.x0 = d.s.x; d.y0 = d.s.y; d.tx = target.x + d.side * gapX * (1 + d.row * 0.45); d.ty = target.y - d.row * SQ * 0.14; });
+  const Z = 1.6;
+  let glow = null;
+  if (fxOn()) {
+    glow = fx('spot', target.x, target.y - SQ * 0.4, SQ * 5.2, SQ * 5.2, {}, document.getElementById('lkUnder'));
+    play(glow, [{ opacity: 0 }, { opacity: 1 }], 300, 'ease-out', false);
+  }
+  // the attacker leaps into the middle while the guards spread out to either side and face it
+  bringToFront(pi, j);
+  const ax0 = a.x, ay0 = a.y;
+  await tween(320, (e) => {
+    a.x = ax0 + (target.x - ax0) * e; a.y = ay0 + (target.y - ay0) * e; a.lift = Math.sin(Math.PI * e) * SQ * 0.9; a.sc = 1 + (Z - 1) * e;
+    for (const d of guards) { d.s.x = d.x0 + (d.tx - d.x0) * e; d.s.y = d.y0 + (d.ty - d.y0) * e; d.s.flip = -d.side; d.s.sc = d.s.sc + (Z - d.s.sc) * e; draw(d.pi, d.j); }
+    draw(pi, j);
+  });
+  floatText(target.x, target.y - SQ * 2.1, 'GUARDED!', gColor, SQ * 0.75);
+  // the attacker swings left and right, the guards block
+  for (let k = 0; k < 2; k++) {
+    const dir = k ? 1 : -1;
+    a.flip = dir;
+    await tween(160, (e) => { a.arm = 12 - 55 * e; for (const d of guards) { d.s.arm = 12 - 40 * e; draw(d.pi, d.j); } draw(pi, j); });
+    await tween(110, (e) => { a.arm = -43 + 103 * e; for (const d of guards) { d.s.arm = -28 + 60 * e; draw(d.pi, d.j); } draw(pi, j); }, (t) => t * t);
+    sfx.clang();
+    sparks(target.x + dir * gapX * 0.5, target.y - SQ * 1.4, ['#fff', '#ffd75a', '#9fd8ff'], 12, SQ * 1.2);
+    await wait(80);
+  }
+  a.arm = 12; draw(pi, j);
+  // both guards wind up, then strike at once from left and right
+  await tween(190, (e) => { for (const d of guards) { d.s.arm = 12 - 75 * e; d.s.x = d.tx + d.side * SQ * 0.12 * e; draw(d.pi, d.j); } a.sy = 1 - 0.08 * e; draw(pi, j); });
+  await tween(120, (e) => { for (const d of guards) { d.s.arm = -63 + 160 * e; d.s.x = d.tx + d.side * SQ * 0.12 - d.side * SQ * 0.42 * e; draw(d.pi, d.j); } }, (t) => t * t);
+  sfx.clang();
+  sfx.slain();
+  sparks(target.x - gapX * 0.45, target.y - SQ * 0.9, ['#fff', '#ff6b6b', gColor], 12, SQ * 1.4);
+  sparks(target.x + gapX * 0.45, target.y - SQ * 0.9, ['#fff', '#ff6b6b', gColor], 12, SQ * 1.4);
+  shake();
+  floatText(target.x, target.y - SQ * 1.8, 'DEFEATED!', gColor, SQ * 0.9);
+  // the attacker flashes, spins down and fades, a spirit rises
+  await tween(520, (e) => {
+    a.bright = e < 0.3 ? 1 + 2 * Math.sin((e / 0.3) * Math.PI) : 1 - (e - 0.3) * 0.6;
+    a.sy = 0.92 - 0.5 * e; a.rot = 20 * Math.sin(Math.PI * 4 * e) * (1 - e);
+    a.op = e < 0.6 ? 1 : 1 - (e - 0.6) / 0.4;
+    draw(pi, j);
+  }, easeOut);
+  spirit(a.x, a.y - SQ * 0.5, color);
+  // the attacker reappears in its castle, the guards raise their swords and step back together
+  S.disp[pi][j] = -1;
+  const home = spot(pi, -1, j);
+  Object.assign(a, { x: home.x, y: home.y, rot: 0, sy: 1, lift: 0, sc: 0.01, op: 1, bright: 2, arm: 12 });
+  draw(pi, j);
+  await wait(300);
+  sfx.respawn();
+  ringPulse(a.x, a.y, color, SQ * 1.2, 600);
+  const back = tween(420, (e) => { a.sc = e; a.bright = 2 - e; draw(pi, j); }, easeBack);
+  await tween(300, (e) => { for (const d of guards) { d.s.arm = 97 - 120 * Math.sin(Math.PI * e) - 85 * e; d.s.lift = Math.sin(Math.PI * e) * SQ * 0.5; d.s.sc = Z - (Z - 1) * e; draw(d.pi, d.j); } });
+  if (glow) play(glow, [{ opacity: 1 }, { opacity: 0 }], 200);
+  await back;
+  for (const d of guards) { d.s.arm = 12; d.s.lift = 0; draw(d.pi, d.j); }
+}
+
 function spirit(x, y, color) {
   if (!fxOn()) return;
   const el = fx('spirit', x, y, SQ * 0.9, SQ * 1.0);
@@ -1186,6 +1275,17 @@ document.addEventListener('click', async (e) => {
     case 'rules': S.modal = 'rules'; renderModal(); break;
     case 'mute': setMuted(!muted); t.textContent = muted ? '🔇' : '🔊'; break;
     case 'addBot': act({ type: 'addBot' }); break;
+    case 'autoplay': {
+      const me = S.view?.game?.players.find((p) => p.id === S.view.you);
+      if (!me) break;
+      const on = !me.auto;
+      me.auto = on; // show it at once; the host's copy follows
+      S.wantRoll = false;
+      act({ type: 'autoplay', on });
+      if (S.view) updateHud(S.view);
+      toast(on ? 'Auto play on: a bot plays your turns' : 'Auto play off: your turn, your moves', 2000);
+      break;
+    }
     case 'total': act({ type: 'total', d: Number(t.dataset.d) }); break;
     case 'bots': act({ type: 'bots', d: Number(t.dataset.d) }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
