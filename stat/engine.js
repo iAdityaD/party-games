@@ -1,7 +1,7 @@
 // Stat Attack: the rules, as plain functions over a game object (no DOM, no network).
 // The host runs these. Times and randomness are passed in so the rules can be tested.
 
-import { DECKS } from './decks.js';
+import { DECKS, cardsRev, deckSig } from './decks.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
@@ -35,7 +35,7 @@ export function shuffle(a, rint = fairInt) {
 const pctCache = {};
 /** For each card and stat: the share of the other cards in the deck that this value beats (ties count half). */
 export function percentiles(deck) {
-  if (pctCache[deck]) return pctCache[deck];
+  if (pctCache[deck]?.rev === cardsRev()) return pctCache[deck].data;
   const cards = DECKS[deck].cards;
   const n = cards.length;
   const out = cards.map((c) => c.s.map((v, s) => {
@@ -43,7 +43,7 @@ export function percentiles(deck) {
     for (const o of cards) { if (o === c) continue; if (o.s[s] < v) beat += 1; else if (o.s[s] === v) beat += 0.5; }
     return beat / (n - 1);
   }));
-  pctCache[deck] = out;
+  pctCache[deck] = { rev: cardsRev(), data: out };
   return out;
 }
 /** The card's stats from strongest to weakest, judged against the rest of its deck. */
@@ -75,12 +75,12 @@ export function deckPlan(players) {
 /** Card indexes in a deck's pool, grouped by tier. */
 const tierCache = {};
 export function poolByTier(deck) {
-  if (!tierCache[deck]) {
+  if (tierCache[deck]?.rev !== cardsRev()) {
     const by = [[], [], [], [], []];
     DECKS[deck].cards.forEach((c, i) => by[c.r].push(i));
-    tierCache[deck] = by;
+    tierCache[deck] = { rev: cardsRev(), data: by };
   }
-  return tierCache[deck];
+  return tierCache[deck].data;
 }
 
 const tierOf = (g, idx) => DECKS[g.deck].cards[idx].r;
@@ -103,8 +103,17 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
   const stacks = Object.fromEntries(players.map((p) => [p.id, []]));
   const drawn = [];
   let seat = rint(n);
-  poolByTier(deck).forEach((ids, t) => {
-    const pick = shuffle(ids.slice(), rint).slice(0, plan.counts[t]);
+  // Shuffle each tier. If a tier in the card list is too small, the shortfall comes from the tier below
+  // (or above, at the bottom), so the deck is always the right size.
+  const pools = poolByTier(deck).map((ids) => shuffle(ids.slice(), rint));
+  const want = plan.counts.slice();
+  for (let t = 0; t < 5; t++) {
+    const short = want[t] - pools[t].length;
+    if (short > 0) { want[t] -= short; const to = t < 4 ? t + 1 : 3; want[to] += short; }
+  }
+  for (let t = 3; t >= 0; t--) { const short = want[t + 1] - pools[t + 1].length; if (short > 0) { want[t + 1] -= short; want[t] += short; } }
+  pools.forEach((ids, t) => {
+    const pick = ids.slice(0, Math.max(0, want[t]));
     for (const idx of pick) { stacks[players[seat].id].push(idx); seat = (seat + 1) % n; }
     drawn.push(...pick);
   });
@@ -118,6 +127,7 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
     size: plan.size,
     split: plan.counts,
     drawn,
+    sig: deckSig(deck), // fingerprint of the card list, so players can check theirs matches the host's
     chooser: players[rint(n)].id,
     round: 0,
     phase: 'deal', phaseAt: now, ends: now + T.deal, dur: T.deal,
@@ -174,7 +184,6 @@ export function resolve(g, stat, now) {
     g.stacks[winner].push(...cards, ...g.mid);
     g.mid = [];
     g.wins[winner] += 1;
-    g.chooser = winner;
   } else {
     g.mid.push(...cards);
   }
@@ -187,6 +196,9 @@ export function resolve(g, stat, now) {
     res.outNow = res.outNow.filter((x) => x !== id);
     res.winner = id; res.tie = false; res.rescue = true;
   }
+  // Turn-based: the pick moves clockwise (seat order) every round, whoever won, skipping anyone out of cards.
+  g.chooser = nextActive(g, res.chooser);
+  res.next = g.chooser;
   g.last = res;
   g.log.push({ round: g.round, stat, winner: res.winner, n: res.gained.length + res.bonus.length });
   if (g.log.length > 60) g.log.shift();

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import * as E from '../stat/engine.js';
 import { botAction, botStat } from '../stat/bots.js';
-import { DECKS, DECK_ORDER } from '../stat/decks.js';
+import { DECKS, DECK_ORDER, applyCards, deckSig } from '../stat/decks.js';
+import fs from 'node:fs';
 
 const P = (n) => Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i, bot: true }));
 const seeded = (seed) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
@@ -111,7 +112,7 @@ const idx = (deck, name) => DECKS[deck].cards.findIndex((c) => c.n === name);
 const M = (n) => idx('myth', n);
 const firstRint = () => 0; // always draw the first card in a stack
 
-// Highest value wins every revealed card plus the middle pile; the winner picks next.
+// Highest value wins every revealed card plus the middle pile.
 {
   const g = fixed({ a: [M('Bhima'), M('Nakula')], b: [M('Shakuni')], c: [M('Vibhishana')] }, [M('Kripa')]);
   E.tick(g, { now: 4000, rint: firstRint });
@@ -131,7 +132,7 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.equal(E.standings(g)[0].id, 'a');
 }
 
-// A tie sends the revealed cards to the middle pile and the same chooser picks again.
+// A tie sends the revealed cards to the middle pile, and the turn still moves on.
 {
   const d = DECKS.myth.cards;
   // find two Common cards with the same value on some stat
@@ -146,10 +147,11 @@ const firstRint = () => 0; // always draw the first card in a stack
   E.act(g, 'a', { type: 'pick', stat: s }, { now: 4100 });
   assert.equal(g.last.tie, true);
   assert.deepEqual(g.mid.sort(), [i, j].sort());
-  assert.equal(g.chooser, 'a');
+  assert.equal(g.chooser, 'b', 'the turn passes on a tie too');
+  assert.equal(g.last.next, 'b');
   E.tick(g, { now: 9200, rint: firstRint });
   assert.equal(g.phase, 'pick');
-  assert.equal(g.chooser, 'a', 'same chooser after a tie');
+  assert.equal(g.chooser, 'b');
 }
 
 // A top-tier card wins any tie it is part of, and takes the middle pile.
@@ -167,6 +169,49 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.equal(g.last.legend, true);
   assert.deepEqual(g.last.bonus, [M('Virata')]);
   assert.equal(g.chooser, 'b');
+}
+
+// Turn-based: the pick moves clockwise (seat order) every round, even when the picker wins, and skips anyone who is out.
+{
+  const g = fixed({ a: [M('Bhima'), M('Bhima'), M('Bhima')], b: [M('Nakula'), M('Nakula'), M('Nakula')], c: [M('Shakuni')], d: [M('Kripa'), M('Kripa'), M('Kripa')] });
+  E.tick(g, { now: 4000, rint: firstRint });
+  assert.equal(g.chooser, 'a');
+  E.act(g, 'a', { type: 'pick', stat: 0 }, { now: 4100 }); // Bhima's Strength wins
+  assert.equal(g.last.winner, 'a');
+  assert.deepEqual(g.last.outNow, ['c']);
+  assert.equal(g.chooser, 'b', 'the winner does not pick again');
+  E.tick(g, { now: 9200, rint: firstRint });
+  E.act(g, 'b', { type: 'pick', stat: 0 }, { now: 9300 });
+  assert.equal(g.last.winner, 'a');
+  assert.equal(g.chooser, 'd', 'c is out, so the turn skips to d');
+  E.tick(g, { now: 15000, rint: firstRint });
+  assert.equal(g.chooser, 'd');
+  E.act(g, 'd', { type: 'pick', stat: 0 }, { now: 15100 });
+  assert.equal(g.chooser, 'a', 'and wraps round to the first seat');
+}
+
+// Over a whole game every player still in gets a turn in seat order.
+{
+  const ids = ['p1', 'p2', 'p3', 'p4'];
+  const rnd = seeded(7);
+  const rint = (k) => Math.floor(rnd() * k);
+  const g = E.newGame(ids.map((id) => ({ id, name: id })), { deck: 'heroes', pickSec: 10, limit: 0 }, 0, { rint });
+  let now = 0, prev = null;
+  for (let step = 0; step < 40000 && g.phase !== 'over'; step++) {
+    now += 500;
+    E.tick(g, { now, rint });
+    if (g.phase === 'pick' && g.round !== prev) {
+      if (prev !== null) {
+        const last = g.last.chooser;
+        const order = ids.slice(ids.indexOf(last) + 1).concat(ids.slice(0, ids.indexOf(last) + 1));
+        const expect = order.find((id) => g.stacks[id].length);
+        assert.equal(g.chooser, expect, `round ${g.round}: turn goes to the next seat with cards`);
+      }
+      prev = g.round;
+      E.act(g, g.chooser, { type: 'pick', stat: botStat(g.deck, g.top[g.chooser], 'easy', rnd) }, { now });
+    }
+  }
+  assert.equal(g.phase, 'over');
 }
 
 // Everyone runs out on a tie: the chooser takes the middle pile and wins.
@@ -296,3 +341,43 @@ for (const deck of DECK_ORDER) for (let n = 2; n <= 8; n++) for (const level of 
 }
 
 console.log('stat tests passed');
+
+// ---------- the card list ----------
+{
+  const base = JSON.parse(fs.readFileSync(new URL('../stat/cards.json', import.meta.url), 'utf8'));
+  assert.deepEqual(applyCards(base), [], 'every bundled entry is usable');
+  const n = DECKS.myth.cards.length;
+  const sig = deckSig('myth');
+  for (const name of ['Krishna', 'Rama', 'Hanuman', 'Ganesha', 'Kamsa', 'Lakshmana', 'Bharata', 'Surya', 'Vayu', 'Agni', 'Indra', 'Kartikeya'])
+    assert.ok(DECKS.myth.cards.some((c) => c.n === name), name + ' is in Mythology');
+  // Database entries add a card, replace one by key, or hide one; broken entries are skipped, not fatal.
+  const skipped = applyCards(null, {
+    myth: {
+      'test-new': { name: 'Test Figure', icon: '⭐', tier: 'Loha', stats: '10, 20, 30, 40, 50', source: 'Test', line: 'A test card' },
+      arjuna: { name: 'Arjuna', icon: '🏹', tier: 'Swarna', stats: { 0: 70, 1: 99, 2: 82, 3: 98, 4: 90 }, source: 'Mahabharata', line: 'Changed' },
+      kamsa: { off: true },
+      broken: { name: 'Broken', tier: 'Nope', stats: [1, 2, 3, 4, 5] },
+      short: { name: 'Short', tier: 'Loha', stats: [1, 2] },
+      copy: { name: 'Hanuman', tier: 'Loha', stats: [1, 2, 3, 4, 5] },
+    },
+  });
+  assert.equal(skipped.length, 3, 'three bad entries skipped: ' + skipped.join(' | '));
+  assert.equal(DECKS.myth.cards.length, n, 'one added, one hidden');
+  const arj = DECKS.myth.cards.find((c) => c.n === 'Arjuna');
+  assert.equal(arj.r, 1); assert.equal(arj.s[4], 90); assert.equal(arj.f, 'Mahabharata: Changed');
+  assert.ok(!DECKS.myth.cards.some((c) => c.n === 'Kamsa'));
+  assert.equal(DECKS.myth.cards.at(-1).n, 'Test Figure', 'new entries come after the bundled list');
+  assert.deepEqual(DECKS.myth.cards.at(-1).s, [10, 20, 30, 40, 50], 'stats typed as text');
+  assert.notEqual(deckSig('myth'), sig, 'the fingerprint changes with the list');
+  const g = E.newGame([1, 2, 3, 4].map((i) => ({ id: 'p' + i, name: 'p' + i })), { deck: 'myth' }, 0);
+  assert.equal(g.drawn.length, E.deckPlan(4).size);
+  // A tiny list still deals a full, even deck by borrowing from the next tier.
+  applyCards(null, { heroes: Object.fromEntries(Object.keys(base.heroes).filter((k) => base.heroes[k].tier === 'S class').slice(1).map((k) => [k, { off: true }])) });
+  assert.equal(DECKS.heroes.cards.filter((c) => c.r === 0).length, 1);
+  const h = E.newGame([1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ id: 'p' + i, name: 'p' + i })), { deck: 'heroes' }, 0);
+  assert.equal(h.drawn.length, 48);
+  assert.equal(new Set(h.drawn).size, 48);
+  applyCards(base);
+  assert.equal(deckSig('myth'), sig, 'back to the bundled list');
+}
+console.log('card list tests passed');

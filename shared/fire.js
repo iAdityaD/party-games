@@ -122,6 +122,13 @@ export function firebase() {
   return boot;
 }
 
+/** Read one path once (for shared game data such as card lists). Resolves to the value, or null. */
+export async function readOnce(path, ms = 8000) {
+  const { db } = await firebase();
+  const snap = await withTimeout(F.get(F.ref(db, path)), ms, 'read timed out');
+  return snap.exists() ? snap.val() : null;
+}
+
 const denied = (e) => /permission/i.test(String(e?.code || e?.message || e));
 
 /**
