@@ -11,6 +11,7 @@ const GAMES = [
   { id: 'emoji', name: 'Emoji Movie Guess', em: '🍿', blurb: 'Name the movie from emojis', bg: '#e63946' },
   { id: 'ludo', name: 'Ludo Knights', em: '⚔️', blurb: 'Race your knights home', bg: '#8f1d16' },
   { id: 'odd', name: 'Odd One Out', em: '🕵', blurb: 'Find the imposter', bg: '#2a2626' },
+  { id: 'stat', name: 'Stat Attack', em: '⚡', blurb: 'Pick your best stat, win the cards', bg: '#6e1420' },
 ];
 const gameName = (id) => GAMES.find((g) => g.id === id)?.name || 'a game';
 const AV = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#f0a500', '#00a8a8', '#8f1d16'];

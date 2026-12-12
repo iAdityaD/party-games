@@ -6,6 +6,7 @@ Free browser party games for 1 to 8 players on any device. One person hosts a ro
 - **Draw and guess** (`/draw/`): draw the secret word while others guess.
 - **Emoji Movie Guess** (`/emoji/`): name the movie from emojis. Sets for Hollywood, Bollywood, Tollywood, plus Tamil, Malayalam and Kannada. Solo or up to 8 players.
 - **Odd One Out** (`/odd/`): everyone gets the same secret word except the imposter. One-word clues, star ratings, a vote and a last-chance guess. 3 to 8 players, bots optional.
+- **Stat Attack** (`/stat/`): a stat battle card game with three 52-card decks (Heroes & Villains, Mythology Warriors, Film Stars). Pick your card's best stat; the highest value takes every card on the table. Rare and Legendary cards, a random top card each round, a pick timer and an optional time limit. 2 to 6 players, bots with three levels.
 - **Ludo Knights** (`/ludo/`): Ludo with sword-wielding knights, duels and bots. The board grows to 6 or 8 paths for bigger groups.
 
 ## How parties work
@@ -37,4 +38,4 @@ The web config is in `shared/firebase-config.js`. The SDK is bundled in `shared/
 
 ## Develop
 
-No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching, `node tests/ludo.test.mjs` to test the Ludo rules, `node tests/odd.test.mjs` to test Odd One Out, and `node tests/draw.test.mjs` to test Doodle Draw chat and near-miss letters.
+No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching, `node tests/ludo.test.mjs` to test the Ludo rules, `node tests/odd.test.mjs` to test Odd One Out, `node tests/draw.test.mjs` to test Doodle Draw chat and near-miss letters, and `node tests/stat.test.mjs` to test the Stat Attack rules, deck balance and bots.
