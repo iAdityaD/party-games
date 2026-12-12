@@ -23,7 +23,7 @@ const RULES_HTML = `<ul>
   <li>Every round, each player's top card is drawn <b>at random</b> from their whole stack, so nobody can guess what comes next. You only see your own card.</li>
   <li>It's <b>turn based</b>: one player picks a stat each round, and the turn moves <b>clockwise</b> to the next player every round, even if the picker won. Anyone out of cards is skipped.</li>
   <li>The picker chooses one stat from their card in <b>15 seconds</b>. If time runs out, the game picks their strongest stat.</li>
-  <li>Everyone's card flips. The <b>highest value wins</b> every card on the table plus the middle pile.</li>
+  <li>Everyone plays their card face down. Only the <b>highest card</b> and yours turn face up, and the <b>highest value wins</b> every card played plus the middle pile.</li>
   <li>A <b>tie</b> sends the cards to the middle pile for the next winner. A <b>top-tier</b> card wins any tie it is part of.</li>
   <li>Every card has a weak stat, so even a top-tier card can lose. Run out of cards and you're out.</li>
   <li>Hold every card in the game to win. With a time limit, whoever holds the most cards when time runs out wins (a tie goes to whoever won more rounds).</li>
@@ -132,7 +132,7 @@ function makeView(cid) {
   };
   if ((g.phase === 'reveal' || g.phase === 'over') && g.last) {
     const L = g.last;
-    gv.last = { round: L.round, stat: L.stat, chooser: L.chooser, cards: L.cards, vals: L.vals, winner: L.winner, tie: L.tie, legend: L.legend, gained: L.gained, bonus: L.bonus, outNow: L.outNow, auto: !!L.auto, rescue: !!L.rescue, next: L.next };
+    gv.last = { round: L.round, stat: L.stat, chooser: L.chooser, cards: L.cards, vals: L.vals, winner: L.winner, tie: L.tie, legend: L.legend, gained: L.gained, bonus: L.bonus, outNow: L.outNow, leaders: L.leaders, auto: !!L.auto, rescue: !!L.rescue, next: L.next };
   }
   if (g.phase === 'over') { gv.result = g.result; gv.standings = E.standings(g); gv.highlights = E.highlights(g); }
   v.game = gv;
@@ -574,12 +574,13 @@ function lobbyHtml(v) {
   const humans = v.seats.filter((s) => !s.bot).length;
   const bots = n - humans;
   const open = total - n;
-  const seatTile = (s) => `<div class="seat ${s.bot ? 'botseat' : ''}">${avatar(v, s.id)}
-      <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
-      ${s.id === v.hostId && !solo ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">BOT</span>' : ''}${!s.online ? '<span class="tag off">AWAY</span>' : ''}
-      ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="${s.bot ? 'Open this seat' : 'Remove player'}">${s.bot ? 'Open seat' : '✕'}</button>` : ''}</div>`;
-  const seats = v.seats.map(seatTile).join('') + Array.from({ length: open }, () => `<div class="seat openseat" ${isHost ? 'data-act="addBot"' : ''}><span class="emptyk">?</span>
-      <span class="nm muted">Waiting for a player…</span>${isHost ? '<button class="btn small" data-act="addBot">+ Bot</button>' : ''}</div>`).join('');
+  // Seats are small chips in one row that scrolls sideways when there are many players.
+  const seatTile = (s) => `<div class="schip ${s.bot ? 'botseat' : ''} ${s.id === v.you ? 'mine' : ''}">${avatar(v, s.id)}
+      <span class="nm">${esc(s.id === v.you ? 'You' : s.name)}</span>
+      <span class="tags">${s.id === v.hostId && !solo ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">BOT</span>' : ''}${!s.online ? '<span class="tag off">AWAY</span>' : ''}</span>
+      ${isHost && s.id !== v.you ? `<button class="sx" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="${s.bot ? 'Open this seat' : 'Remove ' + esc(s.name)}" title="${s.bot ? 'Open this seat' : 'Remove player'}">✕</button>` : ''}</div>`;
+  const seats = v.seats.map(seatTile).join('') + Array.from({ length: open }, () => `<div class="schip openseat" ${isHost ? 'data-act="addBot" role="button" aria-label="Add a bot"' : ''}><span class="emptyk">?</span>
+      <span class="nm muted">Open</span><span class="tags">${isHost ? '<span class="tag">+ BOT</span>' : '<span class="tag">WAITING</span>'}</span></div>`).join('');
   const stepper = (a, val, min, max, label, sub) => `<div class="row stepper-row"><span class="grow"><b>${label}</b><br><span class="muted small">${sub}</span></span>
       <span class="stepper"><button class="btn small" data-act="${a}" data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="Fewer">−</button><b>${val}</b><button class="btn small" data-act="${a}" data-d="1" ${val >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
   const seg = (key, vals, labels) => `<div class="seg">${vals.map((x, i) => `<button class="${String(st[key]) === String(x) ? 'on' : ''}" ${isHost ? `data-act="opt" data-key="${key}" data-val="${x}"` : 'disabled'}>${labels[i]}</button>`).join('')}</div>`;
@@ -591,7 +592,7 @@ function lobbyHtml(v) {
     <div class="panel col">
       ${isHost ? stepper('total', total, Math.max(E.MIN_PLAYERS, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? 'Open seats wait for friends to join' : "A friend who joins takes a bot's seat") : `<h3>Players (${n}/${total})</h3>`}
-      <div class="col" style="gap:8px">${seats}</div>
+      <div class="seatrow">${seats}</div>
       <div><div class="lbl">Deck</div><div class="decks">${DECK_ORDER.map((k) => deckTile(k, st.deck === k, isHost ? `data-act="opt" data-key="deck" data-val="${k}"` : 'disabled')).join('')}</div></div>
       <div><div class="lbl">This game's deck</div><p class="muted small" style="margin:0 0 6px">${plan.size} cards drawn from ${dk.cards.length} for ${Math.max(E.MIN_PLAYERS, n)} players</p>${splitHtml}</div>
       <div><div class="lbl">Time to pick a stat</div>${seg('pickSec', E.PICK_SECS, E.PICK_SECS.map((s) => s + 's'))}</div>
@@ -611,26 +612,42 @@ function lobbyHtml(v) {
 }
 
 // ---------- game ----------
-// The game screen is a fixed skeleton: every area keeps its size for the whole game, and only the
-// content inside each fixed box changes, so nothing on the screen moves when cards appear or leave.
+// The game screen is a fixed skeleton that fits the screen: a top line, a round table with every
+// player seated around it, one line for the round result, and your card. Every area keeps its size
+// for the whole game, and only the content inside each box changes, so nothing moves or scrolls.
+const SEAT_W = 28, SEAT_H = 24; // half the size of a seat: seats sit on the rim of the table
+
+/** Where each player sits: you at the bottom, then everyone else clockwise in turn order. */
+function seatAngles(v, g) {
+  const ids = g.players.map((p) => p.id);
+  const n = ids.length;
+  const me = Math.max(0, ids.indexOf(v.you));
+  const out = {};
+  ids.forEach((id, i) => { out[id] = 90 + (((i - me + n) % n) * 360) / n; });
+  return out;
+}
+
 function gameSkeleton(v, g) {
-  const n = g.players.length;
-  const others = g.players.filter((p) => p.id !== v.you).length;
-  const cn = n <= 4 ? n : Math.ceil(n / 2);
-  const oc = others <= 4 ? Math.max(1, others) : Math.ceil(others / 2);
+  const ang = seatAngles(v, g);
+  S.ang = ang;
+  const seats = g.players.map((p) => {
+    const a = (ang[p.id] * Math.PI) / 180;
+    return `<div class="tseat" id="seat-${esc(p.id)}" data-id="${esc(p.id)}" style="--cos:${Math.cos(a).toFixed(4)};--sin:${Math.sin(a).toFixed(4)}"></div>`;
+  }).join('');
   $app.innerHTML = header() + `<div class="screen game" data-skel="${esc(g.gid)}">
-    <div class="gtop" id="gTop"></div>
-    <div class="opps" id="gOpps" style="--oc:${oc};--orows:${others > 4 ? 2 : 1}"></div>
-    <div class="table" id="gTable">
-      <div class="tcall" id="tCall"></div>
-      <div class="tseats" id="revealRow" style="--n:${n};--cn:${cn}"></div>
-      <div class="tmid"><span class="lbl">Middle</span><div class="midbox" id="pile-mid"></div></div>
+    <div class="gtop" id="gTop"><div class="tcall" id="tCall"></div><span class="tinfo" id="tInfo"></span><span class="timer off"><span class="tbar"><i></i></span><b data-left></b></span></div>
+    <div class="table" id="gTable" style="--sw:${SEAT_W}px;--sh:${SEAT_H}px">
+      <div class="felt"><span class="cw" aria-hidden="true">↻</span></div>
+      <div class="pointer" id="tPointer" aria-hidden="true"><i></i></div>
+      <div class="tmid" title="Middle pile" aria-label="Middle pile"><div class="midbox" id="pile-mid"></div></div>
+      <div class="tcenter" id="tCenter"></div>
       <div class="tdeal" id="tDeal"></div>
+      ${seats}
     </div>
     <div class="recap" id="gRecap"></div>
-    <div class="me" id="gMe"><div class="mystack" id="meStack"></div><div class="cardslot"><div class="cardbox" id="meCard"></div></div></div>
+    <div class="me" id="gMe"><div class="cardslot"><div class="cardbox" id="meCard"></div></div></div>
   </div>`;
-  S.tableKey = null; S.meKey = null; S.seatKey = null;
+  S.tableKey = null; S.meKey = null; S.ptr = null;
 }
 
 function renderGame(v) {
@@ -642,12 +659,9 @@ function renderGame(v) {
   S.deadline = Date.now() + g.left;
   S.dur = g.dur || 1;
   S.gameDeadline = g.gameLeft !== null ? Date.now() + g.gameLeft : 0;
-  const d = DECKS[g.deck];
-  const timed = g.phase === 'pick';
-  // The timer is always in place and only hidden between turns, so the top row never changes height.
-  setHtml('gTop', `<span class="chip">Round ${Math.max(1, g.round)}</span><span class="chip cat">${d.icon} ${esc(d.short)}</span>
-    ${g.limit ? `<span class="chip clock">⏱ <b data-clock></b></span>` : ''}<span class="grow"></span>
-    <span class="timer ${timed ? '' : 'off'}"><span class="tbar"><i></i></span><b data-left></b></span>`);
+  const timer = $app.querySelector('.gtop .timer');
+  if (timer) timer.classList.toggle('off', g.phase !== 'pick');
+  setHtml('tInfo', `<span>R<b>${Math.max(1, g.round)}</b></span>${g.limit ? `<span>⏱<b data-clock></b></span>` : ''}`);
   const tkey = g.gid + g.phase + g.round;
   if (S.timerKey !== tkey) { S.timerKey = tkey; runTimer(); }
 
@@ -656,7 +670,7 @@ function renderGame(v) {
   S.phaseKey = phaseKey;
   if (fresh && g.phase === 'reveal') holdCounts(v, g);
   if (fresh && g.phase !== 'reveal') S.hold = null;
-  renderOpps(v, g);
+  renderSeats(v, g);
   renderTable(v, g);
   renderMe(v, g);
   if (fresh) {
@@ -691,68 +705,104 @@ function nextSeat(g, id) {
   return id;
 }
 
-function renderOpps(v, g) {
+/** Each seat: a small avatar with the player's card count, their name, and a glow when it's their turn. */
+function renderSeats(v, g) {
   const live = g.phase !== 'over';
-  const next = live ? nextSeat(g, g.chooser) : null;
-  const html = g.players.filter((p) => p.id !== v.you).map((p) => {
-    const n = countOf(g, p.id);
+  const picking = live && g.phase !== 'reveal';
+  const next = picking ? nextSeat(g, g.chooser) : null;
+  const L = g.phase === 'reveal' ? g.last : null;
+  for (const p of g.players) {
+    const el = document.getElementById('seat-' + p.id);
+    if (!el) continue;
     const out = isOut(g, p.id);
-    const turn = live && g.chooser === p.id;
-    return `<div class="opp ${out ? 'out' : ''} ${turn ? 'choosing' : ''}" data-id="${esc(p.id)}">
-      <div class="ohead">${avatar(v, p.id)}<span class="nm">${esc(p.name)}</span></div>
-      <div class="oslot" id="pile-${esc(p.id)}">${pileHtml(out ? 0 : n, g.deck)}${out ? '<span class="outtag">OUT</span>' : ''}</div>
-      <span class="otag">${turn ? 'Picking' : next === p.id && !out ? 'Next' : ''}</span>
-    </div>`;
-  }).join('');
-  setHtml('gOpps', html);
+    const turn = picking && g.chooser === p.id;
+    const nx = picking && next === p.id && !turn && !out;
+    const won = L && L.winner === p.id && S.revealDone;
+    const cls = `tseat${turn ? ' turn' : ''}${nx ? ' next' : ''}${out ? ' out' : ''}${won ? ' won' : ''}${p.id === v.you ? ' me' : ''}`;
+    if (el.className !== cls) el.className = cls;
+    const n = countOf(g, p.id);
+    const tag = out ? '<i class="stag">Out</i>' : turn ? '<i class="stag on">Pick</i>' : nx ? '<i class="stag">Next</i>' : '';
+    setHtml(el.id, `<div class="sav" id="pile-${esc(p.id)}">${avatar(v, p.id)}<b class="cnt">${g.inGame || p.id !== v.you ? (out ? 0 : n) : ''}</b>${tag}</div>
+      <span class="snm">${won ? '👑 ' : ''}${esc(youOr(v, p.id))}</span>`);
+  }
+  // The pointer in the middle of the table turns clockwise to whoever picks next.
+  const ptr = document.getElementById('tPointer');
+  if (ptr && S.ang) {
+    const show = picking && g.phase === 'pick';
+    ptr.classList.toggle('on', show);
+    if (show) {
+      let target = aimAt(S.ang[g.chooser] ?? 90);
+      if (S.ptr !== null && S.ptr !== undefined) { while (target < S.ptr) target += 360; if (target - S.ptr >= 360) target -= 360; }
+      if (S.ptr !== target) { S.ptr = target; ptr.style.transform = `rotate(${target}deg)`; }
+    }
+  }
 }
 
-/** One seat on the table for every player, in seat order, with an arrow showing which way the turn goes. */
-function seatHtml(v, g, id, card, stat) {
-  const out = isOut(g, id) && card === undefined;
-  const live = g.phase !== 'over';
-  const turn = live && g.chooser === id && g.phase !== 'reveal';
-  const next = live && g.phase !== 'reveal' && nextSeat(g, g.chooser) === id && g.chooser !== id;
-  const inner = card !== undefined ? miniHtml(g.deck, card, stat)
-    : `<div class="seat">${avatar(v, id)}${out ? '<span class="stag">Out</span>' : turn ? '<span class="stag on">Picking</span>' : next ? '<span class="stag">Next</span>' : ''}</div>`;
-  return `<div class="rv ${card !== undefined ? 'played' : ''} ${turn ? 'turn' : ''} ${next ? 'next' : ''} ${out ? 'out' : ''}" data-id="${esc(id)}">
-    <div class="rvc">${inner}</div><span class="rvn">${esc(youOr(v, id))}</span></div>`;
-}
-
+/** The middle of the table: who is picking, the dealer while dealing, and at a reveal only the cards that matter. */
 function renderTable(v, g) {
-  const midN = countOf(g, 'mid');
-  setHtml('pile-mid', pileHtml(midN, g.deck));
+  setHtml('pile-mid', pileHtml(countOf(g, 'mid'), g.deck));
   let key = g.gid + ':' + g.phase + ':' + g.round;
-  if (g.phase !== 'reveal') key += ':' + g.chooser + ':' + g.out.join(',');
+  if (g.phase !== 'reveal') key += ':' + g.chooser;
   if (S.tableKey === key) return;
   S.tableKey = key;
-  const ids = g.players.map((p) => p.id);
   if (g.phase === 'reveal' && g.last) {
     const L = g.last;
     setHtml('tCall', `<div class="statcall"><span>${esc(youOr(v, L.chooser))} ${L.auto ? 'ran out of time:' : 'picked'}</span><b>${esc(DECKS[g.deck].stats[L.stat])}</b></div>`);
-    setHtml('revealRow', ids.map((id) => seatHtml(v, g, id, L.cards[id], L.stat)).join(''));
+    const ids = shownIds(v, g);
+    setHtml('tCenter', `<div class="shown" style="--mw:${fitMini(v, g, ids.length)}px">${ids.map((id) => `<div class="rv played" data-id="${esc(id)}"><div class="rvc">${miniHtml(g.deck, L.cards[id], L.stat)}</div><span class="rvn">${esc(youOr(v, id))}</span></div>`).join('')}</div>`);
   } else {
     const ch = g.chooser;
     setHtml('tCall', g.phase === 'deal' ? `<div class="waitcall"><span>Dealing <b>${g.dealt}</b> cards each</span></div>`
-      : `<div class="waitcall">${ch === v.you ? '<b>Your pick!</b><span>Tap a stat on your card</span>' : `<span><b>${esc(nameOf(v, ch))}</b> is picking<span class="dotty"><i></i><i></i><i></i></span></span>`}</div>`);
-    setHtml('revealRow', ids.map((id) => seatHtml(v, g, id)).join(''));
+      : ch === v.you ? `<div class="waitcall"><b>Your pick!</b><span>Tap a stat on your card</span></div>`
+      : `<div class="waitcall"><span><b>${esc(nameOf(v, ch))}</b> is picking<span class="dotty"><i></i><i></i><i></i></span></span></div>`);
+    setHtml('tCenter', '');
   }
   setHtml('tDeal', g.phase === 'deal' ? `<div class="dealer" id="dealer">${backHtml(g.deck, 'stackback')}${backHtml(g.deck, 'stackback b2')}${backHtml(g.deck, 'stackback b3')}</div>` : '');
 }
 
+/** On the screen the table is an oval, so the pointer aims at where the seat really is, not at its angle on a circle. */
+function aimAt(deg) {
+  const t = document.getElementById('gTable');
+  const r = t ? t.getBoundingClientRect() : null;
+  if (!r || r.width < 10) return deg;
+  const a = (deg * Math.PI) / 180;
+  const out = (Math.atan2((r.height / 2 - SEAT_H) * Math.sin(a), (r.width / 2 - SEAT_W) * Math.cos(a)) * 180) / Math.PI;
+  return out + 360 * Math.round((deg - out) / 360);
+}
+
+/** The largest size the face-up cards can have in the middle without covering any seat on the rim. */
+function fitMini(v, g, k) {
+  const t = document.getElementById('gTable');
+  const r = t ? t.getBoundingClientRect() : null;
+  if (!r || r.width < 10) return 70;
+  const W = r.width, H = r.height;
+  const seats = Object.values(S.ang || seatAngles(v, g)).map((d) => {
+    const a = (d * Math.PI) / 180, x = W / 2 + (W / 2 - SEAT_W) * Math.cos(a), y = H / 2 + (H / 2 - SEAT_H) * Math.sin(a);
+    return [x - 25, x + 25, y - 24, y + 24];
+  });
+  const hits = (m) => { const w = (k * m + (k - 1) * 8) / 2, h = (1.4 * m) / 2; return seats.some(([x0, x1, y0, y1]) => W / 2 - w < x1 && x0 < W / 2 + w && H / 2 - h < y1 && y0 < H / 2 + h); };
+  let lo = 30, hi = 92;
+  if (!hits(hi)) return hi;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (hits(m)) hi = m; else lo = m; }
+  return Math.floor(lo);
+}
+
+/**
+ * The cards shown face up at a reveal: the highest card (every tied card on a tie) and yours.
+ * When yours is the highest, only yours. Everyone else's cards stay face down.
+ */
+function shownIds(v, g) {
+  const L = g.last;
+  const top = L.winner ? [L.winner] : (L.leaders || []).filter((id) => L.cards[id] !== undefined).slice(0, 2);
+  const ids = top.slice();
+  if (L.cards[v.you] !== undefined && !ids.includes(v.you)) ids.push(v.you);
+  return ids;
+}
+
 function renderMe(v, g) {
-  const n = countOf(g, v.you);
   const out = isOut(g, v.you);
   const mineIdx = g.phase === 'pick' ? g.mine : g.phase === 'reveal' && g.last ? g.last.cards[v.you] : null;
   const canPick = g.phase === 'pick' && g.chooser === v.you && g.mine !== null;
-  const live = g.phase !== 'over';
-  const turn = live && g.chooser === v.you;
-  const next = live && !turn && nextSeat(g, g.chooser) === v.you;
-  const wins = g.wins?.[v.you] || 0;
-  setHtml('meStack', `<div class="mylbl">${avatar(v, v.you)}<b>You</b></div>
-    <div class="myslot" id="pile-${esc(v.you)}">${g.inGame ? pileHtml(out ? 0 : n, g.deck) : ''}</div>
-    <small class="muted">${wins} round${wins === 1 ? '' : 's'} won</small>
-    <span class="otag">${turn && g.phase !== 'reveal' ? 'Your turn' : next && g.phase !== 'reveal' ? 'Next' : ''}</span>`);
   const key = [g.gid, g.phase, g.round, mineIdx, canPick, out, g.inGame].join(':');
   if (S.meKey === key) return;
   S.meKey = key;
@@ -771,19 +821,18 @@ function renderMe(v, g) {
   }
 }
 
-/** Between rounds the result box shows whose turn it is and who goes next, so it never collapses. */
+/** Between rounds the result line shows whose turn it is and who goes next, so it never collapses. */
 function idleRecap(v, g) {
   const ch = g.chooser;
   const nx = nextSeat(g, ch);
-  setHtml('gRecap', `<div class="note idle"><span class="turnline">${avatar(v, ch)}<b>${esc(youOr(v, ch))}</b><span class="arrow">➜</span>${avatar(v, nx)}<span>${esc(youOr(v, nx))}</span></span>
-    <span class="muted">The turn moves clockwise every round</span></div>`);
+  setHtml('gRecap', `<div class="note idle"><span class="turnline">${avatar(v, ch)}<b>${esc(youOr(v, ch))}</b><span class="arrow">➜</span>${avatar(v, nx)}<span>${esc(youOr(v, nx))}</span><span class="muted">· clockwise</span></span></div>`);
 }
 
 /** A soft glow on the seat whose turn it is (transform and opacity only). */
 function turnPulse() {
   if (reduced()) return;
-  for (const el of $app.querySelectorAll('.rv.turn .seat, .opp.choosing')) {
-    el.animate([{ transform: 'scale(.9)', opacity: 0.4 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+  for (const el of $app.querySelectorAll('.tseat.turn .sav')) {
+    el.animate([{ transform: 'scale(.9)', opacity: 0.4 }, { transform: 'scale(1.12)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
   }
 }
 
@@ -798,6 +847,7 @@ function flyer(html, from) {
   document.body.appendChild(f);
   return f;
 }
+const move = (from, to, scale = 1, rot = 0) => `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(${scale}) rotate(${rot}deg)`;
 
 function animateDeal(v, g) {
   const dealer = document.getElementById('dealer');
@@ -820,75 +870,108 @@ function animateDeal(v, g) {
       const f = flyer(backHtml(g.deck, 'fly'), from);
       const a = f.animate([
         { transform: 'translate(-50%,-50%) rotate(0) scale(1)', opacity: 1 },
-        { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) rotate(${(k % 5) * 9 - 18}deg) scale(.6)`, opacity: 1 },
+        { transform: move(from, to, 0.5, (k % 5) * 9 - 18), opacity: 1 },
       ], { duration: 420, delay: k * 40, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' });
       a.onfinish = () => f.remove();
     }
   }, 1050);
 }
 
+/**
+ * A reveal: everyone who played tosses a card face down into the middle. Only the highest card and
+ * yours turn face up. Then every card of the round flies to the winner's seat (to the middle pile on a tie).
+ */
 function animateReveal(v, g) {
   const L = g.last;
-  const row = document.getElementById('revealRow');
-  if (!row || !L) return;
-  const cards = [...row.querySelectorAll('.rv.played')];
+  const center = document.getElementById('tCenter');
+  if (!center || !L) return;
+  S.revealDone = false;
+  const played = Object.keys(L.cards);
+  const shown = [...center.querySelectorAll('.rv.played')];
   const rm = reduced();
-  sfx.flip(cards.length);
-  cards.forEach((el, i) => {
+  const c0 = rectOf(center);
+  // 1. Toss: a card back flies from each seat that played into the middle of the table.
+  if (!rm) {
+    played.forEach((id, i) => {
+      const seat = document.getElementById('pile-' + id);
+      if (!seat) return;
+      const from = rectOf(seat);
+      const f = flyer(backHtml(g.deck, 'fly'), from);
+      f.animate([
+        { transform: 'translate(-50%,-50%) scale(.45)', opacity: 1 },
+        { transform: move(from, c0, 0.7, i * 11 - 16), opacity: 1, offset: 0.8 },
+        { transform: move(from, c0, 0.7, i * 11 - 16), opacity: 0 },
+      ], { duration: 420, delay: i * 45, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' }).onfinish = () => f.remove();
+    });
+  }
+  const t1 = rm ? 0 : 380 + played.length * 45;
+  // 2. Flip: the shown cards turn face up.
+  sfx.flip(shown.length);
+  shown.forEach((el, i) => {
     const c = el.querySelector('.mini');
     if (rm) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, delay: i * 80, fill: 'backwards' });
     else c.animate([{ transform: 'perspective(600px) rotateY(180deg) scale(.8)', opacity: 0 }, { transform: 'perspective(600px) rotateY(90deg) scale(.9)', opacity: 1, offset: 0.5 }, { transform: 'perspective(600px) rotateY(0) scale(1)', opacity: 1 }],
-      { duration: 520, delay: i * 80, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
+      { duration: 520, delay: t1 + i * 120, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'backwards' });
   });
-  // Compare: the winner rises, the others dim.
+  // 3. Compare: the winning card rises, yours dims if it lost.
+  const t2 = t1 + 120 * shown.length + 600;
   setTimeout(() => {
-    cards.forEach((el) => {
+    S.revealDone = true;
+    shown.forEach((el) => {
       const id = el.dataset.id;
       const win = id === L.winner;
-      el.classList.add(win ? 'won' : L.tie && L.leaders?.includes?.(id) ? 'tied' : 'lost');
+      el.classList.add(win ? 'won' : L.tie && (L.leaders || []).includes(id) ? 'tied' : 'lost');
       const c = el.querySelector('.mini');
-      if (win) { if (!rm) c.animate([{ transform: 'none' }, { transform: 'translateY(-14px) scale(1.12)' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.3)', fill: 'forwards' }); burst(el, g.deck, L.legend); }
-      else c.animate([{ opacity: 1 }, { opacity: L.tie ? 0.8 : 0.42 }], { duration: 300, fill: 'forwards' });
+      if (win) { if (!rm) c.animate([{ transform: 'none' }, { transform: 'translateY(-6px) scale(1.1)' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.3)', fill: 'forwards' }); burst(el, g.deck, L.legend); }
+      else c.animate([{ opacity: 1 }, { opacity: L.tie ? 0.85 : 0.45 }], { duration: 300, fill: 'forwards' });
     });
+    if (S.view?.game) renderSeats(S.view, S.view.game);
     resultNotice(v, g);
-  }, 80 * cards.length + 650);
-  // Capture: cards fly into the winner's stack, or slide to the middle pile on a tie.
+  }, t2);
+  // 4. Capture: every card of the round flies to the winner's seat, or to the middle pile on a tie.
   setTimeout(() => {
     const target = document.getElementById(L.winner ? 'pile-' + L.winner : 'pile-mid');
     const done = () => {
       S.hold = null; S.meKey = null;
       const vg = S.view?.game;
-      if (vg) { renderOpps(S.view, vg); renderMe(S.view, vg); if (vg.phase === 'reveal') setHtml('pile-mid', pileHtml(vg.mid, vg.deck)); }
+      if (vg) { renderSeats(S.view, vg); renderMe(S.view, vg); setHtml('pile-mid', pileHtml(vg.mid, vg.deck)); }
     };
-    if (!target || rm) { cards.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' })); setTimeout(done, 320); return; }
+    if (!target || rm) { shown.forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' })); setTimeout(done, 320); return; }
     const to = rectOf(target);
     let last = null;
-    cards.forEach((el, i) => {
+    shown.forEach((el, i) => {
       const c = el.querySelector('.mini');
       const from = rectOf(c);
       const f = flyer(c.outerHTML, from);
       c.style.opacity = '0';
       last = f.animate([
-        { transform: `translate(-50%,-50%) scale(${L.winner === el.dataset.id ? 1.12 : 1})` },
-        { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(.35) rotate(${i * 7 - 10}deg)`, opacity: 0.2 },
+        { transform: `translate(-50%,-50%) scale(${L.winner === el.dataset.id ? 1.1 : 1})` },
+        { transform: move(from, to, 0.3, i * 7 - 10), opacity: 0.2 },
       ], { duration: 620, delay: i * 70, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
       last.onfinish = () => f.remove();
     });
+    // The face-down cards nobody needed to see go the same way, still face down.
+    const hidden = Math.min(played.length - shown.length, 7);
+    for (let k = 0; k < hidden; k++) {
+      const f = flyer(backHtml(g.deck, 'fly'), c0);
+      f.animate([{ transform: `translate(-50%,-50%) scale(.6) rotate(${k * 13 - 20}deg)`, opacity: 0 }, { transform: `translate(-50%,-50%) scale(.6) rotate(${k * 13 - 20}deg)`, opacity: 1, offset: 0.15 },
+        { transform: move(c0, to, 0.35, k * 9), opacity: 0.25 }], { duration: 640, delay: 120 + k * 60, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).onfinish = () => f.remove();
+    }
     if (L.winner && L.bonus.length) {
       const mp = document.getElementById('pile-mid');
       if (mp) {
         const from = rectOf(mp);
         for (let k = 0; k < Math.min(L.bonus.length, 6); k++) {
           const f = flyer(backHtml(g.deck, 'fly'), from);
-          f.animate([{ transform: 'translate(-50%,-50%) scale(.7)' }, { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(.4)`, opacity: 0.3 }],
+          f.animate([{ transform: 'translate(-50%,-50%) scale(.5)' }, { transform: move(from, to, 0.35), opacity: 0.3 }],
             { duration: 600, delay: 200 + k * 60, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).onfinish = () => f.remove();
         }
-        S.hold && (S.hold.mid = 0);
+        if (S.hold) S.hold.mid = 0;
         setHtml('pile-mid', pileHtml(0, g.deck));
       }
     }
     if (last) last.finished.then(done, done); else done();
-  }, 80 * cards.length + 2300);
+  }, t2 + 1650);
 }
 
 /** The deck's own effect on the winning card: a comic POW, a temple halo or a camera flash. */
@@ -913,7 +996,7 @@ function resultNotice(v, g) {
   const cardName = (i) => d.cards[i].n;
   if (L.tie && !L.winner) {
     sfx.tie();
-    setHtml('gRecap', `<div class="note tie">🤝 Tie on <b>${esc(statName)}</b>! ${Object.keys(L.cards).length} cards go to the middle pile, and the next winner takes them all.</div>`);
+    setHtml('gRecap', `<div class="note tie"><span class="ln">🤝 Tie on <b>${esc(statName)}</b>! ${Object.keys(L.cards).length} cards go to the middle, and the next winner takes them all.</span></div>`);
     return;
   }
   const w = L.winner;
@@ -926,14 +1009,13 @@ function resultNotice(v, g) {
     const won = L.gained.filter((i) => i !== wc).map((i) => `<span class="rc lk-${d.looks[d.cards[i].r]}">${d.cards[i].i} ${esc(cardName(i))} <b>${esc(fmt(g.deck, L.stat, d.cards[i].s[L.stat]))}</b></span>`);
     const bonus = L.bonus.map((i) => `<span class="rc bonus lk-${d.looks[d.cards[i].r]}">${d.cards[i].i} ${esc(cardName(i))} <em>Bonus${d.cards[i].r < 2 ? ' · ' + esc(d.tiers[d.cards[i].r]) : ''}</em></span>`);
     const n = L.gained.length - 1 + L.bonus.length;
-    setHtml('gRecap', `<div class="note mine">${lead ? `<div>${lead}</div>` : ''}<div>🎉 You won <b>${n} card${n === 1 ? '' : 's'}</b> with ${esc(cardName(wc))}, ${esc(statName)} ${esc(fmt(g.deck, L.stat, d.cards[wc].s[L.stat]))}</div>
-      <div class="strip">${won.join('')}${bonus.join('')}</div></div>`);
+    setHtml('gRecap', `<div class="note mine"><span class="ln">${lead ? lead + ' ' : ''}🎉 You won <b>${n} card${n === 1 ? '' : 's'}</b> with ${esc(statName)} ${esc(fmt(g.deck, L.stat, d.cards[wc].s[L.stat]))}</span><div class="strip">${won.join('')}${bonus.join('')}</div></div>`);
   } else {
     const n = L.gained.length + L.bonus.length;
     const lostMine = L.cards[v.you] !== undefined;
     if (lostMine) sfx.lose();
     const line = lostMine ? `Your ${esc(cardName(L.cards[v.you]))} went to ${esc(nameOf(v, w))}.` : '';
-    setHtml('gRecap', `<div class="note">${lead ? `<div>${lead}</div>` : ''}<div>${line} ${esc(nameOf(v, w))} won ${n} cards with ${esc(cardName(wc))}, ${esc(statName)} ${esc(fmt(g.deck, L.stat, d.cards[wc].s[L.stat]))}.</div></div>`);
+    setHtml('gRecap', `<div class="note"><span class="ln">${lead ? lead + ' ' : ''}${line} ${esc(nameOf(v, w))} won ${n} cards with ${esc(cardName(wc))}, ${esc(statName)} ${esc(fmt(g.deck, L.stat, d.cards[wc].s[L.stat]))}.</span></div>`);
   }
   for (const id of L.outNow || []) { if (id === v.you) { sfx.out(); toast("You're out of cards"); } else toast(`${nameOf(v, id)} is out of cards`); }
 }
