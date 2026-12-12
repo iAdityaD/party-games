@@ -148,6 +148,24 @@
   .t-castle .go { background: linear-gradient(180deg, #d0382d, #8f1d16); border-color: #e8c158; font-family: "Cinzel", Georgia, serif; border-radius: 10px; }
   .t-castle .stage { border-color: #e8c158; border-radius: 8px; }
 
+  /* Stat Attack preview */
+  .game:nth-child(6) { --tilt: 1.5deg; }
+  .t-temple { background: radial-gradient(400px 220px at 30% 0, #4a1420, transparent 70%), #120a0a; color: #f6e7c8; }
+  .t-temple h2 { font-family: "Cinzel", Georgia, serif; font-weight: 900; font-size: 32px; color: #f2c94c; text-shadow: 0 2px 0 #000; }
+  .t-temple h2 b { color: #f6e7c8; }
+  .t-temple p { color: #e0cfae; }
+  .t-temple .go { background: linear-gradient(180deg, #8a1a28, #4a0b14); border-color: #d4a43a; font-family: "Cinzel", Georgia, serif; border-radius: 10px; }
+  .t-temple .stage { border-color: #d4a43a; border-radius: 10px; }
+  .stat-stage { background: radial-gradient(120% 90% at 50% -10%, #1f8a83, #0b2b29 70%); }
+  .scard { position: absolute; bottom: 14px; width: 26%; height: 118px; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-shadow: 0 8px 14px #000b; font-size: 11px; font-weight: 800; color: #2a1a00; }
+  .scard i { font-style: normal; font-size: 30px; }
+  .scard b { font-family: "Cinzel", Georgia, serif; font-size: 18px; }
+  .scard.s1 { left: 6%; background: #f4e4bf; color: #3a0d12; transform: rotate(-6deg); animation: sdim 4.5s ease infinite; }
+  .scard.s2 { left: 37%; background: radial-gradient(120% 70% at 50% 20%, #fff6cf, #f2c94c 60%, #b9851e); box-shadow: 0 0 0 3px #ffd75e, 0 10px 18px #000b; animation: srise 4.5s ease infinite; will-change: transform; }
+  .scard.s3 { left: 68%; background: #f4e4bf; color: #3a0d12; transform: rotate(6deg); animation: sdim 4.5s ease infinite; }
+  @keyframes srise { 0%, 30% { transform: translateY(0); } 45%, 85% { transform: translateY(-14px) scale(1.06); } 100% { transform: translateY(0); } }
+  @keyframes sdim { 0%, 30% { opacity: 1; } 45%, 85% { opacity: .5; } 100% { opacity: 1; } }
+
   /* Odd One Out preview */
   .game:nth-child(5) { --tilt: -1.5deg; }
   .odd-stage { background: radial-gradient(120% 90% at 30% -10%, #4a3a26, #15120f 65%); }
@@ -253,6 +271,15 @@
       <h2>Odd One <b>Out</b></h2>
       <p>Everyone shares a secret word except the imposter. Give one-word clues, rate them, and vote out the odd one.</p>
       <span class="go">Play Odd One Out →</span>
+    </a>
+    <a class="game t-temple" href="./stat/">
+      <span class="sticker" style="background:#f2c94c">3 decks, 156 cards!</span>
+      <div class="stage stat-stage" aria-hidden="true">
+        <div class="scard s1"><i>🪓</i>Bhima<b>90</b></div><div class="scard s2"><i>🏹</i>Arjuna<b>99</b></div><div class="scard s3"><i>🐅</i>Satyaki<b>93</b></div>
+      </div>
+      <h2>Stat <b>Attack</b></h2>
+      <p>Pick your card's best stat and win every card on the table. Heroes and villains, mythology warriors and film stars.</p>
+      <span class="go">Play Stat Attack →</span>
     </a>
   </div>
 
