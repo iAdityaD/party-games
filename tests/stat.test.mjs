@@ -9,32 +9,58 @@ const rintOf = (rnd) => (n) => Math.floor(rnd() * n);
 
 // ---------- decks ----------
 // Film Stars cards whose weak spot is real but small. These are facts, so they are listed rather than changed.
-const KNOWN = { stars: ['Nagarjuna', 'Vikram', 'Kamal Haasan', 'Amitabh Bachchan'] };
+const KNOWN = { stars: ['Amitabh Bachchan', 'Ramya Krishnan', 'Om Puri'] };
+const POOL_SHARE = [0.05, 0.12, 0.21, 0.29];
+const poolCounts = (n) => { const c = POOL_SHARE.map((x) => Math.round(n * x)); return [...c, n - c.reduce((a, b) => a + b, 0)]; };
+const sum = (a) => a.reduce((x, y) => x + y, 0);
 for (const k of DECK_ORDER) {
   const d = DECKS[k];
-  assert.equal(d.cards.length, 52, k + ' has 52 cards');
+  const n = d.cards.length;
+  assert.ok(n >= 200, k + ' has about 200 cards or more');
   assert.equal(d.stats.length, 5, k + ' has 5 stats');
-  const by = (r) => d.cards.filter((c) => c.r === r).length;
-  assert.deepEqual([by('C'), by('R'), by('L')], [40, 8, 4], k + ' rarity split');
-  assert.equal(new Set(d.cards.map((c) => c.n)).size, 52, k + ' names are unique');
+  assert.equal(d.tiers.length, 5, k + ' has 5 tiers');
+  assert.equal(d.looks.length, 5, k + ' has a look per tier');
+  const by = [0, 1, 2, 3, 4].map((t) => d.cards.filter((c) => c.r === t).length);
+  assert.deepEqual(by, poolCounts(n), k + ' tier shares in the pool');
+  assert.equal(new Set(d.cards.map((c) => c.n)).size, n, k + ' names are unique');
   for (const c of d.cards) {
     assert.equal(c.s.length, 5, c.n);
     assert.ok(c.s.every((v) => Number.isFinite(v) && v >= 0), c.n + ' stats');
     assert.ok(c.i, c.n + ' has an icon');
+    assert.ok(c.f, c.n + ' has a fact line');
     if (k === 'stars') assert.ok(['checked', 'headline', 'draft'].includes(c.k), c.n + ' check flag');
   }
-  // Balance: every card has a weak stat that at least 25 of the other 51 cards beat,
-  // and a card that is top 3 in more than 3 stats must have a really weak one (beaten by 38+).
+  // Tiers follow the cards' strength: the stat total for Heroes and Mythology, and for Film Stars
+  // the average share of the pool a card beats across its stats.
+  const P = E.percentiles(k);
+  const power = (i) => (k === 'stars' ? sum(P[i]) : sum(d.cards[i].s));
+  for (let t = 0; t < 4; t++) {
+    const lo = Math.min(...d.cards.map((c, i) => [c, i]).filter(([c]) => c.r === t).map(([, i]) => power(i)));
+    const hi = Math.max(...d.cards.map((c, i) => [c, i]).filter(([c]) => c.r === t + 1).map(([, i]) => power(i)));
+    assert.ok(lo >= hi - 1e-9, `${k}: tier ${t} is at least as strong as tier ${t + 1}`);
+  }
+  // Balance: every card has a weak stat that at least 48% of the rest of the pool beats, and a card that is
+  // top 6% in more than 3 stats needs a really weak one (beaten by 74%). Film Stars are facts, so their bar is 30%.
+  const topk = Math.max(3, Math.round(0.06 * (n - 1)));
   for (const c of d.cards) {
     const beaten = c.s.map((v, s) => d.cards.filter((o) => o.s[s] > v).length);
-    const top3 = c.s.filter((v, s) => d.cards.filter((o) => o.s[s] > v).length < 3).length;
-    const ok = Math.max(...beaten) >= 25 && (top3 <= 3 || Math.max(...beaten) >= 38);
+    const top = beaten.filter((b) => b < topk).length;
+    const need = k === 'stars' ? 0.3 : top <= 3 ? 0.48 : 0.74;
     if ((KNOWN[k] || []).includes(c.n)) continue;
-    assert.ok(ok, `${k}: ${c.n} needs a weaker stat (beaten ${beaten}, top 3 in ${top3})`);
+    assert.ok(Math.max(...beaten) >= need * (n - 1), `${k}: ${c.n} needs a weaker stat (beaten ${beaten}, top in ${top})`);
   }
-  if (k === 'heroes') {
-    const cap = { C: 430, R: 445, L: 460 };
-    for (const c of d.cards) assert.ok(c.s.reduce((a, b) => a + b, 0) <= cap[c.r], c.n + ' stat budget');
+}
+
+// ---------- deck size and tier split by player count ----------
+{
+  const want = {
+    2: [30, 15, [1, 3, 6, 8, 12]], 3: [30, 10, [1, 3, 6, 8, 12]], 4: [32, 8, [1, 3, 6, 9, 13]],
+    5: [30, 6, [1, 3, 6, 8, 12]], 6: [36, 6, [1, 4, 7, 10, 14]], 7: [42, 6, [2, 4, 8, 12, 16]], 8: [48, 6, [2, 5, 10, 13, 18]],
+  };
+  for (const [n, [size, per, counts]] of Object.entries(want)) {
+    const p = E.deckPlan(+n);
+    assert.deepEqual([p.size, p.perPlayer, p.counts], [size, per, counts], `plan for ${n} players`);
+    assert.equal(sum(p.counts), p.size);
   }
 }
 
@@ -47,13 +73,28 @@ for (const k of DECK_ORDER) {
 }
 
 // ---------- deal ----------
-for (const n of [2, 3, 4, 5, 6]) {
-  const g = E.newGame(P(n), { deck: 'heroes' }, 0);
-  const per = Math.floor(52 / n);
-  for (const p of g.players) assert.equal(g.stacks[p.id].length, per, `deal ${n}`);
-  assert.equal(g.mid.length, 52 - per * n, `leftovers ${n}`);
-  const all = [...g.mid, ...Object.values(g.stacks).flat()].sort((a, b) => a - b);
-  assert.deepEqual(all, [...Array(52).keys()], 'every card dealt once');
+// Each game draws its deck from the pool tier by tier and deals each tier around the table,
+// so everyone gets the same number of cards and their tier counts differ by at most one.
+for (const deck of DECK_ORDER) for (let n = 2; n <= 8; n++) for (const seed of [1, 2, 3]) {
+  const g = E.newGame(P(n), { deck }, 0, { rint: rintOf(seeded(seed * 97 + n)) });
+  const plan = E.deckPlan(n);
+  assert.equal(g.mid.length, 0, 'nothing left over');
+  assert.equal(g.size, plan.size);
+  const all = Object.values(g.stacks).flat();
+  assert.equal(all.length, plan.size, `deal ${deck} ${n}`);
+  assert.equal(new Set(all).size, plan.size, 'no card dealt twice');
+  assert.deepEqual([0, 1, 2, 3, 4].map((t) => all.filter((i) => DECKS[deck].cards[i].r === t).length), plan.counts, 'tier split');
+  for (const p of g.players) assert.equal(g.stacks[p.id].length, plan.perPlayer, `even deal ${n}`);
+  for (let t = 0; t < 5; t++) {
+    const per = g.players.map((p) => g.stacks[p.id].filter((i) => DECKS[deck].cards[i].r === t).length);
+    assert.ok(Math.max(...per) - Math.min(...per) <= 1, `tier ${t} mix for ${n} players: ${per}`);
+  }
+}
+// Different games draw different cards from the pool.
+{
+  const a = new Set(Object.values(E.newGame(P(2), { deck: 'myth' }, 0).stacks).flat());
+  const b = Object.values(E.newGame(P(2), { deck: 'myth' }, 0).stacks).flat();
+  assert.ok(b.some((i) => !a.has(i)), 'a new draw each game');
 }
 
 // Build a small hand-made game for exact rule checks.
@@ -95,11 +136,11 @@ const firstRint = () => 0; // always draw the first card in a stack
   const d = DECKS.myth.cards;
   // find two Common cards with the same value on some stat
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < 52; i++) for (let j = i + 1; j < 52; j++)
-    if (d[i].r === 'C' && d[j].r === 'C' && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
+  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
+    if (d[i].r > 0 && d[j].r > 0 && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   assert.ok(pair, 'a tie exists in the deck');
   const [i, j, s] = pair;
-  const spare = d.findIndex((c, k) => k !== i && k !== j && c.r === 'C');
+  const spare = d.findIndex((c, k) => k !== i && k !== j && c.r > 0);
   const g = fixed({ a: [i, spare], b: [j, M('Bhima')] });
   E.tick(g, { now: 4000, rint: firstRint });
   E.act(g, 'a', { type: 'pick', stat: s }, { now: 4100 });
@@ -111,16 +152,13 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.equal(g.chooser, 'a', 'same chooser after a tie');
 }
 
-// A Legendary card wins any tie it is part of, and takes the middle pile.
+// A top-tier card wins any tie it is part of, and takes the middle pile.
 {
   const d = DECKS.myth.cards;
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < 52; i++) for (let j = 0; j < 52; j++)
-    if (d[i].r === 'L' && d[j].r !== 'L' && d[i].s[s] === d[j].s[s] && d.filter((c) => c.s[s] > d[i].s[s]).length === 0) { pair = [i, j, s]; break outer; }
-  // If no Legendary card ties at the very top, build the tie on the two revealed cards only.
-  if (!pair) outer2: for (let s = 0; s < 5; s++) for (let i = 0; i < 52; i++) for (let j = 0; j < 52; j++)
-    if (d[i].r === 'L' && d[j].r !== 'L' && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer2; }
-  assert.ok(pair, 'a Legendary tie exists');
+  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = 0; j < d.length; j++)
+    if (d[i].r === 0 && d[j].r !== 0 && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
+  assert.ok(pair, 'a top-tier tie exists');
   const [i, j, s] = pair;
   const g = fixed({ a: [j, M('Kripa')], b: [i, M('Nakula')] }, [M('Virata')]);
   E.tick(g, { now: 4000, rint: firstRint });
@@ -135,8 +173,8 @@ const firstRint = () => 0; // always draw the first card in a stack
 {
   const d = DECKS.myth.cards;
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < 52; i++) for (let j = i + 1; j < 52; j++)
-    if (d[i].r === 'C' && d[j].r === 'C' && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
+  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
+    if (d[i].r > 0 && d[j].r > 0 && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   const [i, j, s] = pair;
   const g = fixed({ a: [i], b: [j] }, [M('Virata')]);
   E.tick(g, { now: 4000, rint: firstRint });
@@ -147,12 +185,12 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.equal(E.standings(g)[0].id, 'a');
 }
 
-// The last player standing collects the middle pile, so the winner always ends with all 52 cards.
+// The last player standing collects the middle pile, so the winner always ends with every card.
 {
   const d = DECKS.myth.cards;
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < 52; i++) for (let j = i + 1; j < 52; j++)
-    if (d[i].r === 'C' && d[j].r === 'C' && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
+  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
+    if (d[i].r > 0 && d[j].r > 0 && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   const [i, j, s] = pair;
   const g = fixed({ a: [i, M('Kripa')], b: [j] }, [M('Virata')]);
   E.tick(g, { now: 4000, rint: firstRint });
@@ -205,7 +243,7 @@ const firstRint = () => 0; // always draw the first card in a stack
   const st = E.standings(g);
   for (let k = 1; k < st.length; k++) assert.ok(st[k - 1].cards > st[k].cards || (st[k - 1].cards === st[k].cards && st[k - 1].wins >= st[k].wins));
   const total = Object.values(g.stacks).reduce((a, b) => a + b.length, 0) + g.mid.length;
-  assert.equal(total, 52, 'no card lost or made up');
+  assert.equal(total, g.size, 'no card lost or made up');
 }
 
 // ---------- bots ----------
@@ -220,8 +258,8 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.ok(counts[E.bestStat('myth', arj)] > counts[0], 'easy bots still prefer strong stats');
 }
 
-// Full bot games on every deck and table size finish, keep all 52 cards, and crown someone.
-for (const deck of DECK_ORDER) for (const n of [2, 4, 6]) for (const level of E.LEVELS) {
+// Full bot games on every deck and table size finish, keep every card, and crown someone.
+for (const deck of DECK_ORDER) for (let n = 2; n <= 8; n++) for (const level of E.LEVELS) {
   const g = E.newGame(P(n), { deck, limit: 0, level }, 0);
   let now = 0;
   const rint = rintOf(seeded(n * 31 + deck.length));
@@ -232,10 +270,10 @@ for (const deck of DECK_ORDER) for (const n of [2, 4, 6]) for (const level of E.
     const a = botAction(g, g.chooser);
     if (a) E.act(g, g.chooser, a, { now });
     const total = Object.values(g.stacks).reduce((x, y) => x + y.length, 0) + g.mid.length;
-    assert.equal(total, 52);
+    assert.equal(total, g.size);
   }
   // Without a time limit some games can run very long; the cap keeps the test quick.
-  if (g.phase === 'over') assert.equal(E.standings(g)[0].cards, 52, `${deck} ${n} ${level}`);
+  if (g.phase === 'over') assert.equal(E.standings(g)[0].cards, g.size, `${deck} ${n} ${level}`);
 }
 
 // Hard bots beat easy bots more often than not.

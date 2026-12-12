@@ -4,7 +4,7 @@
 import { DECKS } from './decks.js';
 
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 6;
+export const MAX_PLAYERS = 8;
 export const T = {
   deal: 3200,     // the deal animation
   reveal: 5000,   // all cards stay face up after a pick
@@ -53,7 +53,37 @@ export function statOrder(deck, idx) {
 }
 export const bestStat = (deck, idx) => statOrder(deck, idx)[0];
 
-const rarityOf = (g, idx) => DECKS[g.deck].cards[idx].r;
+// ---------- deck size and tier split ----------
+/** Share of the deck for tiers 0 to 3; the bottom tier takes whatever is left. */
+export const TIER_SHARE = [0.04, 0.10, 0.20, 0.28];
+export const TARGET_CARDS = 30;
+export const MIN_PER_PLAYER = 6;
+/**
+ * How big a game's deck is and how many cards come from each tier.
+ * Cards per player = round(30 / players), at least 6. Deck size = players x cards per player.
+ * Tier counts = round(size x share), the top tier at least 1, and the bottom tier takes the rest.
+ */
+export function deckPlan(players) {
+  const n = Math.max(1, Math.floor(players) || 1);
+  const perPlayer = Math.max(MIN_PER_PLAYER, Math.round(TARGET_CARDS / n));
+  const size = n * perPlayer;
+  const counts = TIER_SHARE.map((sh) => Math.round(size * sh));
+  counts[0] = Math.max(1, counts[0]);
+  counts.push(size - counts.reduce((a, b) => a + b, 0));
+  return { perPlayer, size, counts };
+}
+/** Card indexes in a deck's pool, grouped by tier. */
+const tierCache = {};
+export function poolByTier(deck) {
+  if (!tierCache[deck]) {
+    const by = [[], [], [], [], []];
+    DECKS[deck].cards.forEach((c, i) => by[c.r].push(i));
+    tierCache[deck] = by;
+  }
+  return tierCache[deck];
+}
+
+const tierOf = (g, idx) => DECKS[g.deck].cards[idx].r;
 const valueOf = (g, idx, stat) => DECKS[g.deck].cards[idx].s[stat];
 
 // ---------- game ----------
@@ -61,24 +91,33 @@ export const active = (g) => g.players.filter((p) => g.stacks[p.id].length > 0).
 export const counts = (g) => Object.fromEntries(g.players.map((p) => [p.id, g.stacks[p.id].length]));
 
 /**
- * A new game. The deck is shuffled and dealt one card at a time around the table;
- * cards that don't divide evenly start in the middle pile.
+ * A new game. A deck is drawn at random from the pool, tier by tier, using deckPlan.
+ * Each tier's cards are shuffled and dealt around the table, carrying on from where the last tier stopped,
+ * so everyone ends with the same number of cards and a similar mix of tiers.
  */
 export function newGame(seats, settings, now, { rint = fairInt } = {}) {
   const deck = DECKS[settings.deck] ? settings.deck : DEFAULTS.deck;
   const players = seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot }));
-  const order = shuffle(DECKS[deck].cards.map((_, i) => i), rint);
   const n = players.length;
-  const per = Math.floor(order.length / n);
+  const plan = deckPlan(n);
   const stacks = Object.fromEntries(players.map((p) => [p.id, []]));
-  for (let k = 0; k < per * n; k++) stacks[players[k % n].id].push(order[k]);
+  const drawn = [];
+  let seat = rint(n);
+  poolByTier(deck).forEach((ids, t) => {
+    const pick = shuffle(ids.slice(), rint).slice(0, plan.counts[t]);
+    for (const idx of pick) { stacks[players[seat].id].push(idx); seat = (seat + 1) % n; }
+    drawn.push(...pick);
+  });
   const pickMs = (PICK_SECS.includes(+settings.pickSec) ? +settings.pickSec : DEFAULTS.pickSec) * 1000;
   const limit = LIMITS.includes(+settings.limit) ? +settings.limit : DEFAULTS.limit;
   return {
     gid: Math.random().toString(36).slice(2, 10),
     deck, players, stacks,
-    mid: order.slice(per * n),
-    dealt: per,
+    mid: [],
+    dealt: plan.perPlayer,
+    size: plan.size,
+    split: plan.counts,
+    drawn,
     chooser: players[rint(n)].id,
     round: 0,
     phase: 'deal', phaseAt: now, ends: now + T.deal, dur: T.deal,
@@ -122,8 +161,8 @@ export function resolve(g, stat, now) {
   let winner = leaders.length === 1 ? leaders[0] : null;
   let legend = false;
   if (!winner) {
-    const legends = leaders.filter((id) => rarityOf(g, g.top[id]) === 'L');
-    if (legends.length === 1) { winner = legends[0]; legend = true; } // a Legendary card wins any tie it is part of
+    const tops = leaders.filter((id) => tierOf(g, g.top[id]) === 0);
+    if (tops.length === 1) { winner = tops[0]; legend = true; } // a top-tier card wins any tie it is part of
   }
   const revealed = Object.fromEntries(ids.map((id) => [id, g.top[id]]));
   for (const id of ids) { const st = g.stacks[id]; st.splice(st.indexOf(g.top[id]), 1); }
