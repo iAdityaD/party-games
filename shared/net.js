@@ -10,6 +10,7 @@
 // backup; a host that comes back simply rejoins as a player.
 
 import { Link, partyUrl, gameUrl, normalizePartyCode } from './fire.js';
+export { readOnce } from './fire.js';
 
 export const normalizeCode = normalizePartyCode;
 

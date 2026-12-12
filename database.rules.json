@@ -8,6 +8,13 @@
       ".write": false
     },
 
+    "cards": {
+      "stat": {
+        ".read": true,
+        ".write": false
+      }
+    },
+
     "roomIndex": {
       "$b": {
         ".read": "auth != null && ($b < 'h' + ((now - 3600000 - (now - 3600000) % 3600000) / 3600000))",
