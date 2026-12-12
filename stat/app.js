@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { DECKS, DECK_ORDER, RARITY } from './decks.js';
+import { DECKS, DECK_ORDER, tierName } from './decks.js';
 import { botAction, botDelay } from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
@@ -16,14 +16,15 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 const LEVEL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
 const RULES_HTML = `<ul>
-  <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology Warriors</b> or <b>Film Stars</b>. Each has 52 cards: 40 Common, 8 <b>Rare</b> and 4 <b>Legendary</b>.</li>
-  <li>The whole deck is dealt out evenly. Cards that don't divide evenly start in the <b>middle pile</b>.</li>
+  <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology Warriors</b> or <b>Film Stars</b>. Each is a pool of 200+ cards in five tiers, from the top tier (S class, Vajra or Legendary) down to the bottom (D class, Loha or Bronze).</li>
+  <li>Every game draws a fresh deck from the pool: about <b>30 cards</b>, set by the number of players, with a fixed share from each tier (4% top tier, 10%, 20%, 28%, and the rest from the bottom tier).</li>
+  <li>The deck is dealt tier by tier around the table, so everyone gets the same number of cards and a similar mix.</li>
   <li>Every round, each player's top card is drawn <b>at random</b> from their whole stack, so nobody can guess what comes next. You only see your own card.</li>
   <li>The chooser picks one stat from their card in <b>15 seconds</b>. If time runs out, the game picks their strongest stat.</li>
   <li>Everyone's card flips. The <b>highest value wins</b> every card on the table plus the middle pile, and the winner picks next.</li>
-  <li>A <b>tie</b> sends the cards to the middle pile and the same chooser picks again. A <b>Legendary</b> card wins any tie it is part of.</li>
-  <li>Every card has a weak stat, so even a Legendary card can lose. Run out of cards and you're out.</li>
-  <li>Hold all 52 cards to win. With a time limit, whoever holds the most cards when time runs out wins (a tie goes to whoever won more rounds).</li>
+  <li>A <b>tie</b> sends the cards to the middle pile and the same chooser picks again. A <b>top-tier</b> card wins any tie it is part of.</li>
+  <li>Every card has a weak stat, so even a top-tier card can lose. Run out of cards and you're out.</li>
+  <li>Hold every card in the game to win. With a time limit, whoever holds the most cards when time runs out wins (a tie goes to whoever won more rounds).</li>
 </ul>`;
 
 const $app = document.getElementById('app');
@@ -45,6 +46,7 @@ const S = {
   menuDeck: null,
   galDeck: null,
   galCard: null,
+  galTier: 'all',
   deadline: 0,
   dur: 1,
   gameDeadline: 0,
@@ -120,7 +122,7 @@ function makeView(cid) {
     gameLeft: g.gameEnds ? Math.max(0, g.gameEnds - now) : null,
     round: g.round, deck: g.deck, chooser: g.chooser, limit: g.limit, level: g.level,
     players: g.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot })),
-    counts: E.counts(g), mid: g.mid.length, wins: g.wins, dealt: g.dealt,
+    counts: E.counts(g), mid: g.mid.length, wins: g.wins, dealt: g.dealt, size: g.size, split: g.split,
     out: g.out.map((o) => o.id),
     inGame,
     // Your own top card only: nobody sees anyone else's card until the reveal.
@@ -416,9 +418,9 @@ function cardHtml(deck, idx, opts = {}) {
   }).join('');
   const sub = deck === 'stars' ? `${esc(c.c)} cinema` : esc(String(c.f).split(':')[0]);
   const feat = deck === 'stars' ? `Biggest film: ${esc(c.f)}${c.k === 'draft' ? ' (figures being checked)' : ''}` : deck === 'myth' ? esc(String(c.f).split(': ').slice(1).join(': ')) : '';
-  return `<div class="card th-${themeOf(deck)} r-${c.r} ${opts.size || 'md'} ${opts.pick ? 'picking' : ''}" data-card="${idx}">
+  return `<div class="card th-${themeOf(deck)} t${c.r} lk-${d.looks[c.r]} ${opts.size || 'md'} ${opts.pick ? 'picking' : ''}" data-card="${idx}">
     <div class="cf">
-      <div class="ctop"><span class="cn">${esc(c.n)}</span>${c.r !== 'C' ? `<span class="rb">${RARITY[c.r]}</span>` : ''}</div>
+      <div class="ctop"><span class="cn">${esc(c.n)}</span><span class="rb">${esc(d.tiers[c.r])}</span></div>
       <div class="art"><span class="ic">${c.i}</span><span class="sub">${sub}</span></div>
       <div class="sts">${rows}</div>
       ${opts.size === 'sm' || !feat ? '' : `<div class="feat">${feat}</div>`}
@@ -428,7 +430,7 @@ function cardHtml(deck, idx, opts = {}) {
 /** A small revealed card on the table: the picture, the name and the value of the chosen stat. */
 function miniHtml(deck, idx, stat, extra = '') {
   const c = DECKS[deck].cards[idx];
-  return `<div class="mini th-${themeOf(deck)} r-${c.r} ${extra}" data-card="${idx}">
+  return `<div class="mini th-${themeOf(deck)} t${c.r} lk-${DECKS[deck].looks[c.r]} ${extra}" data-card="${idx}">
     <div class="mf"><span class="ic">${c.i}</span><span class="cn">${esc(c.n)}</span>
     <span class="mv"><small>${esc(DECKS[deck].stats[stat])}</small><b>${esc(fmt(deck, stat, c.s[stat]))}</b></span></div></div>`;
 }
@@ -514,9 +516,9 @@ function render() {
 // ---------- menu ----------
 function deckTile(k, on, actAttr) {
   const d = DECKS[k];
-  const leg = d.cards.filter((c) => c.r === 'L').slice(0, 3).map((c) => c.i).join('');
+  const leg = d.cards.filter((c) => c.r === 0).slice(0, 4).map((c) => c.i).join('');
   return `<button class="decktile th-${d.theme} ${on ? 'on' : ''}" ${actAttr} aria-pressed="${on}">
-    <span class="dk-ic">${d.icon}</span><span class="dk-tx"><b>${esc(d.name)}</b><small>${esc(d.blurb)}</small><small class="leg">Legendary: ${leg}</small></span></button>`;
+    <span class="dk-ic">${d.icon}</span><span class="dk-tx"><b>${esc(d.name)}</b><small>${esc(d.blurb)}</small><small class="leg">${d.cards.length} cards · ${esc(d.tiers[0])}: ${leg}</small></span></button>`;
 }
 function menuHtml() {
   const code = normalizeCode(new URLSearchParams(location.search).get('room'));
@@ -525,7 +527,7 @@ function menuHtml() {
     <div class="hero">
       <div class="fan" aria-hidden="true">${fan.map(([dk, i], k) => `<div class="fc f${k}">${cardHtml(dk, i, { size: 'sm' })}</div>`).join('')}</div>
       <h1>Stat <b>Attack</b></h1>
-      <p class="muted">Pick your card's best stat and win every card on the table. Three decks, 52 cards each, and every card has a weak spot.</p>
+      <p class="muted">Pick your card's best stat and win every card on the table. Three decks of 200+ cards, a fresh 30-card draw every game, and every card has a weak spot.</p>
     </div>
     <div class="panel col">
       <label class="lbl" for="name">Your name</label>
@@ -543,7 +545,7 @@ function menuHtml() {
       <div class="panel col">
         <h3>Play with bots</h3>
         <p class="muted" style="margin:0">A game on this phone against bots.</p>
-        <div><div class="lbl">Players</div><div class="seg">${[2, 3, 4, 5, 6].map((k) => `<button class="${k === S.soloTotal ? 'on' : ''}" data-act="soloTotal" data-v="${k}">${k}</button>`).join('')}</div>
+        <div><div class="lbl">Players</div><div class="seg">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="${k === S.soloTotal ? 'on' : ''}" data-act="soloTotal" data-v="${k}">${k}</button>`).join('')}</div>
         <p class="muted small" style="margin-top:6px">You + ${S.soloTotal - 1} bot${S.soloTotal > 2 ? 's' : ''}</p></div>
         <button class="btn violet" data-act="solo">Play with bots</button>
       </div>
@@ -578,19 +580,22 @@ function lobbyHtml(v) {
   const stepper = (a, val, min, max, label, sub) => `<div class="row stepper-row"><span class="grow"><b>${label}</b><br><span class="muted small">${sub}</span></span>
       <span class="stepper"><button class="btn small" data-act="${a}" data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="Fewer">−</button><b>${val}</b><button class="btn small" data-act="${a}" data-d="1" ${val >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
   const seg = (key, vals, labels) => `<div class="seg">${vals.map((x, i) => `<button class="${String(st[key]) === String(x) ? 'on' : ''}" ${isHost ? `data-act="opt" data-key="${key}" data-val="${x}"` : 'disabled'}>${labels[i]}</button>`).join('')}</div>`;
-  const per = Math.floor(52 / n), left = 52 - per * n;
-  const startBtn = `<button class="btn primary big" data-act="start" ${n >= E.MIN_PLAYERS ? '' : 'disabled'}>${n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players (add a bot)` : `▶ Deal ${per} cards each`}</button>`;
+  const plan = E.deckPlan(Math.max(E.MIN_PLAYERS, n));
+  const dk = DECKS[st.deck] || DECKS[E.DEFAULTS.deck];
+  const splitHtml = `<div class="split">${plan.counts.map((c, t) => `<span class="sp lk-${dk.looks[t]}"><b>${c}</b>${esc(dk.tiers[t])}</span>`).join('')}</div>`;
+  const startBtn = `<button class="btn primary big" data-act="start" ${n >= E.MIN_PLAYERS ? '' : 'disabled'}>${n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players (add a bot)` : `▶ Deal ${plan.perPlayer} cards each`}</button>`;
   return `<div class="screen lobby">
     <div class="panel col">
       ${isHost ? stepper('total', total, Math.max(E.MIN_PLAYERS, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? 'Open seats wait for friends to join' : "A friend who joins takes a bot's seat") : `<h3>Players (${n}/${total})</h3>`}
       <div class="col" style="gap:8px">${seats}</div>
       <div><div class="lbl">Deck</div><div class="decks">${DECK_ORDER.map((k) => deckTile(k, st.deck === k, isHost ? `data-act="opt" data-key="deck" data-val="${k}"` : 'disabled')).join('')}</div></div>
+      <div><div class="lbl">This game's deck</div><p class="muted small" style="margin:0 0 6px">${plan.size} cards drawn from ${dk.cards.length} for ${Math.max(E.MIN_PLAYERS, n)} players</p>${splitHtml}</div>
       <div><div class="lbl">Time to pick a stat</div>${seg('pickSec', E.PICK_SECS, E.PICK_SECS.map((s) => s + 's'))}</div>
       <div><div class="lbl">Game time limit</div>${seg('limit', E.LIMITS, E.LIMITS.map((m) => (m ? m + ' min' : 'Off')))}
         <p class="muted small" style="margin-top:6px">${st.limit ? 'When time runs out, whoever holds the most cards wins.' : 'Play until one player holds every card. This can take a while!'}</p></div>
       ${bots ? `<div><div class="lbl">Bots</div>${seg('level', E.LEVELS, E.LEVELS.map((l) => LEVEL_LABEL[l]))}</div>` : ''}
-      ${isHost ? startBtn + (left ? `<p class="muted small" style="text-align:center">${left} card${left > 1 ? 's' : ''} left over start${left === 1 ? 's' : ''} in the middle pile.</p>` : '') : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
+      ${isHost ? startBtn : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
     </div>
     ${solo ? '' : `<div class="panel col" style="text-align:center">
       <div class="lbl">Room code</div>
@@ -843,12 +848,12 @@ function resultNotice(v, g) {
   const w = L.winner;
   const wc = L.cards[w];
   const lead = L.rescue ? `Everyone ran out on a tie, so ${esc(youOr(v, w))} ${w === v.you ? 'take' : 'takes'} the middle pile.`
-    : L.legend ? `Legendary ${esc(cardName(wc))} wins the tie!` : '';
+    : L.legend ? `${esc(tierName(g.deck, d.cards[wc].r))} ${esc(cardName(wc))} wins the tie!` : '';
   if (L.legend) sfx.legend();
   if (w === v.you) {
     sfx.gain();
-    const won = L.gained.filter((i) => i !== wc).map((i) => `<span class="rc r-${d.cards[i].r}">${d.cards[i].i} ${esc(cardName(i))} <b>${esc(fmt(g.deck, L.stat, d.cards[i].s[L.stat]))}</b></span>`);
-    const bonus = L.bonus.map((i) => `<span class="rc bonus r-${d.cards[i].r}">${d.cards[i].i} ${esc(cardName(i))} <em>Bonus${d.cards[i].r !== 'C' ? ' · ' + RARITY[d.cards[i].r] : ''}</em></span>`);
+    const won = L.gained.filter((i) => i !== wc).map((i) => `<span class="rc lk-${d.looks[d.cards[i].r]}">${d.cards[i].i} ${esc(cardName(i))} <b>${esc(fmt(g.deck, L.stat, d.cards[i].s[L.stat]))}</b></span>`);
+    const bonus = L.bonus.map((i) => `<span class="rc bonus lk-${d.looks[d.cards[i].r]}">${d.cards[i].i} ${esc(cardName(i))} <em>Bonus${d.cards[i].r < 2 ? ' · ' + esc(d.tiers[d.cards[i].r]) : ''}</em></span>`);
     const n = L.gained.length - 1 + L.bonus.length;
     setHtml('gRecap', `<div class="note mine">${lead ? `<div>${lead}</div>` : ''}<div>🎉 You won <b>${n} card${n === 1 ? '' : 's'}</b> with ${esc(cardName(wc))}, ${esc(statName)} ${esc(fmt(g.deck, L.stat, d.cards[wc].s[L.stat]))}</div>
       <div class="strip">${won.join('')}${bonus.join('')}</div></div>`);
@@ -868,7 +873,7 @@ function overHtml(v) {
   const st = g.standings;
   const isHost = S.mode === 'host' || S.mode === 'solo';
   const winner = st[0];
-  const why = g.result === 'time' ? 'Time ran out. Most cards wins.' : `${esc(youOr(v, winner.id))} ${winner.id === v.you ? 'hold' : 'holds'} all 52 cards.`;
+  const why = g.result === 'time' ? 'Time ran out. Most cards wins.' : `${esc(youOr(v, winner.id))} ${winner.id === v.you ? 'hold' : 'holds'} all ${g.size} cards.`;
   const rows = st.map((r, i) => `<div class="rrow" style="--d:${0.5 + i * 0.08}s"><span class="medal">${i === 0 ? '👑' : MEDALS[i] || `${i + 1}.`}</span>${avatar(v, r.id)}
       <span class="nm">${esc(youOr(v, r.id))}<small class="muted">${r.wins} round${r.wins === 1 ? '' : 's'} won${r.cards ? '' : r.outRound ? ` · out in round ${r.outRound}` : ''}</small></span><span class="pts">${r.cards}<small> cards</small></span></div>`).join('');
   const hl = (g.highlights || []).map((t, i) => `<div class="tcard" style="--d:${1 + i * 0.12}s"><span class="ti">${t.icon}</span><b>${esc(t.name)}</b><span class="tn">${esc(youOr(v, t.id))}</span><small>${esc(t.why)}</small></div>`).join('');
@@ -900,15 +905,18 @@ function renderModal() {
       <div class="row" style="justify-content:center"><button class="btn primary" data-act="shareNative">Share</button><button class="btn" data-act="copy">Copy link</button></div>
       <button class="btn ghost" data-act="closeModal">Close</button></div></div>`;
   } else if (S.modal === 'gallery') {
-    const k = 'gallery:' + S.galDeck + ':' + S.galCard;
+    const k = 'gallery:' + S.galDeck + ':' + S.galTier + ':' + S.galCard;
     if (el.dataset.k === k) return;
     el.dataset.k = k;
     const d = DECKS[S.galDeck];
-    const order = d.cards.map((c, i) => i).sort((a, b) => 'LRC'.indexOf(d.cards[a].r) - 'LRC'.indexOf(d.cards[b].r) || d.cards[a].n.localeCompare(d.cards[b].n));
+    const order = d.cards.map((c, i) => i).filter((i) => S.galTier === 'all' || d.cards[i].r === +S.galTier)
+      .sort((a, b) => d.cards[a].r - d.cards[b].r || d.cards[a].n.localeCompare(d.cards[b].n));
+    const tierSeg = `<div class="seg tierseg"><button class="${S.galTier === 'all' ? 'on' : ''}" data-act="galTier" data-v="all">All ${d.cards.length}</button>${d.tiers.map((nm, t) => `<button class="${String(S.galTier) === String(t) ? 'on' : ''}" data-act="galTier" data-v="${t}">${esc(nm)} ${d.cards.filter((c) => c.r === t).length}</button>`).join('')}</div>`;
     const big = S.galCard !== null ? `<div class="galbig" data-act="galClose">${cardHtml(S.galDeck, S.galCard, { size: 'lg' })}<p class="muted small">Tap to close</p></div>` : '';
     el.innerHTML = `<div class="modal-bg" data-act="closeModal"><div class="modal panel col gallery" data-stop>
       <div class="row"><h3 class="grow">Card gallery</h3><button class="btn small ghost" data-act="closeModal" aria-label="Close">✕</button></div>
       <div class="seg">${DECK_ORDER.map((x) => `<button class="${x === S.galDeck ? 'on' : ''}" data-act="galDeck" data-v="${x}">${DECKS[x].icon} ${esc(DECKS[x].short)}</button>`).join('')}</div>
+      ${tierSeg}
       <p class="muted small">${esc(d.note)}</p>
       <div class="galgrid">${order.map((i) => `<button class="galitem" data-act="galCard" data-v="${i}">${cardHtml(S.galDeck, i, { size: 'sm' })}</button>`).join('')}</div>
       ${big}</div></div>`;
@@ -936,7 +944,8 @@ document.addEventListener('click', async (e) => {
     case 'closeModal': S.modal = null; S.galCard = null; renderModal(); break;
     case 'rules': S.modal = 'rules'; renderModal(); break;
     case 'gallery': S.modal = 'gallery'; S.galDeck = S.view?.game?.deck || S.view?.settings?.deck || S.menuDeck; S.galCard = null; renderModal(); break;
-    case 'galDeck': S.galDeck = t.dataset.v; S.galCard = null; renderModal(); break;
+    case 'galDeck': S.galDeck = t.dataset.v; S.galCard = null; S.galTier = 'all'; renderModal(); break;
+    case 'galTier': S.galTier = t.dataset.v; S.galCard = null; renderModal(); break;
     case 'galCard': S.galCard = +t.dataset.v; renderModal(); break;
     case 'galClose': e.stopPropagation(); S.galCard = null; renderModal(); break;
     case 'mute': setMuted(!muted); t.textContent = muted ? '🔇' : '🔊'; break;

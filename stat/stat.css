@@ -144,17 +144,28 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 .th-marquee.card .cn { color: #f5c542; font-size: 1.3em; letter-spacing: .03em; }
 .th-marquee.card .st { background: #ffffff0d; }
 
-/* Rare: a silver foil border. */
-.card.r-R { background: conic-gradient(from 210deg, #f2f2f2, #9aa3ad, #ffffff, #7d8590, #e8edf2, #9aa3ad, #f2f2f2); }
-.card.r-R .rb { background: linear-gradient(90deg, #8d96a0, #d8dde3); color: #111; }
-/* Legendary: a full-art gold front with a light sweep across it. */
-.card.r-L { background: conic-gradient(from 200deg, #fff0b3, #c9952b, #ffe27a, #8d6216, #ffd75e, #c9952b, #fff0b3); }
-.card.r-L .cf { background: radial-gradient(120% 70% at 50% 20%, #fff6cf, #f2c94c 55%, #b9851e); color: #2a1a00; }
-.card.r-L .art { background: radial-gradient(circle at 50% 45%, #fff6cf 0 18%, transparent 60%), radial-gradient(circle, #f9d65c, #b47b12); }
-.card.r-L .rb { background: #2a1a00; color: #ffd75e; }
-.card.r-L .st { background: #ffffff38; }
-.th-marquee.card.r-L .cn { color: #2a1a00; }
-.card.r-L .cf::after { content: ""; position: absolute; inset: -20% -60%; pointer-events: none; z-index: 3;
+/* Tier looks. Each deck maps its five tiers to these (see looks in decks.js). */
+.card.lk-violet { background: conic-gradient(from 210deg, #e9d8ff, #7b4dd6, #f3ebff, #4b2a99, #c9a7ff, #7b4dd6, #e9d8ff); }
+.card.lk-violet .rb { background: linear-gradient(90deg, #6a3fc4, #b48cff); color: #fff; }
+.card.lk-gold { background: conic-gradient(from 200deg, #fff0b3, #c9952b, #ffe27a, #8d6216, #ffd75e, #c9952b, #fff0b3); }
+.card.lk-gold .rb { background: linear-gradient(90deg, #a87517, #ffd75e); color: #2a1a00; }
+.card.lk-silver { background: conic-gradient(from 210deg, #f2f2f2, #9aa3ad, #ffffff, #7d8590, #e8edf2, #9aa3ad, #f2f2f2); }
+.card.lk-silver .rb { background: linear-gradient(90deg, #8d96a0, #d8dde3); color: #111; }
+.card.lk-bronze { background: conic-gradient(from 210deg, #f0c7a0, #9c5b2e, #f7d9bb, #6e3b1a, #d79a69, #9c5b2e, #f0c7a0); }
+.card.lk-bronze .rb { background: linear-gradient(90deg, #8a4f26, #d79a69); color: #fff; }
+.card.lk-copper { background: conic-gradient(from 210deg, #f6b98f, #b2532a, #ffd2b0, #7a2f12, #e3895a, #b2532a, #f6b98f); }
+.card.lk-copper .rb { background: linear-gradient(90deg, #9a4320, #e3895a); color: #fff; }
+.card.lk-iron { background: linear-gradient(135deg, #5b6068, #2c3036 45%, #6c727b 55%, #2a2d33); }
+.card.lk-iron .rb { background: #2c3036; color: #c9ced6; box-shadow: inset 0 0 0 1px #6c727b; }
+.card.lk-plain .rb { background: #0006; color: #fff; }
+/* Top tier: a holographic frame and a full-art pearl front with a light sweep across it. */
+.card.lk-prism { background: conic-gradient(from 0deg, #ff9aa2, #ffd36e, #b5f28c, #7fe0ff, #a99bff, #ff9be7, #ff9aa2); }
+.card.lk-prism .cf { background: radial-gradient(120% 70% at 50% 18%, #ffffff, #f1ecff 45%, #d5ecff 75%, #f7d9ff); color: #1d1630; }
+.card.lk-prism .art { background: radial-gradient(circle at 50% 45%, #ffffff 0 16%, transparent 58%), conic-gradient(from 90deg, #ffd36e, #7fe0ff, #a99bff, #ff9be7, #ffd36e); }
+.card.lk-prism .rb { background: #1d1630; color: #fff; box-shadow: 0 0 0 1px #a99bff; }
+.card.lk-prism .st { background: #ffffff70; }
+.th-marquee.card.lk-prism .cn, .th-comic.card.lk-prism .cn { color: #1d1630; }
+.card.lk-prism .cf::after { content: ""; position: absolute; inset: -20% -60%; pointer-events: none; z-index: 3;
   background: linear-gradient(105deg, transparent 40%, #ffffffb0 50%, transparent 60%);
   animation: sweep 3.6s ease-in-out infinite; will-change: transform; }
 @keyframes sweep { 0%, 55% { transform: translateX(-60%); } 100% { transform: translateX(60%); } }
@@ -166,11 +177,16 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 .mini .cn { font-family: var(--display); font-size: 11px; line-height: 1.05; max-height: 2.2em; overflow: hidden; }
 .mini .mv small { display: block; font-size: 9px; font-weight: 800; opacity: .7; text-transform: uppercase; letter-spacing: .04em; }
 .mini .mv b { font-family: var(--display); font-weight: 400; font-size: 18px; }
-.mini.r-R { background: conic-gradient(from 210deg, #f2f2f2, #9aa3ad, #fff, #7d8590, #f2f2f2); }
-.mini.r-L { background: conic-gradient(from 200deg, #fff0b3, #c9952b, #ffe27a, #8d6216, #fff0b3); }
-.mini.r-L .mf { background: radial-gradient(120% 70% at 50% 20%, #fff6cf, #f2c94c 60%, #b9851e); color: #2a1a00; }
+.mini.lk-violet { background: conic-gradient(from 210deg, #e9d8ff, #7b4dd6, #f3ebff, #4b2a99, #e9d8ff); }
+.mini.lk-gold { background: conic-gradient(from 200deg, #fff0b3, #c9952b, #ffe27a, #8d6216, #fff0b3); }
+.mini.lk-silver { background: conic-gradient(from 210deg, #f2f2f2, #9aa3ad, #fff, #7d8590, #f2f2f2); }
+.mini.lk-bronze { background: conic-gradient(from 210deg, #f0c7a0, #9c5b2e, #f7d9bb, #6e3b1a, #f0c7a0); }
+.mini.lk-copper { background: conic-gradient(from 210deg, #f6b98f, #b2532a, #ffd2b0, #7a2f12, #f6b98f); }
+.mini.lk-iron { background: linear-gradient(135deg, #5b6068, #2c3036 45%, #6c727b 55%, #2a2d33); }
+.mini.lk-prism { background: conic-gradient(from 0deg, #ff9aa2, #ffd36e, #b5f28c, #7fe0ff, #a99bff, #ff9be7, #ff9aa2); }
+.mini.lk-prism .mf { background: radial-gradient(120% 70% at 50% 20%, #ffffff, #f1ecff 50%, #d5ecff); color: #1d1630; }
 .th-marquee.mini .cn { color: #f5c542; }
-.th-marquee.mini.r-L .cn { color: #2a1a00; }
+.th-marquee.mini.lk-prism .cn { color: #1d1630; }
 
 /* card backs and piles */
 .back { width: 64px; aspect-ratio: 5 / 7; border-radius: 7px; border: 3px solid var(--cbg); background: var(--back); box-shadow: 0 3px 8px #0009; display: grid; place-items: center; }
@@ -261,8 +277,22 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 .rc { flex: 0 0 auto; padding: 5px 9px; border-radius: 8px; background: #ffffff10; border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
 .rc b { color: var(--accent2); margin-left: 4px; }
 .rc em { font-style: normal; font-size: 11px; font-weight: 800; margin-left: 4px; color: var(--muted); text-transform: uppercase; }
-.rc.r-R { border-color: #b8c0c8; }
-.rc.r-L { border-color: #f2c94c; background: #f2c94c22; }
+.rc.lk-prism { border-color: #a99bff; background: linear-gradient(90deg, #ff9aa222, #7fe0ff22, #a99bff22); }
+.rc.lk-gold { border-color: #f2c94c; background: #f2c94c22; }
+.rc.lk-violet { border-color: #a07ae8; background: #7b4dd622; }
+.rc.lk-silver { border-color: #b8c0c8; }
+/* this game's tier split in the lobby */
+.split { display: flex; flex-wrap: wrap; gap: 6px; }
+.sp { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #ffffff12; border: 1px solid var(--line); }
+.sp b { font-family: var(--display); font-weight: 400; font-size: 16px; }
+.sp.lk-prism { background: linear-gradient(90deg, #ff9aa233, #7fe0ff33, #a99bff33); border-color: #a99bff; }
+.sp.lk-gold { border-color: #f2c94c; background: #f2c94c1f; }
+.sp.lk-violet { border-color: #a07ae8; background: #7b4dd62a; }
+.sp.lk-silver { border-color: #b8c0c8; background: #b8c0c81a; }
+.sp.lk-bronze { border-color: #c08552; background: #9c5b2e22; }
+.sp.lk-copper { border-color: #d07a4a; background: #b2532a22; }
+.sp.lk-iron { border-color: #7a8089; background: #2c303666; }
+.tierseg button { padding: 6px 9px; font-size: 12px; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* ---------- results ---------- */
@@ -302,5 +332,5 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card.r-L .cf::after, .dotty i, .fan .fc { animation: none !important; }
+  .card.lk-prism .cf::after, .dotty i, .fan .fc { animation: none !important; }
 }
