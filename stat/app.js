@@ -790,14 +790,32 @@ function renderMe(v, g) {
   else if (g.phase === 'deal') card = hold('Dealing…', `${g.dealt} cards each`);
   else if (g.phase === 'reveal' && mineIdx !== undefined && mineIdx !== null) card = `<div class="mycard dim-ok">${cardHtml(g.deck, mineIdx, { size: 'lg', stat: g.last.stat })}</div>`;
   else if (mineIdx !== null && mineIdx !== undefined) {
-    card = `<div class="mycard ${canPick ? 'yours' : ''}">${cardHtml(g.deck, mineIdx, { size: 'lg', pick: canPick, ulta: armed })}</div>`;
+    // Your hand: the rest of your pile face down behind the card, held by two thumbs.
+    const behind = Math.min(3, Math.max(0, (g.counts[v.you] || 1) - 1));
+    const stack = Array.from({ length: behind }, (_, k) => `<i style="--k:${behind - k}"></i>`).join('');
+    card = `<div class="hand th-${themeOf(g.deck)}"><div class="handstack">${stack}</div>
+      <div class="mycard ${canPick ? 'yours' : ''}">${cardHtml(g.deck, mineIdx, { size: 'lg', pick: canPick, ulta: armed })}</div>
+      <i class="thumb l" aria-hidden="true"></i><i class="thumb r" aria-hidden="true"></i></div>`;
   }
   else card = hold('Waiting…', '');
   setHtml('meCard', card);
-  if (canPick && !S.meAnim?.startsWith(g.gid + ':' + g.round + ':')) {
-    S.meAnim = g.gid + ':' + g.round + ':';
-    const c = $app.querySelector('.mycard .card');
-    if (c && !reduced()) c.animate([{ transform: 'translateY(30px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+  // A new round: the top card of your pile turns over. Only transforms and opacity, so it stays smooth.
+  const flipKey = g.gid + ':' + g.round;
+  if (g.phase === 'pick' && mineIdx !== null && mineIdx !== undefined && S.meAnim !== flipKey) {
+    S.meAnim = flipKey;
+    const box = $app.querySelector('#meCard .hand');
+    const c = box?.querySelector('.mycard .card');
+    if (c && !reduced()) {
+      const back = document.createElement('div');
+      back.className = 'flipback';
+      back.innerHTML = backHtml(g.deck, 'big');
+      box.querySelector('.mycard').appendChild(back);
+      back.animate([{ transform: 'perspective(900px) translateY(10px) rotateY(0deg)' }, { transform: 'perspective(900px) translateY(4px) rotateY(90deg)' }],
+        { duration: 210, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'forwards' }).onfinish = () => back.remove();
+      c.animate([{ transform: 'perspective(900px) translateY(4px) rotateY(-90deg)' }, { transform: 'perspective(900px) rotateY(0deg)' }],
+        { duration: 260, delay: 210, easing: 'cubic-bezier(.2,.8,.3,1.15)', fill: 'backwards' });
+      sfx.flip(1);
+    }
   }
 }
 

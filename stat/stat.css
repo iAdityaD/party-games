@@ -442,3 +442,18 @@ body[data-screen="game"] header.bar { padding-top: max(6px, env(safe-area-inset-
 /* The lit stat must keep its own colours on every deck (the Film Stars row style used to wipe its background). */
 .card .st.on, .th-marquee.card .st.on, .th-temple.card .st.on, .th-comic.card .st.on { background: var(--on); color: var(--onInk); }
 .card .st.on .sl, .card .st.on b { color: var(--onInk); }
+
+/* Your hand: the pile face down behind your card, two thumbs holding it, and a flip each round. */
+.hand { position: absolute; inset: 0; }
+.hand .mycard { position: absolute; inset: 0; transform-style: preserve-3d; }
+.handstack i { position: absolute; inset: 0; border-radius: 7%; border: 4px solid var(--cbg); background: var(--back);
+  transform: translate(calc(var(--k) * 3px), calc(var(--k) * 4px)) rotate(calc(var(--k) * 1.2deg)); box-shadow: 0 2px 6px #0009; }
+.flipback { position: absolute; inset: 0; z-index: 4; backface-visibility: hidden; will-change: transform; }
+.flipback .back.big { width: 100%; height: 100%; border-radius: 7%; border-width: 5px; }
+.flipback .back.big span { font-size: 22cqw; }
+.thumb { position: absolute; z-index: 5; bottom: 2%; width: 10%; aspect-ratio: 1 / 1.5; border-radius: 45% 45% 40% 40%;
+  background: linear-gradient(160deg, #f3c9a4, #d99a6c); box-shadow: inset 0 -3px 0 #0002, 0 2px 4px #0006; pointer-events: none; }
+.thumb::after { content: ""; position: absolute; left: 22%; right: 22%; top: 8%; height: 28%; border-radius: 40%; background: #fbe3d0cc; }
+.thumb.l { left: -5%; transform: rotate(18deg); }
+.thumb.r { right: -5%; transform: rotate(-18deg); }
+@media (prefers-reduced-motion: reduce) { .flipback { display: none; } }
