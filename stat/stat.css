@@ -457,3 +457,8 @@ body[data-screen="game"] header.bar { padding-top: max(6px, env(safe-area-inset-
 .thumb.l { left: -5%; transform: rotate(18deg); }
 .thumb.r { right: -5%; transform: rotate(-18deg); }
 @media (prefers-reduced-motion: reduce) { .flipback { display: none; } }
+.arenamsg.gift { z-index: 3; position: relative; align-self: flex-end; margin-bottom: 8px; }
+.arenamsg .giftline { color: var(--accent2); font-weight: 800; }
+.g2 .players .tseat { min-width: 34px; }
+.g2 .tmid { width: 40px; }
+.g2 .tmid small { font-size: 8px; }

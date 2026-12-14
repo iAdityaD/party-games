@@ -64,17 +64,19 @@ export const TARGET_CARDS = 36;
 /**
  * How big a game's deck is and how many cards come from each tier.
  * A 36-card pack shared evenly: cards per player = 36 / players, rounded down, so everyone gets the same
- * number (5, 7 and 8 players leave 1, 1 and 4 cards in the box). Deck size = players x cards per player.
- * Tier counts = round(size x share), the top tier at least 1, and the bottom tier takes the rest.
+ * number. The few cards left over (1, 1 and 4 with 5, 7 and 8 players) start in the middle pile, so the
+ * first player to win a round takes them. Tier counts = round(36 x share), the top tier at least 1, and the
+ * bottom tier takes the rest.
  */
 export function deckPlan(players) {
   const n = Math.max(1, Math.floor(players) || 1);
   const perPlayer = Math.max(1, Math.floor(TARGET_CARDS / n));
-  const size = n * perPlayer;
+  const size = Math.max(TARGET_CARDS, n * perPlayer);
+  const extra = size - n * perPlayer;
   const counts = TIER_SHARE.map((sh) => Math.round(size * sh));
   counts[0] = Math.max(1, counts[0]);
   counts.push(size - counts.reduce((a, b) => a + b, 0));
-  return { perPlayer, size, counts };
+  return { perPlayer, size, extra, counts };
 }
 /** Card indexes in a deck's pool, grouped by tier. */
 const tierCache = {};
@@ -117,10 +119,15 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
     if (short > 0) { want[t] -= short; const to = t < 4 ? t + 1 : 3; want[to] += short; }
   }
   for (let t = 3; t >= 0; t--) { const short = want[t + 1] - pools[t + 1].length; if (short > 0) { want[t + 1] -= short; want[t] += short; } }
+  const mid = [];
   pools.forEach((ids, t) => {
     const pick = ids.slice(0, Math.max(0, want[t]));
-    for (const idx of pick) { stacks[players[seat].id].push(idx); seat = (seat + 1) % n; }
-    drawn.push(...pick);
+    for (const idx of pick) {
+      // Deal round the table until every hand is full; the leftovers go to the middle for the first winner.
+      if (drawn.length < plan.size - plan.extra) { stacks[players[seat].id].push(idx); seat = (seat + 1) % n; }
+      else mid.push(idx);
+      drawn.push(idx);
+    }
   });
   // Each hand is shuffled once, then played from the top in order, like a real pile of trump cards.
   for (const p of players) shuffle(stacks[p.id], rint);
@@ -129,7 +136,7 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
   return {
     gid: Math.random().toString(36).slice(2, 10),
     deck, players, stacks,
-    mid: [],
+    mid,            // the middle pile: tied cards, and at the start any leftovers from the deal
     dealt: plan.perPlayer,
     size: plan.size,
     split: plan.counts,
