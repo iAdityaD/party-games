@@ -79,7 +79,7 @@ function wildwoodSvg(board) {
   for (let i = 0; i < 40; i++) s += `<circle cx="${f(r() * 1000)}" cy="${f(r() * 1000)}" r="5" fill="${['#e94f6b', '#f2c94c', '#f28c38'][i % 3]}"/>`;
   s += `<path d="${line(d)}" fill="none" stroke="#7a5832" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><path d="${line(d)}" fill="none" stroke="#9a7444" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>`;
   // the Message Stone in the middle (its text is an HTML layer)
-  s += `<rect x="345" y="400" width="310" height="200" rx="24" fill="#6f6a5f" stroke="#3e3a33" stroke-width="7"/><rect x="359" y="414" width="282" height="172" rx="16" fill="#cfc6ad"/>`;
+  s += `<rect x="318" y="384" width="364" height="232" rx="26" fill="#6f6a5f" stroke="#3e3a33" stroke-width="7"/><rect x="332" y="398" width="336" height="204" rx="18" fill="#cfc6ad"/>`;
   s += jumpArrows(board, P);
   s += spacesSvg(board, P, 'circle');
   s += ends(board, P, '#fff4d6', '#6b5232', '#ffd84a', '#8a6a00');
@@ -97,7 +97,7 @@ function starfallSvg(board) {
   s += `<circle cx="170" cy="520" r="44" fill="url(#p1)"/><circle cx="530" cy="860" r="40" fill="url(#p2)"/><ellipse cx="560" cy="180" rx="70" ry="16" fill="none" stroke="#f7e08a" stroke-width="5" opacity=".8"/><circle cx="560" cy="180" r="34" fill="url(#p3)"/>`;
   s += `<path d="${line(d)}" fill="none" stroke="#3a4bb8" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/><path d="${line(d)}" fill="none" stroke="#9fb3ff" stroke-width="2.5" stroke-dasharray="2 9" stroke-linecap="round"/>`;
   // the mission card stack in the middle (the top card is an HTML layer)
-  [[-9, -26, -8], [6, 22, -4]].forEach(([rot, dx, dy]) => { s += `<g transform="translate(${510 + dx} ${520 + dy}) rotate(${rot})"><rect x="-120" y="-85" width="240" height="170" rx="14" fill="#fff8e1" stroke="#ffd166" stroke-width="6"/></g>`; });
+  [[-9, -26, -8], [6, 22, -4]].forEach(([rot, dx, dy]) => { s += `<g transform="translate(${510 + dx} ${520 + dy}) rotate(${rot})"><rect x="-135" y="-95" width="270" height="190" rx="14" fill="#fff8e1" stroke="#ffd166" stroke-width="6"/></g>`; });
   s += jumpArrows(board, P);
   s += spacesSvg(board, P, 'rect');
   s += ends(board, P, '#fff', '#5262c9', '#7cffb2', '#0e7a43');
@@ -165,8 +165,8 @@ export function boardSvg(board) {
 
 /** Where the card text sits on a board with cards (board units), or null. */
 export function cardBox(board) {
-  if (board.id === 'wildwood') return { x: 359, y: 414, w: 282, h: 172, cls: 'stone' };
-  if (board.id === 'starfall') return { x: 390, y: 440, w: 240, h: 170, cls: 'mission' };
+  if (board.id === 'wildwood') return { x: 332, y: 398, w: 336, h: 204, cls: 'stone' };
+  if (board.id === 'starfall') return { x: 375, y: 430, w: 270, h: 190, cls: 'mission' };
   return null;
 }
 

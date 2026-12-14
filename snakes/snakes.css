@@ -216,3 +216,18 @@ svg.board .stx { font-family: var(--font); }
 .fx.vortex { border-radius: 50%; background: conic-gradient(from 0deg, transparent, #c77dff, #fff, transparent 40%, #5ff2ff, transparent 70%, #c77dff, transparent); -webkit-mask: radial-gradient(circle, transparent 18%, #000 24%, #000 60%, transparent 70%); mask: radial-gradient(circle, transparent 18%, #000 24%, #000 60%, transparent 70%); }
 .fx.meteor { border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6c9, #ffb34a 40%, #ff5a4a 70%, transparent 72%); box-shadow: 0 0 20px #ff8a3c; }
 @media (min-width: 900px) and (min-height: 600px) { .choice { grid-column: 2; grid-row: 3; align-self: start; } .screen.game { grid-template-rows: auto auto 1fr; } .boardwrap { grid-row: 1 / 4; } }
+
+/* ---------- card pop-up: big and readable for 3 seconds ---------- */
+.cardpop { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 6%; pointer-events: none; perspective: 900px; background: radial-gradient(circle, #0007 0, #0003 60%, transparent 80%); }
+.cardpop[hidden] { display: none; }
+.cpcard { width: min(100%, 440px); border-radius: 22px; padding: 18px 20px 14px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; box-shadow: 0 0 0 4px var(--pc, #ffd23f), 0 18px 40px #000c, 0 0 40px color-mix(in srgb, var(--pc, #ffd23f) 60%, transparent); will-change: transform, opacity; }
+.cardpop.stone .cpcard { background: linear-gradient(180deg, #dcd3ba, #c4b996); color: #2c2414; border: 8px solid #6f6a5f; }
+.cardpop.mission .cpcard { background: linear-gradient(180deg, #fffaf0, #fff0c2); color: #1c1c3a; border: 6px solid #ffd166; }
+.cphead { font-family: var(--display); font-size: clamp(15px, 4.2vw, 20px); letter-spacing: .03em; }
+.cardpop.stone .cphead { color: #2c3b1f; }
+.cardpop.mission .cphead { color: #2b2f7a; }
+.cptext { font-weight: 900; font-size: clamp(19px, 5.4vw, 27px); line-height: 1.25; }
+.cpwho { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 14px; padding: 3px 12px 3px 4px; border-radius: 999px; background: #0000001a; }
+.cpbar { width: 70%; height: 6px; border-radius: 99px; background: #0000001f; overflow: hidden; }
+.cpbar i { display: block; height: 100%; background: var(--pc, #ffd23f); transform-origin: 0 50%; border-radius: inherit; }
+.cardbox { overflow: hidden; }
