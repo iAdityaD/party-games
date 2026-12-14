@@ -18,7 +18,7 @@ Online play happens in a **party room** (`/party/`):
 2. Friends open the link and tap *Ask to join*. The host taps ✅ or ❌ for each one. Nobody gets in without the host's tap, and the host can remove anyone.
 3. The host picks a game and everyone's screen switches to it. When the host goes back to the party, everyone comes back. Tonight's scores count wins across all the games and crown a champion of the night.
 
-Solo play (with bots) works on each game's page without a party.
+The home page has three modes. **Solo** lists the games you can play against bots (or alone, for Emoji Movie Guess). **Pass & play** lists the games several people can play on one shared device: Ludo Knights and Dice Quest. **Online** creates or joins a party room, where the host picks from every game. A game page opened with `?play=solo` or `?play=pass` shows only that way to play.
 
 Under the hood:
 

@@ -7,6 +7,7 @@ import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 
 const GAME = 'snakes';
 const NAME_KEY = 'pg_name';
+const PASS_KEY = 'pg_pass_names';
 const BOT_NAMES = ['Ziggy', 'Pip', 'Coco', 'Rex', 'Lulu', 'Milo', 'Nova', 'Bingo', 'Tara', 'Dash'];
 const RULES_COMMON = `
   <li>Tap the die to roll and move that many spaces. The first to reach the finish wins.</li>
@@ -49,7 +50,15 @@ const S = {
   soloExact: true,
   soloBoard: 'classic',
   soloAnim: true,
+  pass: false, // pass and play: several people share this device
+  passNames: loadPassNames(),
+  passBots: 0,
+  passYou: null,
 };
+function loadPassNames() {
+  try { const a = JSON.parse(localStorage.getItem(PASS_KEY)); if (Array.isArray(a) && a.length >= 2) return a.slice(0, 8).map((x) => String(x || '').slice(0, 16)); } catch {}
+  return ['', ''];
+}
 
 // ---------- utilities ----------
 function toast(text, ms = 2200) {
@@ -75,6 +84,15 @@ function isOnline(id) {
   if (id === S.myId || S.mode === 'solo') return true;
   return !!S.room?.members.get(id)?.connected;
 }
+/** In pass and play the screen belongs to whoever's turn it is (bots keep the last person's view). */
+function viewerId() {
+  if (!S.pass || !S.hs?.game) return S.myId;
+  const cur = E.current(S.hs.game);
+  if (cur && !cur.bot) S.passYou = cur.id;
+  return S.passYou || S.hs.seats[0]?.id;
+}
+/** "You" labels only make sense when one person owns the screen. */
+const isMe = (id, v) => !v.pass && id === v.you;
 function makeView(cid) {
   const hs = S.hs;
   const g = hs.game;
@@ -83,6 +101,7 @@ function makeView(cid) {
     phase: hs.phase,
     hostId: S.myId,
     you: cid,
+    pass: !!S.pass,
     settings: hs.settings,
     seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
     game: g ? { ...g, turnLeft: E.TURN_MS - (Date.now() - g.turnStartedAt) } : null,
@@ -91,7 +110,7 @@ function makeView(cid) {
 function changed() {
   S.lastChange = Date.now();
   S.room?.broadcast();
-  S.view = makeView(S.myId);
+  S.view = makeView(viewerId());
   render();
 }
 function botName() {
@@ -165,7 +184,7 @@ function hostAction(cid, a) {
     case 'choose': {
       if (!hs.game || hs.phase !== 'play') return;
       const r = E.apply(hs.game, cid, a);
-      if (!r.ok) { if (cid === S.myId) toast(r.error); return; }
+      if (!r.ok) { if (cid === S.myId || S.pass) toast(r.error); return; }
       if (hs.game.phase === 'over') hs.phase = 'over';
       return changed();
     }
@@ -194,7 +213,7 @@ function onJoin(cid, name) {
 function onLeave(cid) {
   const seat = S.hs?.seats.find((s) => s.id === cid);
   if (seat) toast(`${seat.name} disconnected`);
-  S.view = makeView(S.myId);
+  S.view = makeView(viewerId());
   render();
 }
 function canJoin(cid) {
@@ -264,6 +283,7 @@ function startSolo() {
   if (!requireName()) return;
   leaveRoom(false);
   S.mode = 'solo';
+  S.pass = false;
   S.hs = freshHostState('SOLO');
   S.hs.settings.exact = S.soloExact;
   S.hs.settings.anim = S.soloAnim;
@@ -271,6 +291,45 @@ function startSolo() {
   for (let i = 0; i < S.soloTotal - 1; i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
   hostAction(S.myId, { type: 'start' });
   keepAwake(true);
+}
+
+function startPass() {
+  const names = S.passNames.map((n, i) => (n || '').trim().slice(0, 16) || `Player ${i + 1}`);
+  leaveRoom(false);
+  S.mode = 'solo';
+  S.pass = true;
+  S.hs = freshHostState('SOLO');
+  S.hs.seats = names.map((name, i) => ({ id: 'pp' + i, name }));
+  S.passYou = 'pp0';
+  S.hs.settings.exact = S.soloExact;
+  S.hs.settings.anim = S.soloAnim;
+  S.hs.settings.board = S.soloBoard;
+  for (let i = 0; i < Math.min(S.passBots, E.MAX_PLAYERS - names.length); i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
+  hostAction(S.myId, { type: 'start' });
+  keepAwake(true);
+}
+function setPassCount(n) {
+  n = Math.max(2, Math.min(E.MAX_PLAYERS, n));
+  while (S.passNames.length < n) S.passNames.push('');
+  S.passNames.length = n;
+  S.passBots = Math.min(S.passBots, E.MAX_PLAYERS - n);
+  localStorage.setItem(PASS_KEY, JSON.stringify(S.passNames));
+}
+function passPanel() {
+  const n = S.passNames.length;
+  return `<div class="panel col" data-mode="pass">
+        <h3 style="margin:0">Pass and play</h3>
+        <p class="muted" style="margin:0">Everyone shares this phone or tablet. Pass it to whoever's turn it is.</p>
+        <div class="optblock"><div class="optlab"><b>Players</b><span class="muted">People on this device</span></div>
+          <div class="chips">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="chipbtn ${k === n ? 'on' : ''}" data-act="passCount" data-v="${k}">${k}</button>`).join('')}</div></div>
+        <div class="passnames">${S.passNames.map((nm, i) => `<label class="pname">${miniPawn(i, 26)}<input class="field" data-pass-name="${i}" maxlength="16" placeholder="Player ${i + 1}" value="${esc(nm)}" autocomplete="off" aria-label="Player ${i + 1} name"></label>`).join('')}</div>
+        ${n < E.MAX_PLAYERS ? `<div class="optblock"><div class="optlab"><b>Bots</b><span class="muted">Optional extra racers</span></div>
+          <div class="chips">${Array.from({ length: E.MAX_PLAYERS - n + 1 }, (_, k) => `<button class="chipbtn ${k === S.passBots ? 'on' : ''}" data-act="passBots" data-v="${k}">${k}</button>`).join('')}</div></div>` : ''}
+        ${boardBlock(S.soloBoard, true, 'soloBoard')}
+        ${exactBlock('soloExact', S.soloExact)}
+        ${animBlock('soloAnim', S.soloAnim)}
+        <button class="btn primary" data-act="pass">Start pass and play</button>
+      </div>`;
 }
 
 const roomHandlers = {
@@ -326,15 +385,16 @@ function leaveRoom(goMenu = true) {
   if (S.room) { try { S.room.close(); } catch {} }
   S.room = null;
   if (goMenu) {
-    S.mode = null; S.hs = null; S.view = null; S.modal = null; S.board = null;
+    S.mode = null; S.pass = false; S.hs = null; S.view = null; S.modal = null; S.board = null;
     setUrlRoom(null);
     keepAwake(false);
     render();
   }
 }
 
+const PASS_TURN_ACTS = new Set(['roll', 'choose', 'autoplay']);
 function act(a) {
-  if (S.mode === 'solo' || S.mode === 'host') hostAction(S.myId, a);
+  if (S.mode === 'solo' || S.mode === 'host') hostAction(S.pass && PASS_TURN_ACTS.has(a.type) ? S.view?.you : S.myId, a);
   else S.room?.send(a);
 }
 
@@ -398,7 +458,7 @@ function menuHtml() {
   const hero = [0, 1, 2, 3].map((c, i) => `<span class="hp" style="--i:${i}">${miniPawn(c, 56)}</span>`).join('');
   return `<div class="screen">
     <div class="hero"><div class="hpawns">${hero}</div><h1>Dice <b>Quest</b></h1><p class="muted" style="margin:6px 0 0">Roll and race to the finish on three boards: classic snakes and ladders, a jungle trail or a space route. 1 to 8 players.</p></div>
-    <div class="panel col">
+    <div class="panel col" data-mode="online solo">
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
     </div>
@@ -406,13 +466,13 @@ function menuHtml() {
       <button class="btn primary" data-act="joinInvite" data-code="${esc(code)}" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Joining…' : 'Join game'}</button>
       ${S.joinError ? `<p class="muted" style="margin:0">${esc(S.joinError)}</p>` : ''}</div>` : ''}
     <div class="menu-grid">
-      <div class="panel col">
+      <div class="panel col" data-mode="online">
         <h3 style="margin:0">Play with friends</h3>
         <p class="muted" style="margin:0">Start a party, let your friends in, then pick this game. Up to 8 players, and bots can fill empty seats.</p>
         <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>Start a party</button>
         <div class="row"><input class="field" id="joinCode" placeholder="PARTY CODE" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"><button class="btn" data-act="join" ${S.busy ? 'disabled' : ''}>Join</button></div>
       </div>
-      <div class="panel col">
+      <div class="panel col" data-mode="solo">
         <h3 style="margin:0">Play solo</h3>
         <p class="muted" style="margin:0">Race bots on this device.</p>
         <div class="optblock"><div class="optlab"><b>Players</b><span class="muted">You + ${S.soloTotal - 1} bot${S.soloTotal > 2 ? 's' : ''}</span></div>
@@ -422,6 +482,7 @@ function menuHtml() {
         ${animBlock('soloAnim', S.soloAnim)}
         <button class="btn violet" data-act="solo">Play vs bots</button>
       </div>
+      ${passPanel()}
     </div>
     <details class="panel rules"><summary>How to play</summary>${rulesHtml(null)}</details>
   </div>`;
@@ -512,19 +573,19 @@ function renderGame(v) {
   updateHud(v);
 }
 
-const nameOf = (g, pi, v) => (g.players[pi].id === v.you ? 'You' : esc(g.players[pi].name));
+const nameOf = (g, pi, v) => (isMe(g.players[pi].id, v) ? 'You' : esc(g.players[pi].name));
 function bannerText(v) {
   const g = v.game;
-  if (g.phase === 'over' && !S.qLen) { const w = g.players.find((p) => p.id === g.winner); return w ? `<b>${esc(w.id === v.you ? 'You' : w.name)}</b> reached the finish!` : ''; }
+  if (g.phase === 'over' && !S.qLen) { const w = g.players.find((p) => p.id === g.winner); return w ? `<b>${esc(isMe(w.id, v) ? 'You' : w.name)}</b> reached the finish!` : ''; }
   const ev = S.animEv;
   if (S.qLen && ev) {
-    if (ev.kind === 'skip') return `<b>${nameOf(g, ev.who, v)}</b> ${g.players[ev.who].id === v.you ? 'skip' : 'skips'} this turn`;
+    if (ev.kind === 'skip') return `<b>${nameOf(g, ev.who, v)}</b> ${isMe(g.players[ev.who].id, v) ? 'skip' : 'skips'} this turn`;
     if (ev.d) return `<b>${nameOf(g, ev.who, v)}</b> ${ev.picked ? 'picked' : 'rolled'} ${ev.d}${ev.d2 ? ` and ${ev.d2}` : ''}`;
     return `<b>${nameOf(g, ev.who, v)}</b> made a pick`;
   }
   const cur = g.players[g.turn];
-  if (g.phase === 'choose' && g.choice) return cur.id === v.you && !cur.auto ? `<b>Your pick:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is picking…`;
-  if (cur.id === v.you && !cur.auto) return `<b>Your turn!</b> Tap the die${modText(cur.mod) ? ` <span class="modtag">${modText(cur.mod)}</span>` : ''}`;
+  if (g.phase === 'choose' && g.choice) return cur.id === v.you && !cur.auto ? `<b>${v.pass ? esc(cur.name) + ', your pick' : 'Your pick'}:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is picking…`;
+  if (cur.id === v.you && !cur.auto) return `<b>${v.pass ? esc(cur.name) + "'s turn!" : 'Your turn!'}</b> Tap the die${modText(cur.mod) ? ` <span class="modtag">${modText(cur.mod)}</span>` : ''}`;
   return `<b>${esc(cur.name)}</b> is rolling…`;
 }
 const modText = (m) => (!m ? '' : m.k === 'double' ? '×2 roll' : m.k === 'half' ? '½ roll' : m.k === 'low2' ? 'lower of 2 dice' : m.k === 'cap' ? `max ${m.n}` : m.k === 'reverse' ? 'backward' : m.k === 'choose' ? 'pick 1–6' : '');
@@ -553,7 +614,7 @@ function updateHud(v) {
     const badges = (p.shield ? '<i title="Shield">🛡️</i>' : '') + (p.skip ? '<i title="Skips next turn">💤</i>' : '') + (p.mod ? `<i title="${modText(p.mod)}">✨</i>` : '');
     return `<div class="pchip ${isT ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" style="--pc:${colorOf(p.color)}">
       <span class="pk" ${isT ? 'data-timer' : ''}>${miniPawn(p.color, 24)}</span>
-      <span class="pt"><span class="pn">${esc(p.id === v.you ? 'You' : p.name)}</span><span class="psq">${def.words.space} <b>${sq}</b>${badges ? `<span class="bdg">${badges}</span>` : ''}</span></span>
+      <span class="pt"><span class="pn">${esc(isMe(p.id, v) ? 'You' : p.name)}</span><span class="psq">${def.words.space} <b>${sq}</b>${badges ? `<span class="bdg">${badges}</span>` : ''}</span></span>
       ${p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
     </div>`;
   }).join('');
@@ -634,7 +695,7 @@ async function popCard(card, ms) {
   const def = S.board.def, p = S.board.g.players[card.by];
   const box = cardBox(def);
   if (!pop) { showCard(card); await wait(ms); return; }
-  const mine = p.id === S.view?.you;
+  const mine = !!S.view && isMe(p.id, S.view);
   pop.className = 'cardpop ' + (box?.cls || '');
   pop.style.setProperty('--pc', colorOf(p.color));
   pop.innerHTML = `<div class="cpcard"><div class="cphead">${box?.cls === 'stone' ? '🪨 ' + esc(def.words.card) : '★ ' + esc(def.words.card)}</div>
@@ -1107,7 +1168,7 @@ function renderModal() {
     const g = v.game;
     if (S.qLen) return; // shown once the last move has played out
     const w = g.players.find((p) => p.id === g.winner);
-    const mine = g.winner === v.you;
+    const mine = isMe(g.winner, v);
     if (S._celebrated !== g.gid) {
       S._celebrated = g.gid;
       S._celebrateUntil = Date.now() + 3600;
@@ -1116,7 +1177,7 @@ function renderModal() {
     }
     if (Date.now() < S._celebrateUntil) return;
     const isHost = S.mode === 'host' || S.mode === 'solo';
-    const rows = E.standings(g).map((p, i) => `<div class="row standing">${miniPawn(p.color, 28)}<span class="grow">${i + 1}. ${esc(p.name)}${p.id === v.you ? ' (you)' : ''}</span><b>Square ${p.pos}</b></div>`).join('');
+    const rows = E.standings(g).map((p, i) => `<div class="row standing">${miniPawn(p.color, 28)}<span class="grow">${i + 1}. ${esc(p.name)}${isMe(p.id, v) ? ' (you)' : ''}</span><b>Square ${p.pos}</b></div>`).join('');
     html = `<div class="modal panel col winner"><h2 style="font-size:40px;margin:0;text-align:center">${winnerNameHtml(w?.name || '')}</h2><p style="text-align:center;margin:0;font-weight:800">${mine ? `You reached ${g.size} first!` : `reached ${g.size} first!`}</p>
       <div class="col" style="gap:6px">${rows}</div>
       ${isHost ? `<button class="btn primary" data-act="again">Play again</button>${S.mode === 'host' ? '<button class="btn" data-act="toLobby">Back to lobby</button>' : ''}` : '<p class="muted" style="text-align:center;margin:0">Waiting for the host to start the next game…</p>'}
@@ -1135,6 +1196,9 @@ document.addEventListener('click', async (e) => {
   if (!t) return;
   switch (t.dataset.act) {
     case 'solo': startSolo(); break;
+    case 'pass': startPass(); break;
+    case 'passCount': setPassCount(Number(t.dataset.v)); render(); break;
+    case 'passBots': S.passBots = Number(t.dataset.v); render(); break;
     case 'soloTotal': S.soloTotal = Number(t.dataset.v); render(); break;
     case 'soloExact': S.soloExact = t.dataset.v === '1'; render(); break;
     case 'soloAnim': S.soloAnim = t.dataset.v === '1'; render(); break;
@@ -1147,7 +1211,7 @@ document.addEventListener('click', async (e) => {
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
-    case 'leave': if (S.mode !== 'solo' && S.view?.phase === 'play' && !window.confirm('Leave this game?')) return; leaveRoom(); break;
+    case 'leave': if ((S.mode !== 'solo' || S.pass) && S.view?.phase === 'play' && !window.confirm('Leave this game?')) return; leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Dice Quest with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
@@ -1188,7 +1252,11 @@ document.addEventListener('keydown', (e) => {
     if (db && !db.disabled) { e.preventDefault(); db.click(); }
   }
 });
-document.addEventListener('input', (e) => { if (e.target.id === 'name') { S.name = e.target.value.trim().slice(0, 16); localStorage.setItem(NAME_KEY, S.name); } });
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'name') { S.name = e.target.value.trim().slice(0, 16); localStorage.setItem(NAME_KEY, S.name); }
+  const pi = e.target.dataset?.passName;
+  if (pi != null) { S.passNames[Number(pi)] = e.target.value.slice(0, 16); localStorage.setItem(PASS_KEY, JSON.stringify(S.passNames)); }
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.qLen) S.skip = true; });
 window.addEventListener('beforeunload', (e) => { if (S.mode === 'host' && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
 

@@ -424,7 +424,7 @@ function menuHtml() {
   ].map((c, i) => cardHtml({ ...c, id: 'f' + i }).replace('class="card', `style="transform:translateX(-50%) rotate(${(i - 2) * 14}deg)" class="card`)).join('');
   return `<div class="screen">
     <div class="hero"><div class="fan">${fan}</div><h1>Color <b>Clash</b></h1><p class="muted" style="margin:6px 0 0">Match colors. Clash cards. Be first to empty your hand.</p></div>
-    <div class="panel col">
+    <div class="panel col" data-mode="online solo">
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
     </div>
@@ -432,13 +432,13 @@ function menuHtml() {
       <button class="btn primary" data-act="joinInvite" data-code="${esc(code)}" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Joining…' : 'Join game'}</button>
       ${S.joinError ? `<p class="muted" style="margin:0">${esc(S.joinError)}</p>` : ''}</div>` : ''}
     <div class="menu-grid">
-      <div class="panel col">
+      <div class="panel col" data-mode="online">
         <h3 style="margin:0">Play with friends</h3>
         <p class="muted" style="margin:0">Start a party, let your friends in, then pick this game. 2 to 8 players, and bots can fill empty seats.</p>
         <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Opening…' : 'Start a party'}</button>
         <div class="row"><input class="field" id="joinCode" placeholder="PARTY CODE" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"><button class="btn" data-act="join" ${S.busy ? 'disabled' : ''}>Join</button></div>
       </div>
-      <div class="panel col">
+      <div class="panel col" data-mode="solo">
         <h3 style="margin:0">Play solo</h3>
         <p class="muted" style="margin:0">Practice against bots on this device.</p>
         <div class="optblock"><div class="optlab"><b>Players</b><span class="muted">You + ${S.soloTotal - 1} bot${S.soloTotal > 2 ? 's' : ''}</span></div>
