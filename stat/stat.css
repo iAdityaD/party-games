@@ -439,3 +439,6 @@ body[data-screen="game"] header.bar { padding-top: max(6px, env(safe-area-inset-
 .g2 .card.lg .feat { font-weight: 700; }
 .g2 .players .tseat { flex: 1 1 0; min-width: 38px; max-width: 56px; width: auto; }
 .g2 .players .tseat .snm { font-size: 10px; }
+/* The lit stat must keep its own colours on every deck (the Film Stars row style used to wipe its background). */
+.card .st.on, .th-marquee.card .st.on, .th-temple.card .st.on, .th-comic.card .st.on { background: var(--on); color: var(--onInk); }
+.card .st.on .sl, .card .st.on b { color: var(--onInk); }
