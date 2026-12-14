@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { DECKS, DECK_ORDER, tierName, applyCards, deckSig } from './decks.js';
+import { DECKS, DECK_ORDER, tierName, applyCards, deckSig, fmtStat, isLow } from './decks.js';
 import { botAction, botDelay } from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode, readOnce } from '../shared/net.js';
@@ -16,16 +16,17 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 const LEVEL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
 const RULES_HTML = `<ul>
-  <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology</b> or <b>Film Stars</b>. Each is a pool of 200+ cards in five tiers, from the top tier (S class, Vajra or Legendary) down to the bottom (D class, Loha or Bronze).</li>
-  <li>Every game draws a fresh deck from the pool: about <b>30 cards</b>, set by the number of players, with a fixed share from each tier (4% top tier, 10%, 20%, 28%, and the rest from the bottom tier).</li>
-  <li>The deck is dealt tier by tier around the table, so everyone gets the same number of cards and a similar mix.</li>
-  <li>Cards come from a list (stat/cards.json plus any cards added in the database), so new cards need no new code.</li>
-  <li>Every round, each player's top card is drawn <b>at random</b> from their whole stack, so nobody can guess what comes next. You only see your own card.</li>
-  <li>It's <b>turn based</b>: one player picks a stat each round, and the turn moves <b>clockwise</b> to the next player every round, even if the picker won. Anyone out of cards is skipped.</li>
-  <li>The picker chooses one stat from their card in <b>15 seconds</b>. If time runs out, the game picks their strongest stat.</li>
-  <li>Everyone plays their card face down. Only the <b>highest card</b> and yours turn face up, and the <b>highest value wins</b> every card played plus the middle pile.</li>
+  <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology</b> or <b>Film Stars</b>. Heroes and Mythology hold the 70 most famous characters each, and Film Stars 200+ stars, in five tiers from the top (S class, Vajra or Legendary) down to the bottom (D class, Loha or Bronze).</li>
+  <li><b>Every stat has its own scale</b>, like a real trump card. Heroes: Rank, Power (100 to 9,999), Speed in km/h, Brains out of 10 and Weight in kg. Mythology: Rank, Shakti, Astras, Wisdom out of 10 and Age in years.</li>
+  <li>On a stat marked <b>⬇</b> the <b>lowest number wins</b>: Rank #1 beats Rank #40, and on Weight the lightest card wins. On every other stat the highest number wins.</li>
+  <li>Every game draws a fresh deck of about <b>30 cards</b>, with a fixed share from each tier, dealt tier by tier so everyone gets the same number of cards and a similar mix.</li>
+  <li>Every round, each player's top card is drawn <b>at random</b> from their whole stack. You only see your own card.</li>
+  <li>It's <b>turn based</b>: one player picks a stat each round, and the turn moves <b>clockwise</b> every round, even if the picker won. If time runs out, the game picks their strongest stat.</li>
+  <li>Only the <b>winning card</b> and yours turn face up, and the winner takes every card played plus the middle pile.</li>
+  <li>🔄 <b>Ulta</b>: once per game, on your turn, switch on Ulta before you pick. The call flips for that round, so the <b>lowest</b> number wins (or the highest on a ⬇ stat). Use it when your card is weak: its worst stat becomes a winner.</li>
+  <li>🗡️ <b>Giant Killer</b>: Ant-Man (Heroes) and Vamana (Mythology) beat any top-tier card on the table, whatever stat is called. Against everyone else they play as normal.</li>
   <li>A <b>tie</b> sends the cards to the middle pile for the next winner. A <b>top-tier</b> card wins any tie it is part of.</li>
-  <li>Every card has a weak stat, so even a top-tier card can lose. Run out of cards and you're out.</li>
+  <li>Every card has a strong stat and a weak one, so even a top card can lose. Run out of cards and you're out.</li>
   <li>Hold every card in the game to win. With a time limit, whoever holds the most cards when time runs out wins (a tie goes to whoever won more rounds).</li>
 </ul>`;
 
@@ -54,6 +55,7 @@ const S = {
   gameDeadline: 0,
   botPlan: new Map(),
   hold: null, // pile counts shown while cards are still flying
+  ulta: null, // 'gid:round' when you switched Ulta on for your pick this round
 };
 
 function toast(text, ms = 2600) {
@@ -126,13 +128,14 @@ function makeView(cid) {
     players: g.players.map((p) => ({ id: p.id, name: p.name, bot: p.bot })),
     counts: E.counts(g), mid: g.mid.length, wins: g.wins, dealt: g.dealt, size: g.size, split: g.split, sig: g.sig,
     out: g.out.map((o) => o.id),
+    ulta: g.ulta || {},
     inGame,
     // Your own top card only: nobody sees anyone else's card until the reveal.
     mine: inGame && g.phase === 'pick' && g.top[cid] !== undefined ? g.top[cid] : null,
   };
   if ((g.phase === 'reveal' || g.phase === 'over') && g.last) {
     const L = g.last;
-    gv.last = { round: L.round, stat: L.stat, chooser: L.chooser, cards: L.cards, vals: L.vals, winner: L.winner, tie: L.tie, legend: L.legend, gained: L.gained, bonus: L.bonus, outNow: L.outNow, leaders: L.leaders, auto: !!L.auto, rescue: !!L.rescue, next: L.next };
+    gv.last = { round: L.round, stat: L.stat, chooser: L.chooser, cards: L.cards, vals: L.vals, winner: L.winner, tie: L.tie, legend: L.legend, gained: L.gained, bonus: L.bonus, outNow: L.outNow, leaders: L.leaders, auto: !!L.auto, rescue: !!L.rescue, next: L.next, low: !!L.low, ulta: !!L.ulta, giant: L.giant || null };
   }
   if (g.phase === 'over') { gv.result = g.result; gv.standings = E.standings(g); gv.highlights = E.highlights(g); }
   v.game = gv;
@@ -395,11 +398,7 @@ function act(a) {
 }
 
 // ---------- cards ----------
-function fmt(deck, s, v) {
-  if (deck === 'stars' && s === 2) return '₹' + Number(v).toLocaleString('en-IN') + ' cr';
-  if (deck === 'stars' && s === 0) return v + ' yrs';
-  return String(v);
-}
+const fmt = fmtStat;
 const themeOf = (deck) => DECKS[deck]?.theme || 'temple';
 
 /**
@@ -415,15 +414,18 @@ function cardHtml(deck, idx, opts = {}) {
   const rows = d.stats.map((label, s) => {
     const on = opts.stat === s;
     const tag = s === peak ? '<i class="tg pk">PEAK</i>' : s === weak ? `<i class="tg wk">${deck === 'myth' ? 'LOW' : 'WEAK'}</i>` : '';
-    const inner = `<span class="sl">${esc(label)}${tag}</span><b>${esc(fmt(deck, s, c.s[s]))}</b>`;
+    const lo = isLow(deck, s) ? '<i class="lo" title="Lowest wins">⬇</i>' : '';
+    const inner = `<span class="sl">${esc(label)}${lo}${tag}</span><b>${esc(fmt(deck, s, c.s[s]))}</b>`;
     return opts.pick ? `<button class="st ${on ? 'on' : ''}" data-act="pick" data-s="${s}">${inner}</button>` : `<div class="st ${on ? 'on' : ''}">${inner}</div>`;
   }).join('');
   const sub = deck === 'stars' ? `${esc(c.c)} cinema` : esc(String(c.f).split(':')[0]);
-  const feat = deck === 'stars' ? `Biggest film: ${esc(c.f)}${c.k === 'draft' ? ' (figures being checked)' : ''}` : deck === 'myth' ? esc(String(c.f).split(': ').slice(1).join(': ')) : '';
-  return `<div class="card th-${themeOf(deck)} t${c.r} lk-${d.looks[c.r]} ${opts.size || 'md'} ${opts.pick ? 'picking' : ''}" data-card="${idx}">
+  const gkLine = c.gk ? `🗡️ Giant Killer: beats any ${esc(d.tiers[0])} card` : '';
+  const feat = deck === 'stars' ? `Biggest film: ${esc(c.f)}${c.k === 'draft' ? ' (figures being checked)' : ''}`
+    : gkLine || (deck === 'myth' ? esc(String(c.f).split(': ').slice(1).join(': ')) : '');
+  return `<div class="card th-${themeOf(deck)} t${c.r} lk-${d.looks[c.r]} ${opts.size || 'md'} ${opts.pick ? 'picking' : ''} ${opts.ulta ? 'ulta' : ''} ${c.gk ? 'gk' : ''}" data-card="${idx}">
     <div class="cf">
       <div class="ctop"><span class="cn">${esc(c.n)}</span><span class="rb">${esc(d.tiers[c.r])}</span></div>
-      <div class="art"><span class="ic">${c.i}</span><span class="sub">${sub}</span></div>
+      <div class="art"><span class="ic">${c.i}</span><span class="sub">${sub}</span>${c.gk ? '<span class="gkb" title="Giant Killer">🗡️ Giant Killer</span>' : ''}</div>
       <div class="sts">${rows}</div>
       ${opts.size === 'sm' || !feat ? '' : `<div class="feat">${feat}</div>`}
     </div>
@@ -434,7 +436,7 @@ function miniHtml(deck, idx, stat, extra = '') {
   const c = DECKS[deck].cards[idx];
   return `<div class="mini th-${themeOf(deck)} t${c.r} lk-${DECKS[deck].looks[c.r]} ${extra}" data-card="${idx}">
     <div class="mf"><span class="ic">${c.i}</span><span class="cn">${esc(c.n)}</span>
-    <span class="mv"><small>${esc(DECKS[deck].stats[stat])}</small><b>${esc(fmt(deck, stat, c.s[stat]))}</b></span></div></div>`;
+    <span class="mv"><small>${esc(DECKS[deck].stats[stat])}</small><b>${esc(fmt(deck, stat, c.s[stat]))}</b></span>${c.gk ? '<span class="gkm" title="Giant Killer">🗡️</span>' : ''}</div></div>`;
 }
 const backHtml = (deck, extra = '') => `<div class="back th-${themeOf(deck)} ${extra}"><span>${DECKS[deck].icon}</span></div>`;
 
@@ -530,7 +532,7 @@ function menuHtml() {
     <div class="hero">
       <div class="fan" aria-hidden="true">${fan.map(([dk, i], k) => `<div class="fc f${k}">${cardHtml(dk, i, { size: 'sm' })}</div>`).join('')}</div>
       <h1>Stat <b>Attack</b></h1>
-      <p class="muted">Pick your card's best stat and win every card on the table. Three decks of 200+ cards, a fresh 30-card draw every game, and every card has a weak spot.</p>
+      <p class="muted">Pick your card's best stat and win every card on the table. Every stat has its own scale, Rank goes to the lowest, and you get one Ulta a game to flip the call.</p>
     </div>
     <div class="panel col" data-mode="online solo">
       <label class="lbl" for="name">Your name</label>
@@ -722,7 +724,8 @@ function renderSeats(v, g) {
     if (el.className !== cls) el.className = cls;
     const n = countOf(g, p.id);
     const tag = out ? '<i class="stag">Out</i>' : turn ? '<i class="stag on">Pick</i>' : nx ? '<i class="stag">Next</i>' : '';
-    setHtml(el.id, `<div class="sav" id="pile-${esc(p.id)}">${avatar(v, p.id)}<b class="cnt">${g.inGame || p.id !== v.you ? (out ? 0 : n) : ''}</b>${tag}</div>
+    const ul = !out && live && !g.ulta?.[p.id] ? '<i class="sul" title="Ulta not used yet">🔄</i>' : '';
+    setHtml(el.id, `<div class="sav" id="pile-${esc(p.id)}">${avatar(v, p.id)}<b class="cnt">${g.inGame || p.id !== v.you ? (out ? 0 : n) : ''}</b>${tag}${ul}</div>
       <span class="snm">${won ? '👑 ' : ''}${esc(youOr(v, p.id))}</span>`);
   }
   // The pointer in the middle of the table turns clockwise to whoever picks next.
@@ -747,13 +750,14 @@ function renderTable(v, g) {
   S.tableKey = key;
   if (g.phase === 'reveal' && g.last) {
     const L = g.last;
-    setHtml('tCall', `<div class="statcall"><span>${esc(youOr(v, L.chooser))} ${L.auto ? 'ran out of time:' : 'picked'}</span><b>${esc(DECKS[g.deck].stats[L.stat])}</b></div>`);
+    const way = L.low ? 'lowest wins' : 'highest wins';
+    setHtml('tCall', `<div class="statcall ${L.ulta ? 'isulta' : ''}"><span>${esc(youOr(v, L.chooser))} ${L.auto ? 'ran out of time:' : 'picked'}</span><b>${L.ulta ? '🔄 ' : ''}${esc(DECKS[g.deck].stats[L.stat])}</b><small class="way">${L.ulta ? 'Ulta: ' : ''}${L.low ? '⬇' : '⬆'} ${way}</small></div>`);
     const ids = shownIds(v, g);
     setHtml('tCenter', `<div class="shown" style="--mw:${fitMini(v, g, ids.length)}px">${ids.map((id) => `<div class="rv played" data-id="${esc(id)}"><div class="rvc">${miniHtml(g.deck, L.cards[id], L.stat)}</div><span class="rvn">${esc(youOr(v, id))}</span></div>`).join('')}</div>`);
   } else {
     const ch = g.chooser;
     setHtml('tCall', g.phase === 'deal' ? `<div class="waitcall"><span>Dealing <b>${g.dealt}</b> cards each</span></div>`
-      : ch === v.you ? `<div class="waitcall"><b>Your pick!</b><span>Tap a stat on your card</span></div>`
+      : ch === v.you ? `<div class="waitcall"><b>Your pick!</b><span>${ultaArmed(g) ? '🔄 Ulta on' : 'Tap a stat on your card'}</span></div>`
       : `<div class="waitcall"><span><b>${esc(nameOf(v, ch))}</b> is picking<span class="dotty"><i></i><i></i><i></i></span></span></div>`);
     setHtml('tCenter', '');
   }
@@ -795,6 +799,7 @@ function shownIds(v, g) {
   const L = g.last;
   const top = L.winner ? [L.winner] : (L.leaders || []).filter((id) => L.cards[id] !== undefined).slice(0, 2);
   const ids = top.slice();
+  if (L.giant) for (const id of L.giant.slice(0, 2)) if (!ids.includes(id)) ids.push(id); // show who the Giant Killer toppled
   if (L.cards[v.you] !== undefined && !ids.includes(v.you)) ids.push(v.you);
   return ids;
 }
@@ -803,7 +808,9 @@ function renderMe(v, g) {
   const out = isOut(g, v.you);
   const mineIdx = g.phase === 'pick' ? g.mine : g.phase === 'reveal' && g.last ? g.last.cards[v.you] : null;
   const canPick = g.phase === 'pick' && g.chooser === v.you && g.mine !== null;
-  const key = [g.gid, g.phase, g.round, mineIdx, canPick, out, g.inGame].join(':');
+  const canUlta = canPick && !g.ulta?.[v.you];
+  const armed = canUlta && ultaArmed(g);
+  const key = [g.gid, g.phase, g.round, mineIdx, canPick, out, g.inGame, canUlta, armed].join(':');
   if (S.meKey === key) return;
   S.meKey = key;
   const hold = (b, s) => `<div class="watching"><b>${b}</b><span class="muted">${s}</span></div>`;
@@ -812,10 +819,14 @@ function renderMe(v, g) {
   else if (out) card = hold("You're out of cards", 'Stay and watch who takes the crown.');
   else if (g.phase === 'deal') card = hold('Dealing…', `${g.dealt} cards each`);
   else if (g.phase === 'reveal' && mineIdx !== undefined && mineIdx !== null) card = `<div class="mycard dim-ok">${cardHtml(g.deck, mineIdx, { size: 'lg', stat: g.last.stat })}</div>`;
-  else if (mineIdx !== null && mineIdx !== undefined) card = `<div class="mycard ${canPick ? 'yours' : ''}">${cardHtml(g.deck, mineIdx, { size: 'lg', pick: canPick })}</div>`;
+  else if (mineIdx !== null && mineIdx !== undefined) {
+    const ulta = canUlta ? `<button class="ultabtn ${armed ? 'on' : ''}" data-act="ulta" aria-pressed="${armed}">🔄 <b>ULTA</b> <span>${armed ? 'On: the call flips, lowest wins' : 'Once a game: flip the call'}</span></button>` : '';
+    card = `<div class="mycard ${canPick ? 'yours' : ''}">${cardHtml(g.deck, mineIdx, { size: 'lg', pick: canPick, ulta: armed })}${ulta}</div>`;
+  }
   else card = hold('Waiting…', '');
   setHtml('meCard', card);
-  if (canPick) {
+  if (canPick && !S.meAnim?.startsWith(g.gid + ':' + g.round + ':')) {
+    S.meAnim = g.gid + ':' + g.round + ':';
     const c = $app.querySelector('.mycard .card');
     if (c && !reduced()) c.animate([{ transform: 'translateY(30px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
   }
@@ -922,7 +933,7 @@ function animateReveal(v, g) {
       const win = id === L.winner;
       el.classList.add(win ? 'won' : L.tie && (L.leaders || []).includes(id) ? 'tied' : 'lost');
       const c = el.querySelector('.mini');
-      if (win) { if (!rm) c.animate([{ transform: 'none' }, { transform: 'translateY(-6px) scale(1.1)' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.3)', fill: 'forwards' }); burst(el, g.deck, L.legend); }
+      if (win) { if (!rm) c.animate([{ transform: 'none' }, { transform: 'translateY(-6px) scale(1.1)' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.3)', fill: 'forwards' }); burst(el, g.deck, L.legend, L.giant ? 'GIANT KILLER!' : L.ulta ? 'ULTA!' : ''); }
       else c.animate([{ opacity: 1 }, { opacity: L.tie ? 0.85 : 0.45 }], { duration: 300, fill: 'forwards' });
     });
     if (S.view?.game) renderSeats(S.view, S.view.game);
@@ -975,17 +986,18 @@ function animateReveal(v, g) {
 }
 
 /** The deck's own effect on the winning card: a comic POW, a temple halo or a camera flash. */
-function burst(el, deck, legend) {
+function burst(el, deck, legend, shout = '') {
   const th = themeOf(deck);
   const b = document.createElement('div');
-  b.className = 'burst bu-' + th + (legend ? ' legend' : '');
-  if (th === 'comic') b.textContent = legend ? 'LEGEND!' : ['POW!', 'BAM!', 'WHAM!', 'KAPOW!'][Math.floor(Math.random() * 4)];
+  b.className = 'burst bu-' + th + (legend ? ' legend' : '') + (shout ? ' shout' : '');
+  if (shout) b.textContent = shout;
+  else if (th === 'comic') b.textContent = legend ? 'LEGEND!' : ['POW!', 'BAM!', 'WHAM!', 'KAPOW!'][Math.floor(Math.random() * 4)];
   el.appendChild(b);
   if (reduced()) { b.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { duration: 900 }).onfinish = () => b.remove(); return; }
-  const kf = th === 'comic' ? [{ transform: 'translate(-50%,-50%) scale(.2) rotate(-20deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.15) rotate(-8deg)', opacity: 1, offset: 0.35 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)', opacity: 0 }]
+  const kf = th === 'comic' || shout ? [{ transform: 'translate(-50%,-50%) scale(.2) rotate(-20deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.15) rotate(-8deg)', opacity: 1, offset: 0.35 }, { transform: 'translate(-50%,-50%) scale(1) rotate(-8deg)', opacity: 0 }]
     : th === 'temple' ? [{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: 0.4 }, { transform: 'translate(-50%,-50%) scale(1.5)', opacity: 0 }]
     : [{ opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 0 }];
-  b.animate(kf, { duration: th === 'marquee' ? 700 : 1100, easing: 'ease-out', fill: 'forwards' }).onfinish = () => b.remove();
+  b.animate(kf, { duration: th === 'marquee' && !shout ? 700 : 1100, easing: 'ease-out', fill: 'forwards' }).onfinish = () => b.remove();
 }
 
 // Who won what: the winner gets a strip of every card won; everyone else gets one line.
@@ -996,13 +1008,15 @@ function resultNotice(v, g) {
   const cardName = (i) => d.cards[i].n;
   if (L.tie && !L.winner) {
     sfx.tie();
-    setHtml('gRecap', `<div class="note tie"><span class="ln">🤝 Tie on <b>${esc(statName)}</b>! ${Object.keys(L.cards).length} cards go to the middle, and the next winner takes them all.</span></div>`);
+    setHtml('gRecap', `<div class="note tie"><span class="ln">${L.ulta ? '🔄 Ulta, but it\'s a tie' : '🤝 Tie'} on <b>${esc(statName)}</b>! ${Object.keys(L.cards).length} cards go to the middle, and the next winner takes them all.</span></div>`);
     return;
   }
   const w = L.winner;
   const wc = L.cards[w];
   const lead = L.rescue ? `Everyone ran out on a tie, so ${esc(youOr(v, w))} ${w === v.you ? 'take' : 'takes'} the middle pile.`
-    : L.legend ? `${esc(tierName(g.deck, d.cards[wc].r))} ${esc(cardName(wc))} wins the tie!` : '';
+    : L.giant ? `🗡️ Giant Killer! ${esc(cardName(wc))} topples ${L.giant.map((id) => esc(cardName(L.cards[id]))).join(' and ')}.`
+    : L.legend ? `${esc(tierName(g.deck, d.cards[wc].r))} ${esc(cardName(wc))} wins the tie!`
+    : L.ulta ? `🔄 Ulta! The ${L.low ? 'lowest' : 'highest'} ${esc(statName)} wins.` : '';
   if (L.legend) sfx.legend();
   if (w === v.you) {
     sfx.gain();
@@ -1063,7 +1077,7 @@ function renderModal() {
     el.dataset.k = k;
     const d = DECKS[S.galDeck];
     const order = d.cards.map((c, i) => i).filter((i) => S.galTier === 'all' || d.cards[i].r === +S.galTier)
-      .sort((a, b) => d.cards[a].r - d.cards[b].r || d.cards[a].n.localeCompare(d.cards[b].n));
+      .sort((a, b) => d.cards[a].r - d.cards[b].r || (isLow(S.galDeck, 0) ? d.cards[a].s[0] - d.cards[b].s[0] : d.cards[a].n.localeCompare(d.cards[b].n)));
     const tierSeg = `<div class="seg tierseg"><button class="${S.galTier === 'all' ? 'on' : ''}" data-act="galTier" data-v="all">All ${d.cards.length}</button>${d.tiers.map((nm, t) => `<button class="${String(S.galTier) === String(t) ? 'on' : ''}" data-act="galTier" data-v="${t}">${esc(nm)} ${d.cards.filter((c) => c.r === t).length}</button>`).join('')}</div>`;
     const big = S.galCard !== null ? `<div class="galbig" data-act="galClose">${cardHtml(S.galDeck, S.galCard, { size: 'lg' })}<p class="muted small">Tap to close</p></div>` : '';
     el.innerHTML = `<div class="modal-bg" data-act="closeModal"><div class="modal panel col gallery" data-stop>
@@ -1115,9 +1129,10 @@ document.addEventListener('click', async (e) => {
       if (!g || g.phase !== 'pick' || g.chooser !== S.myId) return;
       t.classList.add('on');
       sfx.pick();
-      act({ type: 'pick', stat: +t.dataset.s, round: g.round });
+      pickStat(g, +t.dataset.s);
       break;
     }
+    case 'ulta': toggleUlta(); break;
   }
 });
 document.addEventListener('input', (e) => {
@@ -1126,16 +1141,35 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.modal) { S.modal = null; S.galCard = null; renderModal(); }
   if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
-  // Keys 1 to 5 pick a stat on your turn.
+  // Keys 1 to 5 pick a stat on your turn, and U switches Ulta on or off.
   const g = S.view?.game;
   if (/^[1-5]$/.test(e.key) && g?.phase === 'pick' && g.chooser === S.myId && !e.target.closest('input')) {
     sfx.pick();
-    act({ type: 'pick', stat: +e.key - 1, round: g.round });
+    pickStat(g, +e.key - 1);
   }
+  if ((e.key === 'u' || e.key === 'U') && !e.target.closest('input')) toggleUlta();
 });
 window.addEventListener('beforeunload', (e) => {
   if (S.mode === 'host' && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
 });
+
+// ---------- Ulta ----------
+/** True when you switched Ulta on for your pick this round. */
+const ultaArmed = (g) => !!g && S.ulta === g.gid + ':' + g.round && !g.ulta?.[S.myId];
+function toggleUlta() {
+  const g = S.view?.game;
+  if (!g || g.phase !== 'pick' || g.chooser !== S.myId || g.ulta?.[S.myId]) return;
+  S.ulta = ultaArmed(g) ? null : g.gid + ':' + g.round;
+  sfx.pick();
+  S.meKey = null; S.tableKey = null;
+  renderMe(S.view, g); renderTable(S.view, g);
+}
+function pickStat(g, stat) {
+  const a = { type: 'pick', stat, round: g.round };
+  if (ultaArmed(g)) a.ulta = true;
+  S.ulta = null;
+  act(a);
+}
 
 // ---------- the card list ----------
 // The game ships with stat/cards.json. When it opens it also reads cards/stat in the database, where new

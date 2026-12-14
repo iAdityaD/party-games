@@ -386,3 +386,27 @@ body[data-screen="game"] header.bar { padding-top: max(6px, env(safe-area-inset-
 @media (prefers-reduced-motion: reduce) {
   .card.lk-prism .cf::after, .dotty i, .fan .fc { animation: none !important; }
 }
+
+/* lowest-wins stats, the Giant Killer and Ulta */
+.card .st .sl .lo { font-style: normal; font-size: .8em; color: #2a7de1; font-weight: 900; }
+.card .art .gkb { position: absolute; right: .35em; top: .3em; font-size: .52em; font-weight: 900; letter-spacing: .03em; padding: .15em .45em; border-radius: .4em;
+  background: #111d; color: #ffd21f; box-shadow: 0 0 0 1px #ffd21f88; white-space: nowrap; }
+.card.gk { box-shadow: 0 0 0 2px #ffd21f, 0 10px 24px #000a; }
+.mini .gkm { position: absolute; top: 2px; right: 3px; font-size: 12px; }
+.mini { position: relative; }
+.card.ulta .st .sl, .card.ulta .st b { color: #b02cc4; }
+.card.ulta .st .sl .lo { color: #b02cc4; transform: rotate(180deg); display: inline-block; }
+.card.ulta { box-shadow: 0 0 0 3px #d04ce6, 0 0 30px #d04ce699, 0 10px 24px #000a !important; }
+.ultabtn { position: absolute; z-index: 3; right: 5%; top: 37%; display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; border-radius: 999px; border: 0; cursor: pointer;
+  font: inherit; font-size: 11px; color: #fff; background: linear-gradient(135deg, #6c2bd9, #c42bb0); box-shadow: 0 3px 10px #0008, inset 0 0 0 1px #fff4; white-space: nowrap; }
+.ultabtn b { font-family: var(--display); font-weight: 400; font-size: 14px; letter-spacing: .05em; }
+.ultabtn span { opacity: .9; }
+.ultabtn.on { background: linear-gradient(135deg, #ff3fa4, #ffb020); animation: ultaPulse 1s ease-in-out infinite alternate; }
+@keyframes ultaPulse { to { box-shadow: 0 0 0 3px #fff8, 0 0 22px #ff3fa4; } }
+@media (prefers-reduced-motion: reduce) { .ultabtn.on { animation: none; } }
+.tseat .sul { position: absolute; left: -8px; bottom: -5px; font-style: normal; font-size: 11px; line-height: 1; filter: drop-shadow(0 1px 1px #000); }
+.statcall .way { font-size: 11px; color: var(--muted); }
+.statcall.isulta b { color: #ff5fc0; }
+.burst.shout { font-family: "Bungee", var(--font); font-size: 18px; color: #121212; padding: 10px 12px; background: #ffd21f; border-radius: 10px; white-space: nowrap;
+  width: auto; height: auto; text-shadow: 2px 2px 0 #e8262c; clip-path: none; box-shadow: 0 4px 14px #000a; }
+.burst.shout.bu-marquee { position: absolute; inset: auto; left: 50%; top: 40%; mix-blend-mode: normal; }
