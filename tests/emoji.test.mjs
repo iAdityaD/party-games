@@ -48,5 +48,9 @@ for (const k of SET_ORDER) { const seen = new Set(); for (const p of SETS[k].lis
   assert.ok(!seen.has(p.t), 'duplicate ' + p.t);
   seen.add(p.t);
   assert.ok(p.e && p.c && p.y, 'incomplete ' + p.t);
+  assert.ok(p.v.length >= 1 && p.v.every((x) => x.e && (x.k === 'title' || x.k === 'story')), 'bad clue sets ' + p.t);
 } }
+// Extra clue sets must name real titles.
+import { EXTRA } from '../emoji/clues.js';
+for (const [k, m] of Object.entries(EXTRA)) for (const t of Object.keys(m)) assert.ok(SETS[k].list.some((p) => p.t === t), `clues.js: unknown ${k} title ${t}`);
 console.log('emoji tests passed');

@@ -4,7 +4,7 @@
 //   t  title (the answer shown on reveal)
 //   y  release year
 //   k  'title' = the emojis spell the title, 'story' = the emojis tell the plot
-//   e  the emojis
+//   e  the emojis (more clue sets per title live in clues.js; one is picked at random)
 //   c  a text clue, revealed as a hint (stars, director, a famous line)
 //   a  other accepted answers (short titles, other spellings, dubbed titles)
 //   f  1 if it is a well-known flop
@@ -12,6 +12,8 @@
 // Rule of thumb when writing these: every puzzle needs at least one emoji that
 // belongs to THAT film (an iconic scene, prop, line or a title pun). If the
 // emojis could fit three other famous films, rewrite them.
+
+import { EXTRA } from './clues.js';
 
 const m = (t, y, k, e, c, a = [], f = 0) => ({ t, y, k: k === 't' ? 'title' : 'story', e, c, a, f });
 
@@ -738,6 +740,108 @@ export const SETS = {
       m('Acharya', 2022, 's', '🛕🌳👊👨‍👦', 'Chiranjeevi and Ram Charan protect a temple town', ['aacharya'], 1),
       m('Agent', 2023, 't', '🕵️‍♂️', 'Akhil Akkineni as a wild spy', [], 1),
       m('Game Changer', 2025, 't', '🎮🔄', 'Ram Charan as an honest IAS officer, Shankar directs', ['gamechanger'], 1),
+      // Star filmographies: Mahesh Babu
+      m('Raja Kumarudu', 1999, 's', '🤴👦🇬🇧🌾💕', 'Mahesh Babu\'s debut as a hero, with Preity Zinta', ['rajakumarudu']),
+      m('Yuvaraju', 2000, 's', '👦🎓💕👧👧', 'Mahesh Babu with Simran and Sakshi Shivanand', ['yuva raju']),
+      m('Vamsi', 2000, 's', '👦💕👧🇦🇺🔫', 'Mahesh Babu and Namrata Shirodkar, shot in Australia'),
+      m('Takkari Donga', 2002, 's', '🤠🐎🔫🏜️💰', 'Mahesh Babu in a cowboy western', ['takkaridonga'], 1),
+      m('Bobby', 2002, 's', '👦💕👧👨‍👧😠', 'Mahesh Babu and Aarthi Agarwal', [], 1),
+      m('Nijam', 2003, 's', '👦👩🗣️⚖️💀', 'Mahesh Babu, Teja directs, a son avenges his honest father'),
+      m('Arjun', 2004, 's', '👦👧🛕🎓🔥', 'Mahesh Babu protects his twin sister in Madurai'),
+      m('Sainikudu', 2006, 's', '👦🗳️🏏💪👧', 'Mahesh Babu takes on a corrupt politician', [], 1),
+      m('Aagadu', 2014, 's', '👮‍♂️😎🌶️🍲💬', 'Mahesh Babu as a cop who never stops talking', [], 1),
+      // Prabhas
+      m('Eeswar', 2002, 's', '👦🔱🏘️💕👊', 'Prabhas\'s debut film', ['eshwar', 'eswar']),
+      m('Raghavendra', 2003, 's', '👦🛕🙏👊💔', 'Prabhas as a devout young man pushed to violence'),
+      m('Chakram', 2005, 's', '👦🎶🏥💔⭕', 'Prabhas, Krishna Vamsi directs, a man with little time left', ['chakkram']),
+      m('Pournami', 2006, 's', '💃🌕🛕👦🥁', 'Prabhas and Trisha, a dance at a temple on the full moon', ['pournima']),
+      m('Yogi', 2007, 's', '👦👩‍👦🏙️🔪😢', 'Prabhas searches the city for his mother'),
+      m('Munna', 2007, 's', '👦👨‍👦😡🔫🏙️', 'Prabhas takes revenge on his own father'),
+      m('Bujjigadu', 2008, 's', '👦🚬👧🏏🍵', 'Prabhas and Trisha, "Made in Chennai"', ['bujjigadu made in chennai']),
+      m('Billa', 2009, 's', '🕶️🔫💰🇲🇾🕴️', 'Prabhas as a gangster and his look-alike, in Malaysia'),
+      m('Ek Niranjan', 2009, 's', '👦🧒🏃‍♂️🔍👨‍👩‍👦', 'Prabhas, a bounty hunter searching for his parents'),
+      m('Rebel', 2012, 's', '👦🔥😡👨‍👦🌊', 'Prabhas, Raghava Lawrence directs', [], 1),
+      m('Adipurush', 2023, 's', '🏹🐒🌉👹👸', 'Prabhas as Raghava in a retelling of the Ramayana', [], 1),
+      m('The Raja Saab', 2026, 's', '🏚️👻👑👴👦', 'Prabhas in a horror comedy about a haunted mansion', ['raja saab', 'rajasaab']),
+      // Pawan Kalyan
+      m('Akkada Ammayi Ikkada Abbayi', 1996, 's', '👦👧🏠🏠💕', 'Pawan Kalyan\'s debut', ['akkada ammayi ikkada abbai']),
+      m('Gokulamlo Seeta', 1997, 's', '👦🍾👧💕🙏', 'Pawan Kalyan, a playboy changed by love', ['gokulamlo sita']),
+      m('Suswagatham', 1998, 's', '👦💌👧⏳💔', 'Pawan Kalyan waits for a girl who never says yes', ['susvagatham']),
+      m('Johnny', 2003, 's', '🥊👦👩💔🏥', 'Pawan Kalyan directs and stars as a kickboxer with a sick wife', ['jhonny'], 1),
+      m('Gudumba Shankar', 2004, 's', '👦🏃‍♂️👧🏡💰', 'Pawan Kalyan, a thief falls for a runaway bride', [], 1),
+      m('Bangaram', 2006, 's', '👦📰🎤🏚️💪', 'Pawan Kalyan as a TV journalist', [], 1),
+      m('Annavaram', 2006, 's', '👦👧🤗🏙️🔪', 'Pawan Kalyan protects his little sister in the city'),
+      m('Teen Maar', 2011, 's', '👦💕👴💕🕰️', 'Pawan Kalyan, a love story then and now (remake of Love Aaj Kal)', ['teenmaar'], 1),
+      m('Panjaa', 2011, 's', '🐅🔫👦🏙️🎯', 'Pawan Kalyan as a hitman in Kolkata', ['panja'], 1),
+      m('Cameraman Gangatho Rambabu', 2012, 's', '📷👩📺👦👊', 'Pawan Kalyan as a mechanic turned TV reporter', ['cameraman ganga tho rambabu']),
+      m('Gopala Gopala', 2015, 's', '🙏🛕🦚👨‍💼⚖️', 'Pawan Kalyan as Lord Krishna, Venkatesh sues God'),
+      m('Katamarayudu', 2017, 's', '👦👦👦👦🧔💕', 'Pawan Kalyan, an elder brother who hates love', ['katama rayudu']),
+      m('Bro', 2023, 's', '💀⏳👦🕰️🙏', 'Pawan Kalyan as Time, giving a dead man 90 more days'),
+      // Jr NTR
+      m('Ninnu Choodalani', 2001, 's', '👦💕👧👀🎶', 'Jr NTR\'s debut as a hero'),
+      m('Subbu', 2001, 's', '👦🧑‍🎓💕👧⚔️', 'Jr NTR, a college love story', []),
+      m('Allari Ramudu', 2002, 's', '👦😜👧🏡🤼‍♂️', 'Jr NTR as a mischievous village boy'),
+      m('Naaga', 2003, 's', '🐍👦🎓🗳️⚔️', 'Jr NTR as a student leader against politicians', ['naga'], 1),
+      m('Samba', 2004, 's', '👦🏫📚🔪🏘️', 'Jr NTR fights for free education in his village'),
+      m('Narasimhudu', 2005, 's', '🦁👦🔥🏘️⚔️', 'Jr NTR, B. Gopal directs', [], 1),
+      m('Ashok', 2006, 's', '👦🧑‍💻💕👧🔪', 'Jr NTR, Surender Reddy directs', [], 1),
+      m('Kantri', 2008, 's', '👦🏙️🔪🤵💰', 'Jr NTR as a street fighter in Hyderabad'),
+      m('Oosaravelli', 2011, 's', '🦎👦👧💔🔪', 'Jr NTR as a chameleon-like hitman, with Tamannaah', ['oosaravalli']),
+      m('Ramayya Vasthavayya', 2013, 's', '👦💕👧👧🔪', 'Jr NTR, Samantha and Shruti Haasan, Harish Shankar directs'),
+      m('Rabhasa', 2014, 's', '👦🔥💥👧💍', 'Jr NTR promises his mother to marry his cousin', [], 1),
+      m('War 2', 2025, 's', '🕵️‍♂️🕵️‍♂️💥🚁🇮🇳', 'Jr NTR vs Hrithik Roshan in the spy universe', ['war two']),
+      // Ram Charan
+      m('Toofan', 2013, 's', '👮‍♂️⛽🛢️🔫😠', 'Ram Charan as an angry cop vs an oil mafia (Zanjeer)', ['zanjeer', 'thoofan'], 1),
+      // Allu Arjun
+      m('Gangotri', 2003, 's', '👦👧🏔️💕💍', 'Allu Arjun\'s debut, K. Raghavendra Rao'),
+      m('Bunny', 2005, 's', '🐰👦🎓💰👧', 'Allu Arjun as a student who wants to marry a rich man\'s daughter'),
+      m('Happy', 2006, 's', '😊👦🍕👧🏃‍♀️', 'Allu Arjun, a pizza boy helps a girl escape a marriage'),
+      m('Badrinath', 2011, 's', '🗡️🛕🏔️👦👧', 'Allu Arjun as a warrior guarding the Badrinath temple'),
+      m('Iddarammayilatho', 2013, 's', '👦🎸👧👧🇪🇸', 'Allu Arjun, a guitarist in Barcelona between two girls', ['iddarammayilato']),
+      // Recent and active stars
+      m('Venky', 2004, 's', '🚆👦👦👦🔍', 'Ravi Teja and friends on a train full of chaos', ['venki']),
+      m('Dubai Seenu', 2007, 's', '✈️🇦🇪👦😜💰', 'Ravi Teja dreams of a job in Dubai', ['dubai srinu']),
+      m('Balupu', 2013, 's', '👦👨‍👦💥👧😎', 'Ravi Teja and Shruti Haasan, "Kaajal Chellivaa"'),
+      m('Raja the Great', 2017, 's', '🧑‍🦯👊👮‍♂️👧😎', 'Ravi Teja as a blind cop', ['raja the great']),
+      m('Kandireega', 2011, 's', '🐝👦💕👧👊', 'Ram Pothineni, a carefree guy who loves a fight', ['kandireegaa']),
+      m('Hello Guru Prema Kosame', 2018, 's', '👦🏢👧👨‍👧💕', 'Ram Pothineni falls for his friend\'s daughter', ['hello guru']),
+      m('Red', 2021, 's', '🔴👦👦🔪🕵️‍♂️', 'Ram Pothineni plays look-alike suspects in a murder'),
+      m('Skanda', 2023, 's', '👦💪🔥🗳️⚔️', 'Ram Pothineni, Boyapati Srinu directs', [], 1),
+      m('Double iSmart', 2024, 's', '🧠💾💾👦😜', 'Ram Pothineni gets another chip in his head', ['double ismart shankar'], 1),
+      m('Josh', 2009, 's', '🎓👦⚔️🎓🔥', 'Naga Chaitanya\'s debut, a fight between two colleges'),
+      m('Yevade Subramanyam', 2015, 's', '🏔️🎒👦👦🙏', 'Nani treks to Dudh Kosi in the Himalayas', ['yevade subramanyam']),
+      m('Krishnarjuna Yuddham', 2018, 's', '👦👦🎸🌾💕', 'Nani as a village boy and a rockstar in Prague'),
+      m('Tuck Jagadish', 2021, 's', '👔👦🏘️👨‍👩‍👧‍👦⚖️', 'Nani, a neatly tucked-in shirt and a family land feud'),
+      m('Supreme', 2016, 's', '🚕👦👦👴💰', 'Sai Dharam Tej as a taxi driver protecting a boy'),
+      m('Chitralahari', 2019, 's', '👦💔💡🚗🔄', 'Sai Dharam Tej, a man who keeps failing invents a safety device'),
+      m('Falaknuma Das', 2019, 's', '👦👊🏙️🍖🔪', 'Vishwak Sen in Old City Hyderabad (remake of Angamaly Diaries)'),
+      m('Gangs of Godavari', 2024, 's', '👦🌊🔪🗳️⛵', 'Vishwak Sen as a rowdy turned politician'),
+      m('Miss Shetty Mr Polishetty', 2023, 's', '👩‍🍳🎤👦👶🧪', 'Anushka and Naveen Polishetty, a chef wants a baby without marriage', ['miss shetty mr. polishetty']),
+      m('SR Kalyanamandapam', 2021, 's', '💒👦👨‍👦💸🎉', 'Kiran Abbavaram saves his father\'s wedding hall', ['sr kalyana mandapam']),
+      m('Mallesham', 2019, 's', '🧵👦⚙️👩💡', 'Priyadarshi invents a machine for his mother\'s weaving'),
+      m('Om Bheem Bush', 2024, 's', '👻🧪👦👦👦', 'Sree Vishnu and friends pretend to be ghost hunters'),
+      m('World Famous Lover', 2020, 's', '✍️👦💔👧👧', 'Vijay Deverakonda, a writer and four love stories', [], 1),
+      // Famous dubbed hits in Telugu
+      m('Bichagadu', 2016, 's', '🙏👦💰👩‍🦳🥣', 'Vijay Antony, a rich man lives as a beggar for 48 days to save his mother', ['bichagaadu', 'pichaikkaran']),
+      m('Sivaji', 2007, 's', '💰🇺🇸🏫🏥⚫', 'Rajinikanth, a rich NRI fighting black money', ['sivaji the boss', 'shivaji']),
+      m('Muthu', 1995, 's', '🐎🎎🎶🇯🇵', 'Rajinikanth, "Thillana Thillana"'),
+      m('Basha', 1995, 's', '🛺👑🕴️🤫', 'Rajinikanth, an auto driver with a Bombay don past', ['baasha', 'baashha']),
+      m('Roja', 1992, 's', '🌹👩🏔️⛓️🇮🇳', 'Mani Ratnam, A.R. Rahman\'s first film'),
+      m('Bombay', 1995, 's', '💑🛕🕌🌆👦👦', 'Mani Ratnam, "Uriki Uttarana"'),
+      m('Prema Desam', 1996, 's', '👦👦💕👧🎓', 'Two best friends love the same girl, "Musthafa Musthafa"', ['premadesam', 'kadhal desam']),
+      m('Premikudu', 1994, 's', '💃🕺👦💕👧', 'Prabhu Deva, "Mukkala Mukkabula"', ['kadhalan']),
+      m('Jeans', 1998, 's', '👖👦👦👧👧🗽', 'Aishwarya Rai, twins marry twins, Shankar directs'),
+      m('Sakhi', 2000, 's', '🚆💕💍🤫🏥', 'Madhavan and Shalini marry secretly (Alaipayuthey)', ['alaipayuthey']),
+      m('Nayakudu', 1987, 's', '👦🌊🏙️👑🕊️', 'Kamal Haasan as a Bombay don (Nayakan)', ['nayakan', 'nayagan']),
+      m('Leo', 2023, 's', '☕🐺🏔️🍫', 'Vijay runs a café and fights a hyena'),
+      m('Master', 2021, 's', '🍺🧑‍🏫🏚️👦', 'Vijay as a drunk professor vs Vijay Sethupathi'),
+      m('Vaarasudu', 2023, 's', '👨‍👦👦👦🏢🎶', 'Vijay comes home to run the family business (Varisu)', ['varisu', 'varasudu']),
+      m('Kanchana', 2011, 's', '👻🥻💅👊', 'Raghava Lawrence, a scaredy-cat possessed by a ghost'),
+      m('Kantara: Chapter 1', 2025, 's', '🐗🔥🌳👑⚔️', 'Rishab Shetty, the legend before Kantara', ['kantara chapter 1', 'kantara 2', 'kantara a legend chapter 1']),
+      m('Animal', 2023, 's', '👨‍👦🪓🩸💔🔫', 'Ranbir Kapoor, Sandeep Reddy Vanga directs'),
+      m('Dangal', 2016, 's', '👨‍👧‍👧🤼‍♀️🥇✂️', 'Aamir Khan trains his daughters in wrestling'),
+      m('Jawan', 2023, 's', '👨‍🦲🚆🩹👩‍👩‍👧‍👧💰', 'Shah Rukh Khan, Atlee directs'),
+      m('Ponniyin Selvan: I', 2022, 's', '👑🌊🛶⚔️🐅', 'Mani Ratnam\'s Chola epic', ['ponniyin selvan', 'ps1', 'ps 1', 'ponniyin selvan 1']),
     ],
   },
 
@@ -854,7 +958,8 @@ export const SETS = {
   },
   anime: {
     name: 'Anime', icon: '🍥', lang: 'English titles', noun: 'anime',
-    // Titles as English-speaking fans know them, kept to 1 to 4 words. Japanese
+    // Only shows and films that are big in India (TV reruns, Netflix, Crunchyroll hits),
+    // under the titles Indian fans use, kept to 1 to 4 words. Japanese
     // names sit in the alternates so they count too, but nobody has to know them.
     list: [
       m('Naruto', 2002, 's', '🍥🦊🥷🍜🍃', 'A loud ninja with a nine-tailed fox sealed inside him, "Believe it!"', ['naruto shippuden']),
@@ -869,34 +974,20 @@ export const SETS = {
       m('Spirited Away', 2001, 's', '👧🐷🐷🛁🐉👻', 'Studio Ghibli: Chihiro\'s parents turn into pigs at a bathhouse for spirits'),
       m('My Neighbor Totoro', 1988, 's', '🌳🐻🚌🐱☔', 'Studio Ghibli: a catbus and a big furry forest spirit at a rainy bus stop', ['totoro', 'my neighbour totoro']),
       m("Howl's Moving Castle", 2004, 's', '🏰🦵🔥👵🧙‍♂️', 'Studio Ghibli: Sophie is cursed to be old, and Calcifer the fire demon', ['howls moving castle', 'moving castle']),
-      m('Princess Mononoke', 1997, 's', '👸🐺🌲🦌🏹', 'Studio Ghibli: a wolf girl fights to save the forest spirits', ['mononoke']),
-      m("Kiki's Delivery Service", 1989, 's', '🧙‍♀️🧹🐈‍⬛📦🥖', 'Studio Ghibli: a young witch flies deliveries with her black cat Jiji', ['kikis delivery service']),
-      m('Ponyo', 2008, 's', '🐠👧🌊🍖🚢', 'Studio Ghibli: a goldfish girl who loves ham', ['ponyo on the cliff by the sea']),
-      m('Castle in the Sky', 1986, 's', '🏰☁️💎👧✈️', 'Studio Ghibli: Sheeta\'s glowing crystal and the floating city Laputa', ['laputa', 'laputa castle in the sky']),
-      m('Arrietty', 2010, 's', '👧🤏🏠🧷🍬', 'Studio Ghibli: a tiny girl borrows sugar and a pin from the humans upstairs', ['the secret world of arrietty', 'secret world of arrietty']),
       m('Grave of the Fireflies', 1988, 's', '👦👧✨🪲🍬💣', 'Studio Ghibli: two siblings in wartime Japan and a tin of fruit drops'),
       m('Your Name', 2016, 's', '☄️👦🔄👧🪢🌆', 'A boy and a girl swap bodies, and a comet splits in two', ['kimi no na wa']),
       m('Weathering with You', 2019, 's', '👧🙏☀️🌧️🌆', 'A girl who can make the sun shine over rainy Tokyo', ['weathering with u']),
       m('Suzume', 2022, 's', '👧🚪🪑🐱🌏', 'A girl and a talking three-legged chair close doors that bring disasters', ['suzume no tojimari']),
       m('A Silent Voice', 2016, 's', '🤟👧👦🏫🌉', 'A former bully seeks forgiveness from the deaf girl he hurt', ['silent voice']),
-      m('Wolf Children', 2012, 's', '🐺👩👧👦🌾', 'A mother raises two kids who can turn into wolves'),
-      m('Akira', 1988, 's', '🏍️🔴🌆💥🧠', 'Kaneda\'s red motorbike in Neo-Tokyo'),
-      m('Ghost in the Shell', 1995, 's', '👩🤖🧠🌐🔫', 'Major Kusanagi, a cyborg cop hunting a hacker', ['ghost in shell']),
-      m('Perfect Blue', 1997, 's', '🎤👩🪞🔪💙', 'Satoshi Kon: a pop idol turned actress loses her grip on reality'),
-      m('Cowboy Bebop', 1998, 's', '🤠🚀🎷🐕💰', 'Space bounty hunters, jazz, and "See you, space cowboy"', ['bebop']),
-      m('Neon Genesis Evangelion', 1995, 's', '👦🤖🟣😰👼', 'Shinji, a teen pilot forced into a giant purple robot', ['evangelion', 'eva']),
-      m('Sailor Moon', 1992, 't', '⛵🌙', 'Usagi fights evil "in the name of the Moon"'),
       m('Hunter x Hunter', 1999, 's', '👦🎣👦⚡🃏', 'Gon with his fishing rod, Killua, and the card-loving Hisoka', ['hunter hunter', 'hxh', 'hunter × hunter']),
       m('Bleach', 2004, 's', '👦🍊🗡️💀👻', 'Ichigo, a teen with orange hair, becomes a Soul Reaper'),
       m('One Punch Man', 2015, 't', '1️⃣👊👨‍🦲', 'Saitama, a bald hero who wins every fight with one punch', ['onepunch man', 'one punchman', 'opm']),
       m('Tokyo Ghoul', 2014, 's', '🗼🧟‍♂️👁️☕🎭', 'Kaneki becomes half ghoul and hides at a coffee shop'),
       m('Sword Art Online', 2012, 's', '🥽🎮⚔️🏰💀', 'Players trapped in a VR game where dying in the game is real', ['sao']),
-      m('Mob Psycho 100', 2016, 's', '👦🔮🥄💯💥', 'A shy psychic boy works for a con-man named Reigen', ['mob psycho']),
       m('Spy x Family', 2022, 's', '🕵️‍♂️👧🥜🗡️🐕', 'A spy, an assassin and Anya the mind reader, who loves peanuts', ['spy family', 'spy × family', 'spyxfamily']),
       m('Chainsaw Man', 2022, 's', '🪚👦🐶😈🩸', 'Denji and Pochita, his chainsaw devil dog', ['chainsawman']),
       m('Tokyo Revengers', 2021, 's', '🗼🏍️⏪👊💔', 'Takemichi travels back in time to save his girlfriend from a gang'),
       m('Black Clover', 2017, 's', '🍀📕⚔️👦😈', 'Asta, a boy with no magic, wants to be Wizard King'),
-      m('Fairy Tail', 2009, 's', '🧚🐉🔥🐱🍻', 'Natsu the fire dragon slayer and Happy the flying blue cat', ['fairytail']),
       m('Blue Lock', 2022, 't', '🔵🔒⚽', 'A prison-like camp to find Japan\'s most selfish striker', ['bluelock']),
       m('Doraemon', 1979, 's', '🐱🤖🔵👖🚪', 'A robot cat from the future with a magic pocket and the Anywhere Door'),
       m('Shinchan', 1992, 's', '👦🍑💃🐕🍪', 'A cheeky five-year-old with his little white dog Shiro', ['shin chan', 'crayon shin chan', 'crayon shinchan']),
@@ -905,39 +996,18 @@ export const SETS = {
       m('Beyblade', 2001, 's', '🌀⚔️🐉🏟️💥', '"3, 2, 1, Let it rip!"', ['bayblade', 'beyblade burst']),
       m('Yu-Gi-Oh!', 2000, 's', '👦🔺👁️🃏🐉', '"It\'s time to duel!" with the Millennium Puzzle', ['yugioh', 'yu gi oh']),
       m('Digimon', 1999, 's', '📟🦖🧒🥚🌐', 'Kids and their digital monster partners', ['digimon adventure']),
-      m('Hamtaro', 2000, 's', '🐹🌻🎀👧', 'A tiny hamster who loves sunflower seeds', ['hamutaro']),
-      m('Astro Boy', 1963, 's', '👦🤖🚀👢', 'Osamu Tezuka\'s robot boy with rocket boots', ['astroboy']),
-      m('Speed Racer', 1967, 's', '🏎️🐵🥷🏁', 'The Mach 5 car and Chim-Chim the monkey'),
-      m('Captain Tsubasa', 1983, 's', '⚽👦🔟🏆🇯🇵', 'A boy who dreams of winning the World Cup for Japan', ['tsubasa']),
-      m('Slam Dunk', 1993, 's', '🏀👦🟥🙋‍♀️💪', 'Sakuragi, a red-haired delinquent, joins basketball to impress a girl', ['slamdunk']),
-      m("Kuroko's Basketball", 2012, 's', '🏀👻👦🌈', 'A player so invisible he passes unseen, and the Generation of Miracles', ['kurokos basketball', 'kuroko no basket', 'kuroko']),
-      m('Vinland Saga', 2019, 's', '👦🪓⛵⚔️🌾', 'Thorfinn, a young Viking out for revenge, who later wants to farm'),
       m('Solo Leveling', 2024, 's', '🚪🗡️📈👤👥', 'The weakest hunter levels up alone, "Arise"'),
-      m('The Promised Neverland', 2019, 's', '🏠👧👦🔢🏃‍♀️👹', 'Orphans find out their happy home is a farm for demons', ['promised neverland']),
       m('Dr. Stone', 2019, 's', '🗿🧪👨‍🔬🔬🌋', 'Senku rebuilds civilization with science after everyone turns to stone', ['doctor stone', 'dr stone']),
-      m('Fire Force', 2019, 's', '🔥🚒👟😈', 'Shinra, a firefighter with flaming feet and a devil\'s grin'),
-      m('Assassination Classroom', 2015, 's', '🐙🏫🔫🌙🎓', 'Students must kill their yellow octopus teacher who blew up the Moon'),
-      m('Your Lie in April', 2014, 's', '🎹👦🎻👧🌸😢', 'A pianist who can\'t hear his own notes meets a free-spirited violinist'),
-      m('Violet Evergarden', 2018, 's', '👧🦾✍️💌🪖', 'A former child soldier writes letters for other people', ['violet']),
-      m('Parasyte', 2014, 's', '👦✋👁️🐛🩸', 'An alien parasite takes over a boy\'s right hand and calls itself Migi', ['parasyte the maxim', 'parasite']),
-      m('Berserk', 1997, 's', '🗡️⚫🦅👁️🩸', 'Guts and his enormous sword'),
-      m("JoJo's Bizarre Adventure", 2012, 's', '💪⭐👊🧛‍♂️👻', 'Stands, wild poses and "Ora ora ora!"', ['jojo', 'jojos bizarre adventure', 'jojos']),
-      m('Kaiju No. 8', 2024, 's', '🦖8️⃣🧹👨', 'Kafka cleans up after monsters, then becomes one', ['kaiju no 8', 'kaiju number 8', 'kaiju 8']),
-      m('Mashle', 2023, 's', '🪄💪👦🧁', 'A boy with no magic punches his way through magic school, and loves cream puffs', ['mashle magic and muscles']),
-      m('Erased', 2016, 's', '⏪👦❄️📒🔍', 'Satoru goes back to 1988 to stop a kidnapping'),
-      m('Made in Abyss', 2017, 's', '🕳️👧🤖⬇️🌀', 'A girl and a robot boy climb down a giant, deadly pit'),
       m('The Seven Deadly Sins', 2014, 's', '7️⃣☠️🗡️🐷👑', 'Meliodas, his talking pig Hawk, and a knight band framed for treason', ['seven deadly sins', '7 deadly sins', 'nanatsu no taizai']),
-      m('Black Butler', 2008, 's', '🎩🤵😈👁️🫖', 'A demon butler serves the young Earl Ciel', ['kuroshitsuji']),
-      m('Food Wars', 2015, 's', '🍳👨‍🍳🏫🔥😋', 'Soma battles at a cutthroat cooking school', ['shokugeki no soma', 'food wars shokugeki no soma']),
-      m('Fruits Basket', 2001, 't', '🍓🍎🧺', 'The Sohma family turn into zodiac animals when hugged', ['fruit basket']),
-      m('Cells at Work', 2018, 's', '🔴🩸⚪🦠🧫', 'Red and white blood cells on the job inside the human body', ['cells at work!']),
-      m('Trigun', 1998, 's', '🔫🧥🔴🍩🌵', 'Vash the Stampede, a gunman in a red coat with a huge bounty'),
-      m('Tower of God', 2020, 's', '🗼👦⬆️⭐👧', 'Bam climbs a deadly tower to find Rachel'),
-      m('The Apothecary Diaries', 2023, 's', '👩🧪🏯☠️🌿', 'Maomao, a palace maid who solves mysteries with poison', ['apothecary diaries']),
-      m('Overlord', 2015, 's', '🎮💀👑🏰🧙‍♂️', 'A gamer gets stuck in his game as a skeleton sorcerer king'),
-      m('Mobile Suit Gundam', 1979, 's', '🤖🚀⚔️👦🔴', 'Amuro pilots the RX-78-2 robot against the Red Comet', ['gundam']),
+      m('Perman', 1983, 's', '🦸‍♂️🐵🧢🧥✈️', 'A boy gets a cape and a helmet that make him a superhero (on Hungama)', ['pa-man', 'paman']),
     ],
   },
 };
 
 export const SET_ORDER = ['hollywood', 'hindi', 'telugu', 'tamil', 'malayalam', 'kannada', 'anime'];
+
+// Extra emoji clue sets per title live in clues.js. Every puzzle gets v: a list of
+// { k, e } clue sets, its own first; the game picks one at random each time.
+for (const [key, set] of Object.entries(SETS)) for (const p of set.list) {
+  p.v = [{ k: p.k, e: p.e }, ...((EXTRA[key] || {})[p.t] || []).map((x) => x.startsWith('t:') ? { k: 'title', e: x.slice(2) } : { k: 'story', e: x })];
+}
