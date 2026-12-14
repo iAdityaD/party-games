@@ -208,4 +208,31 @@ const three = () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', 
   assert.deepEqual([...seen].sort(), [1, 2, 3, 4, 5, 6]);
 }
 
+// A 6 rolls again; a third 6 in a row doesn't count and the turn passes.
+{
+  const g = E.newGame(two());
+  g.turn = 0;
+  g.players[0].pos = 40; g.players[1].pos = 40;
+  let r = E.apply(g, 'a', { type: 'roll' }, always(6));
+  assert.equal(g.turn, 0, 'first 6 rolls again');
+  assert.equal(g.phase, 'roll');
+  assert.ok(r.ev.steps.some((x) => x.t === 'note' && /roll again/.test(x.text)));
+  const after1 = g.players[0].pos;
+  r = E.apply(g, 'a', { type: 'roll' }, always(6));
+  assert.equal(g.turn, 0, 'second 6 rolls again');
+  const after2 = g.players[0].pos;
+  assert.notEqual(after2, after1);
+  r = E.apply(g, 'a', { type: 'roll' }, always(6));
+  assert.equal(r.ev.voided, true);
+  assert.equal(g.players[0].pos, after2, 'third 6 does not move');
+  assert.equal(g.turn, 1, 'turn passes after the third 6');
+  assert.equal(g.sixes, 0);
+  // a 6 then a lower roll ends the turn and resets the count
+  E.apply(g, 'b', { type: 'roll' }, always(6));
+  assert.equal(g.turn, 1);
+  E.apply(g, 'b', { type: 'roll' }, always(2));
+  assert.equal(g.turn, 0);
+  assert.equal(g.sixes, 0);
+}
+
 console.log('snakes: all tests passed');

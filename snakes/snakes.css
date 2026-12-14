@@ -86,7 +86,7 @@ svg.board .blabel { font-family: var(--display); }
 #slTokens { z-index: 2; }
 #slFx { z-index: 3; }
 .tok { position: absolute; left: 0; top: 0; width: var(--tks); height: var(--tks); will-change: transform; }
-.tok .pin { position: absolute; inset: 0; transform-origin: 50% 92%; }
+.tok .pin { position: absolute; inset: 0; transform-origin: 50% 92%; will-change: transform; }
 .tok .pin svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 0 #0005); }
 .tok.me .pin svg { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 2px 0 #0005); }
 .fx { position: absolute; pointer-events: none; will-change: transform, opacity; }

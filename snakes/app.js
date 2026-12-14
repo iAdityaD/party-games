@@ -11,6 +11,7 @@ const PASS_KEY = 'pg_pass_names';
 const BOT_NAMES = ['Ziggy', 'Pip', 'Coco', 'Rex', 'Lulu', 'Milo', 'Nova', 'Bingo', 'Tara', 'Dash'];
 const RULES_COMMON = `
   <li>Tap the die to roll and move that many spaces. The first to reach the finish wins.</li>
+  <li>Roll a <b>6</b> and you roll again. Roll a <b>third 6 in a row</b> and that roll doesn't count: you stay put and the turn passes.</li>
   <li><b>Exact roll</b> (a room setting, on by default): you need the exact number to land on the finish. A roll that goes past it leaves you where you are.</li>
   <li>You have <b>20 seconds</b> to roll or pick. If time runs out, the game does it for you.</li>
   <li>Tap <b>🤖 Auto</b> under the die to let a bot play for you. Tap it again to take back control.</li>`;
@@ -565,7 +566,7 @@ function renderGame(v) {
     if (fresh.length) {
       const gap = fresh[0].n !== S.lastEvN + 1;
       S.lastEvN = fresh.at(-1).n;
-      if (gap || document.hidden || S.qLen > 3) { S.skip = true; enqueue(async () => {}); }
+      if (gap || document.hidden || S.qLen > 3) { S.skip = true; stopAnims(); enqueue(async () => {}); }
       else for (const ev of fresh) enqueue(() => animateEvent(ev));
     }
   }
@@ -752,8 +753,18 @@ function draw(pi) {
   const s = b.st[pi], el = b.els[pi];
   if (!el || !b.k) return;
   const k = b.k, size = b.size;
-  el.style.transform = `translate3d(${(s.x * k - size / 2).toFixed(1)}px, ${(s.y * k - size * 0.92).toFixed(1)}px, 0)`;
-  el._pin.style.transform = `translateY(${(-s.lift * k).toFixed(1)}px) rotate(${s.rot.toFixed(1)}deg) scale(${s.sc.toFixed(3)}, ${(s.sc * s.sy).toFixed(3)})`;
+  const o = `translate3d(${(s.x * k - size / 2).toFixed(1)}px, ${(s.y * k - size * 0.92).toFixed(1)}px, 0)`;
+  const p = `translateY(${(-s.lift * k).toFixed(1)}px) rotate(${s.rot.toFixed(1)}deg) scale(${s.sc.toFixed(3)}, ${(s.sc * s.sy).toFixed(3)})`;
+  if (S.rec) {
+    // A tween is being sampled: record this frame instead of painting it.
+    const list = S.rec.get(pi) || [];
+    if (list.length && list[list.length - 1].offset === S.recT) list.pop();
+    list.push({ offset: S.recT, o, p, op: s.op });
+    S.rec.set(pi, list);
+    return;
+  }
+  el.style.transform = o;
+  el._pin.style.transform = p;
   if (el._o !== s.op) { el._o = s.op; el.style.opacity = s.op; }
 }
 
@@ -818,22 +829,35 @@ function settle() {
 
 // ---------- animation helpers ----------
 const easeIO = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+/**
+ * Animate tokens on the GPU. fn(e) moves tokens and calls draw(); instead of running it every
+ * frame on the main thread, it is sampled up front into keyframes that the compositor plays.
+ */
+const liveAnims = new Set();
+function stopAnims() { for (const a of [...liveAnims]) a.finish(); }
+function gpuAnim(el, frames, ms) {
+  for (const a of el._anims || []) a.cancel();
+  const a = el.animate(frames, { duration: ms, easing: 'linear' });
+  el._anims = [a];
+  liveAnims.add(a);
+  return a.finished.catch(() => {}).finally(() => liveAnims.delete(a));
+}
 function tween(ms, fn, ease = easeIO) {
-  return new Promise((res) => {
-    if (reduceMotion || S.skip || ms <= 0) { fn(1); res(); return; }
-    const t0 = performance.now();
-    let done = false;
-    const fin = () => { if (done) return; done = true; fn(1); res(); };
-    const step = (now) => {
-      if (done) return;
-      if (S.skip) return fin();
-      const t = Math.max(0, Math.min(1, (now - t0) / ms));
-      fn(ease(t));
-      if (t < 1) requestAnimationFrame(step); else fin();
-    };
-    requestAnimationFrame(step);
-    setTimeout(fin, ms + 600); // never hang if frames stop (hidden tab)
-  });
+  if (reduceMotion || S.skip || ms <= 0 || !S.board?.k) { fn(1); return Promise.resolve(); }
+  const n = Math.max(2, Math.min(120, Math.round(ms / 16)));
+  const rec = new Map();
+  S.rec = rec;
+  try { for (let i = 0; i <= n; i++) { S.recT = i / n; fn(ease(i / n)); } } finally { S.rec = null; }
+  const runs = [];
+  for (const [pi, frames] of rec) {
+    const el = S.board.els[pi];
+    if (!el) continue;
+    draw(pi); // the resting style is the end state; the animation plays over it
+    el._o = frames[frames.length - 1].op;
+    runs.push(gpuAnim(el, frames.map((f) => ({ offset: f.offset, transform: f.o, opacity: f.op })), ms));
+    runs.push(gpuAnim(el._pin, frames.map((f) => ({ offset: f.offset, transform: f.p })), ms));
+  }
+  return Promise.race([Promise.all(runs), wait(ms + 600)]); // never hang if a tab stops animating
 }
 const wait = (ms) => (reduceMotion || S.skip ? Promise.resolve() : sleep(ms));
 
@@ -1257,7 +1281,7 @@ document.addEventListener('input', (e) => {
   const pi = e.target.dataset?.passName;
   if (pi != null) { S.passNames[Number(pi)] = e.target.value.slice(0, 16); localStorage.setItem(PASS_KEY, JSON.stringify(S.passNames)); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && S.qLen) S.skip = true; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.qLen) { S.skip = true; stopAnims(); } });
 window.addEventListener('beforeunload', (e) => { if (S.mode === 'host' && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- boot ----------
