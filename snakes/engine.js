@@ -1,4 +1,4 @@
-// Dice race rules engine (Snakes & Ladders and the adventure boards). Pure state, no DOM.
+// Dice race rules engine (Dice Quest: Classic snakes and ladders plus the adventure boards). Pure state, no DOM.
 //
 // Every board is a track of spaces 1..size. You roll one die and move that
 // many spaces; the first to reach the last space wins. What you land on can
@@ -18,7 +18,7 @@ export const MAX_PLAYERS = 8;
 export const TURN_MS = 20000;
 export const STEP_MS = 190;
 export const JUMP_MS = 950;
-export const CARD_MS = 2800;
+export const CARD_MS = 3900; // the card pops up for 3 seconds before anything moves
 export const COLORS = ['#e63946', '#2f6fdf', '#2a9d4b', '#f4b400', '#8e44ad', '#ff7a1a', '#0fb5c4', '#ff4fa3'];
 export const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Yellow', 'Purple', 'Orange', 'Teal', 'Pink'];
 
@@ -107,7 +107,7 @@ export function animMs(g, ev) {
   if (ev.kind === 'skip') return g.fast ? 600 : 1400;
   let ms = ev.d ? (g.fast ? 350 : 950) : 150;
   for (const s of ev.steps || []) {
-    if (g.fast) { ms += s.t === 'card' ? 1800 : s.t === 'rolls' ? 1000 : 280; continue; }
+    if (g.fast) { ms += s.t === 'card' ? CARD_MS : s.t === 'rolls' ? 1000 : 280; continue; }
     if (s.t === 'walk') ms += Math.abs(s.to - s.from) * STEP_MS + 80;
     else if (s.t === 'jump') ms += JUMP_MS + 350;
     else if (s.t === 'card') ms += CARD_MS;
