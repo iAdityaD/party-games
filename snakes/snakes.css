@@ -153,3 +153,66 @@ svg.board .blabel { font-family: var(--display); }
   .helpbtn, #mutebtn, #animbtn { width: 34px; height: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { .hp, .diebtn.can .diehalo, .diebtn.can .tap, .diebtn.wait .diehop { animation: none !important; } }
+
+/* ---------- board themes ---------- */
+body[data-board=wildwood] { background: radial-gradient(900px 500px at 50% -10%, #f2c94c22 0%, transparent 60%), radial-gradient(circle at 30% 20%, #ffffff06 0 3px, transparent 4px) 0 0 / 52px 52px, linear-gradient(180deg, #1c4a22, #0c2612); }
+body[data-board=starfall] { --bg2: #161a44; --panel: #1b2054; --line: #34408c; --muted: #b9c2f0; --gold: #ffd166;
+  background: radial-gradient(900px 500px at 50% -10%, #5ff2ff1c 0%, transparent 60%), radial-gradient(circle, #ffffffaa 0 1px, transparent 1.5px) 0 0 / 71px 67px, radial-gradient(circle, #ffffff66 0 1px, transparent 1.5px) 30px 20px / 43px 53px, linear-gradient(180deg, #121641, #05071c); }
+body[data-board=starfall] .panel { background: linear-gradient(180deg, #1e245c, #151a46); border-color: #34408c; }
+body[data-board=starfall] .field { background: #0d1036; border-color: #34408c; }
+body[data-board=starfall] .pchip .tag { background: #0d1036; }
+.b-wildwood .boardwrap { box-shadow: 0 0 0 5px #5a3e1d, 0 0 0 9px #3e2a12, 0 14px 30px #000a; }
+.b-starfall .boardwrap { box-shadow: 0 0 0 4px #34408c, 0 0 0 8px #1b2054, 0 0 40px #5ff2ff33, 0 14px 30px #000a; }
+svg.board .stx { font-family: var(--font); }
+
+/* ---------- board picker ---------- */
+.boardpick { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.bpick { appearance: none; cursor: pointer; text-align: left; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 10px 12px; border-radius: 14px; color: #fff;
+  border: 2px solid #ffffff22; box-shadow: 0 4px 0 #0007; font: inherit; transition: transform .1s, box-shadow .15s; min-height: 64px; }
+.bpick .em { grid-row: 1 / 3; font-size: 28px; }
+.bpick b { font-family: var(--display); font-weight: 400; font-size: 15px; line-height: 1.1; }
+.bpick small { font-size: 12px; opacity: .85; line-height: 1.25; }
+.bpick:disabled { cursor: default; opacity: .55; }
+.bpick.on, .bpick.on:disabled { opacity: 1; border-color: #fff6c9; box-shadow: 0 4px 0 #0007, 0 0 0 3px #ffd23f, 0 0 18px #ffd23f66; transform: translateY(-1px); }
+.bpick:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #0007; }
+.bp-classic { background: linear-gradient(135deg, #e8743a, #c2452d); }
+.bp-wildwood { background: linear-gradient(135deg, #3d8a47, #1f5d27); }
+.bp-starfall { background: linear-gradient(135deg, #3a4bb8, #1d2466); }
+
+/* ---------- card in the middle of the board ---------- */
+.cardbox { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35em; text-align: center; padding: .6em .8em; pointer-events: none; will-change: transform; transform-style: preserve-3d; }
+.cardbox .ch { font-family: var(--display); font-weight: 400; font-size: 1.05em; line-height: 1.1; }
+.cardbox .ct { font-weight: 800; font-size: .95em; line-height: 1.25; }
+.cardbox.stone { color: #3a2e1c; }
+.cardbox.stone .ch { color: #2c3b1f; }
+.cardbox.mission { background: #fff8e1; border: .3em solid #ffd166; border-radius: .8em; color: #1c1c3a; box-shadow: 0 .4em 1em #0008; }
+.cardbox.mission .ch { color: #2b2f7a; }
+.cardbox.glow { box-shadow: 0 0 0 .25em var(--pc, #ffd23f), 0 0 2em color-mix(in srgb, var(--pc, #ffd23f) 70%, transparent); border-radius: .8em; }
+
+/* ---------- picks ---------- */
+.choice { width: 100%; max-width: 640px; padding: 10px 12px 12px; border-radius: 18px; background: linear-gradient(180deg, #fff8e1, #ffeab0); color: #2a1c05; border: 3px solid #ffd23f; box-shadow: 0 8px 24px #000a; }
+.choice .cprompt { font-family: var(--display); font-size: 15px; margin-bottom: 8px; text-align: center; }
+.copts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.copt { appearance: none; cursor: pointer; font: inherit; color: inherit; border-radius: 14px; border: 2px solid #2a1c0533; background: #fff; box-shadow: 0 4px 0 #2a1c0533; transition: transform .1s; }
+.copt:active { transform: translateY(3px); box-shadow: 0 1px 0 #2a1c0533; }
+.copt.who { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-color: var(--pc); text-align: left; }
+.copt.who span { display: flex; flex-direction: column; }
+.copt.who small { font-size: 11px; opacity: .7; }
+.copt.card { flex: 1 1 200px; max-width: 280px; padding: 12px; font-weight: 800; font-size: 14px; line-height: 1.3; }
+.copt.card.stone { background: #cfc6ad; border-color: #6f6a5f; }
+.copt.card.mission { background: #fff8e1; border-color: #ffd166; color: #1c1c3a; }
+.copt.num { width: 56px; height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.copt.num b { font-size: 14px; }
+.minidie { width: 26px; height: 26px; border-radius: 6px; background: #fff; border: 2px solid #2a1c05; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 2px; }
+.minidie i { width: 4px; height: 4px; border-radius: 50%; place-self: center; }
+.minidie i.on { background: #2a1c05; }
+.modtag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #ffd23f; color: #2a1c05; margin-left: 4px; vertical-align: 1px; }
+.pchip .bdg { margin-left: 4px; font-style: normal; }
+.pchip .bdg i { font-style: normal; font-size: 10px; }
+
+/* ---------- effects ---------- */
+.fx.ringfx { border: 3px solid; border-radius: 50%; }
+.fx.net { border-radius: 50%; background: repeating-linear-gradient(45deg, #e9dcb8 0 2px, transparent 2px 9px), repeating-linear-gradient(-45deg, #e9dcb8 0 2px, transparent 2px 9px); -webkit-mask: radial-gradient(circle, #000 55%, transparent 70%); mask: radial-gradient(circle, #000 55%, transparent 70%); }
+.fx.vortex { border-radius: 50%; background: conic-gradient(from 0deg, transparent, #c77dff, #fff, transparent 40%, #5ff2ff, transparent 70%, #c77dff, transparent); -webkit-mask: radial-gradient(circle, transparent 18%, #000 24%, #000 60%, transparent 70%); mask: radial-gradient(circle, transparent 18%, #000 24%, #000 60%, transparent 70%); }
+.fx.meteor { border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6c9, #ffb34a 40%, #ff5a4a 70%, transparent 72%); box-shadow: 0 0 20px #ff8a3c; }
+@media (min-width: 900px) and (min-height: 600px) { .choice { grid-column: 2; grid-row: 3; align-self: start; } .screen.game { grid-template-rows: auto auto 1fr; } .boardwrap { grid-row: 1 / 4; } }

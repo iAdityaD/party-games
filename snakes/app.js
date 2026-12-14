@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { boardSvg, pawnSvg } from './board.js';
+import { boardSvg, pawnSvg, cardBox, arc, BEND } from './board.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
@@ -8,16 +8,19 @@ import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 const GAME = 'snakes';
 const NAME_KEY = 'pg_name';
 const BOT_NAMES = ['Ziggy', 'Pip', 'Coco', 'Rex', 'Lulu', 'Milo', 'Nova', 'Bingo', 'Tara', 'Dash'];
-const RULES_HTML = `<ul>
-  <li>Everyone starts on square <b>1</b>. Be the first to reach <b>100</b>.</li>
-  <li>Tap the die to roll, and your token moves that many squares along the numbers, zig-zagging up the board.</li>
-  <li>Land on the foot of a <b>ladder</b> and you climb to its top.</li>
-  <li>Land on a <b>snake's head</b> and you slide down to its tail.</li>
-  <li><b>Exact roll</b> (a room setting, on by default): you need the exact number to land on 100. A roll that goes past it leaves you where you are. With it off, any roll that reaches 100 wins.</li>
-  <li>Any number of tokens can share a square.</li>
-  <li>You have <b>20 seconds</b> to roll. If time runs out, the game rolls for you.</li>
-  <li>Tap <b>🤖 Auto</b> under the die to let a bot roll for you. Tap it again to take back control.</li>
-</ul>`;
+const RULES_COMMON = `
+  <li>Tap the die to roll and move that many spaces. The first to reach the finish wins.</li>
+  <li><b>Exact roll</b> (a room setting, on by default): you need the exact number to land on the finish. A roll that goes past it leaves you where you are.</li>
+  <li>You have <b>20 seconds</b> to roll or pick. If time runs out, the game does it for you.</li>
+  <li>Tap <b>🤖 Auto</b> under the die to let a bot play for you. Tap it again to take back control.</li>`;
+const RULES_BOARD = {
+  classic: `<li><b>Classic:</b> a numbered 1 to 100 board. Land on the foot of a <b>ladder</b> to climb it, on a <b>snake's head</b> to slide down to its tail. Tokens can share a square.</li>`,
+  wildwood: `<li><b>Wildwood Trail:</b> a 100-stone trail spiraling into the Hidden Clearing. <b>Green arrows</b> (vines, log bridges, tunnels) swing you ahead; <b>red trails</b> (quicksand, stampede, flood, rockfall) drag you back. A <b>net</b> (#) makes you skip your next turn.</li>
+  <li>Land on a <b>?</b> stone and a new message appears on the <b>Message Stone</b>. Messages come from a shuffled set of 40, so the same stone says something different each time.</li>`,
+  starfall: `<li><b>Starfall Run:</b> a 100-space route home to the Beacon. <b>Boost lanes</b> fire you ahead, <b>meteors</b> knock you back, the <b>wormhole</b> links two far-apart spaces both ways, and a <b>black hole</b> holds you for a turn.</li>
+  <li>Land on a <b>★</b> space to flip a <b>mission card</b> from a shuffled deck of 40. Some cards hit every player, and some let you pick a player or a card.</li>`,
+};
+const rulesHtml = (board) => `<ul>${board ? RULES_BOARD[board] : Object.values(RULES_BOARD).join('')}${RULES_COMMON}</ul>`;
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -44,6 +47,7 @@ const S = {
   skip: false,
   soloTotal: 4,
   soloExact: true,
+  soloBoard: 'classic',
   soloAnim: true,
 };
 
@@ -157,7 +161,8 @@ function hostAction(cid, a) {
       hs.phase = 'lobby';
       hs.game = null;
       return changed();
-    case 'roll': {
+    case 'roll':
+    case 'choose': {
       if (!hs.game || hs.phase !== 'play') return;
       const r = E.apply(hs.game, cid, a);
       if (!r.ok) { if (cid === S.myId) toast(r.error); return; }
@@ -207,14 +212,14 @@ const REMOTE_GRACE_MS = 2500;
 setInterval(() => {
   if ((S.mode !== 'host' && S.mode !== 'solo') || !S.hs?.game || S.hs.phase !== 'play') return;
   const g = S.hs.game;
-  if (g.phase !== 'roll') return;
+  if (g.phase !== 'roll' && g.phase !== 'choose') return;
   const now = Date.now();
   const last = g.events.at(-1);
   const animEnd = Math.max(last ? last.at + last.ms : 0, S.lastChange);
   const cur = E.current(g);
-  const doIt = () => { const r = E.apply(g, cur.id, { type: 'roll' }); if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); } };
+  const doIt = () => { const a = E.botMove(g); if (!a) return; const r = E.apply(g, cur.id, a); if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); } };
   if (cur.bot || cur.auto || !isOnline(cur.id)) {
-    if (S.botFor !== S.lastChange) { S.botFor = S.lastChange; S.botPause = g.fast ? 250 : 650 + Math.random() * 450; }
+    if (S.botFor !== S.lastChange) { S.botFor = S.lastChange; S.botPause = g.fast ? 250 : (g.phase === 'choose' ? 900 : 650) + Math.random() * 450; }
     if (now >= animEnd + S.botPause) doIt();
     return;
   }
@@ -262,6 +267,7 @@ function startSolo() {
   S.hs = freshHostState('SOLO');
   S.hs.settings.exact = S.soloExact;
   S.hs.settings.anim = S.soloAnim;
+  S.hs.settings.board = S.soloBoard;
   for (let i = 0; i < S.soloTotal - 1; i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
   hostAction(S.myId, { type: 'start' });
   keepAwake(true);
@@ -365,6 +371,7 @@ function render() {
     renderGame(v);
   } else {
     S.board = null;
+    if (screen === 'lobby') document.body.dataset.board = v.settings.board || E.DEFAULT_BOARD; else delete document.body.dataset.board;
     if (screen === 'menu') $app.innerHTML = header() + menuHtml();
     else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen" style="justify-content:center;text-align:center"><p class="muted">Connecting to the party…</p></div>`;
     else $app.innerHTML = header(shareBtn()) + lobbyHtml(v);
@@ -377,16 +384,20 @@ function render() {
 const onOff = (act, on, onLabel = 'On', offLabel = 'Off') => `<div class="chips"><button class="chipbtn wide ${on ? 'on' : ''}" data-act="${act}" data-v="1">${onLabel}</button><button class="chipbtn wide ${!on ? 'on' : ''}" data-act="${act}" data-v="0">${offLabel}</button></div>`;
 const exactBlock = (act, on) => `<div class="optblock"><div class="optlab"><b>Exact roll to win</b><span class="muted">${on ? 'Land on 100 exactly. Overshoot and you stay put.' : 'Any roll that reaches 100 wins.'}</span></div>${onOff(act, on)}</div>`;
 const animBlock = (act, on) => `<div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div>${onOff(act, on, '✨ On', '⚡ Off')}</div>`;
-function boardBlock(val, isHost) {
-  const list = Object.values(E.BOARDS);
-  return `<div class="optblock"><div class="optlab"><b>Board</b><span class="muted">${list.length > 1 ? 'Pick where you race' : 'More boards are on the way'}</span></div><div class="chips">${list.map((b) => `<button class="chipbtn wide ${b.id === val ? 'on' : ''}" ${isHost ? `data-act="boardSet" data-v="${b.id}"` : 'disabled'}>${esc(b.name)} · ${b.ladders.length} 🪜 ${b.snakes.length} 🐍</button>`).join('')}</div></div>`;
+const BOARD_INFO = {
+  classic: { em: '🐍', blurb: 'Numbers 1 to 100, 8 ladders and 8 snakes' },
+  wildwood: { em: '🌴', blurb: 'Jungle trail, vines, quicksand and 40 messages' },
+  starfall: { em: '🚀', blurb: 'Space route, boosts, meteors, a wormhole and 40 missions' },
+};
+function boardBlock(val, isHost, act = 'boardSet') {
+  return `<div class="optblock"><div class="optlab"><b>Board</b></div><div class="boardpick">${Object.values(E.BOARDS).map((b) => `<button class="bpick bp-${b.id} ${b.id === val ? 'on' : ''}" ${isHost ? `data-act="${act}" data-v="${b.id}"` : 'disabled'} aria-pressed="${b.id === val}"><span class="em">${BOARD_INFO[b.id]?.em || '🎲'}</span><b>${esc(b.name)}</b><small>${BOARD_INFO[b.id]?.blurb || ''}</small></button>`).join('')}</div></div>`;
 }
 
 function menuHtml() {
   const code = normalizeCode(new URLSearchParams(location.search).get('room'));
   const hero = [0, 1, 2, 3].map((c, i) => `<span class="hp" style="--i:${i}">${miniPawn(c, 56)}</span>`).join('');
   return `<div class="screen">
-    <div class="hero"><div class="hpawns">${hero}</div><h1>Snakes <i>&amp;</i> <b>Ladders</b></h1><p class="muted" style="margin:6px 0 0">Climb the ladders, dodge the snakes, first to 100 wins. 1 to 8 players.</p></div>
+    <div class="hero"><div class="hpawns">${hero}</div><h1>Snakes <i>&amp;</i> <b>Ladders</b></h1><p class="muted" style="margin:6px 0 0">Race to the finish on three boards: Classic, a jungle trail or a space route. 1 to 8 players.</p></div>
     <div class="panel col">
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
@@ -406,12 +417,13 @@ function menuHtml() {
         <p class="muted" style="margin:0">Race bots on this device.</p>
         <div class="optblock"><div class="optlab"><b>Players</b><span class="muted">You + ${S.soloTotal - 1} bot${S.soloTotal > 2 ? 's' : ''}</span></div>
           <div class="chips">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="chipbtn ${k === S.soloTotal ? 'on' : ''}" data-act="soloTotal" data-v="${k}">${k}</button>`).join('')}</div></div>
+        ${boardBlock(S.soloBoard, true, 'soloBoard')}
         ${exactBlock('soloExact', S.soloExact)}
         ${animBlock('soloAnim', S.soloAnim)}
         <button class="btn violet" data-act="solo">Play vs bots</button>
       </div>
     </div>
-    <details class="panel rules"><summary>How to play</summary>${RULES_HTML}</details>
+    <details class="panel rules"><summary>How to play</summary>${rulesHtml(null)}</details>
   </div>`;
 }
 
@@ -459,6 +471,7 @@ const DIE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const dieFace = (n, cls) => `<div class="face ${cls}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<i class="${PIPS[n].includes(k) ? 'on' : ''}"></i>`).join('')}</div>`;
 const DIE_HTML = `<div class="die3d" id="die">${dieFace(1, 'f1')}${dieFace(2, 'f2')}${dieFace(6, 'f6')}${dieFace(5, 'f5')}${dieFace(3, 'f3')}${dieFace(4, 'f4')}</div>`;
+const miniDie = (n) => `<span class="minidie">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<i class="${PIPS[n]?.includes(k) ? 'on' : ''}"></i>`).join('')}</span>`;
 
 function renderGame(v) {
   const g = v.game;
@@ -466,13 +479,18 @@ function renderGame(v) {
   const myIdx = g.players.findIndex((p) => p.id === v.you);
   if (!S.board || S.board.gid !== g.gid || !document.getElementById('boardwrap')) {
     const def = E.boardOf(g.board);
-    $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + `<div class="screen game">
+    const cb = cardBox(def);
+    document.body.dataset.board = def.id;
+    $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + `<div class="screen game b-${def.id}">
       <div class="players" id="hudPlayers"></div>
-      <div class="boardwrap" id="boardwrap">${boardSvg(def)}<div class="lay" id="slTokens"></div><div class="lay" id="slFx"></div></div>
+      <div class="boardwrap" id="boardwrap">${boardSvg(def)}
+        ${cb ? `<div class="cardbox ${cb.cls}" id="cardbox" style="left:${cb.x / 10}%;top:${cb.y / 10}%;width:${cb.w / 10}%;height:${cb.h / 10}%"><b class="ch">${cb.cls === 'stone' ? 'Message Stone' : '★ Mission card'}</b><span class="ct" id="cardtext">${cb.cls === 'stone' ? 'Land on a ? stone to read the jungle’s message.' : 'Land on a ★ space to draw a mission.'}</span></div>` : ''}
+        <div class="lay" id="slTokens"></div><div class="lay" id="slFx"></div></div>
       <div class="tray" id="tray">
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
         <div class="traytxt"><div class="banner" id="banner" aria-live="polite"></div><div class="timerbar" data-timer><i></i></div>${myIdx >= 0 ? '<button class="autobtn" id="autobtn" data-act="autoplay" aria-pressed="false">🤖 Auto <b>Off</b></button>' : ''}</div>
       </div>
+      <div class="choice" id="choice" hidden></div>
     </div>`;
     buildTokens(g, def, myIdx);
     watchResize(); _ro?.disconnect(); _ro?.observe(document.getElementById('boardwrap'));
@@ -480,6 +498,7 @@ function renderGame(v) {
     S.q = Promise.resolve(); S.qLen = 0;
     S.dieRot = [0, 0];
     if (g.dice) setDie(g.dice);
+    showCard(g.card, false);
   } else {
     const fresh = g.events.filter((e) => e.n > S.lastEvN);
     if (fresh.length) {
@@ -493,33 +512,35 @@ function renderGame(v) {
   updateHud(v);
 }
 
+const nameOf = (g, pi, v) => (g.players[pi].id === v.you ? 'You' : esc(g.players[pi].name));
 function bannerText(v) {
   const g = v.game;
-  if (g.phase === 'over') { const w = g.players.find((p) => p.id === g.winner); return w ? `<b>${esc(w.id === v.you ? 'You' : w.name)}</b> reached ${g.size}!` : ''; }
-  if (S.qLen) {
-    const ev = S.animEv;
-    if (ev) {
-      const p = g.players[ev.who];
-      const who = p.id === v.you ? 'You' : esc(p.name);
-      return `<b>${who}</b> rolled ${ev.d}`;
-    }
+  if (g.phase === 'over' && !S.qLen) { const w = g.players.find((p) => p.id === g.winner); return w ? `<b>${esc(w.id === v.you ? 'You' : w.name)}</b> reached the finish!` : ''; }
+  const ev = S.animEv;
+  if (S.qLen && ev) {
+    if (ev.kind === 'skip') return `<b>${nameOf(g, ev.who, v)}</b> ${g.players[ev.who].id === v.you ? 'skip' : 'skips'} this turn`;
+    if (ev.d) return `<b>${nameOf(g, ev.who, v)}</b> ${ev.picked ? 'picked' : 'rolled'} ${ev.d}${ev.d2 ? ` and ${ev.d2}` : ''}`;
+    return `<b>${nameOf(g, ev.who, v)}</b> made a pick`;
   }
   const cur = g.players[g.turn];
-  if (cur.id === v.you && !cur.auto) return '<b>Your turn!</b> Tap the die';
+  if (g.phase === 'choose' && g.choice) return cur.id === v.you && !cur.auto ? `<b>Your pick:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is picking…`;
+  if (cur.id === v.you && !cur.auto) return `<b>Your turn!</b> Tap the die${modText(cur.mod) ? ` <span class="modtag">${modText(cur.mod)}</span>` : ''}`;
   return `<b>${esc(cur.name)}</b> is rolling…`;
 }
+const modText = (m) => (!m ? '' : m.k === 'double' ? '×2 roll' : m.k === 'half' ? '½ roll' : m.k === 'low2' ? 'lower of 2 dice' : m.k === 'cap' ? `max ${m.n}` : m.k === 'reverse' ? 'backward' : m.k === 'choose' ? 'pick 1–6' : '');
 
 function updateHud(v) {
   const g = v.game;
+  const def = E.boardOf(g.board);
   const seatsOnline = Object.fromEntries(v.seats.map((s) => [s.id, s.online]));
   const cur = g.players[g.turn];
   const me = g.players.find((p) => p.id === v.you);
   const myTurn = cur.id === v.you && g.phase !== 'over' && !cur.auto;
   const busy = S.qLen > 0;
-  const tk = g.gid + ':' + g.turn + ':' + g.seq + ':' + busy;
+  const tk = g.gid + ':' + g.turn + ':' + g.seq + ':' + g.phase + ':' + busy;
   if (S.turnKey !== tk) {
     S.turnKey = tk;
-    S.turnDeadline = Date.now() + Math.min(E.TURN_MS + 4000, g.turnLeft ?? E.TURN_MS);
+    S.turnDeadline = Date.now() + Math.min(E.TURN_MS + 6000, g.turnLeft ?? E.TURN_MS);
     runTimerBar();
     if (myTurn && !busy && S.prevTurn !== g.seq) { S.prevTurn = g.seq; sfx.turn(); try { navigator.vibrate?.(50); } catch {} }
   }
@@ -529,9 +550,10 @@ function updateHud(v) {
   const chips = g.players.map((p, i) => {
     const isT = i === showTurn && g.phase !== 'over';
     const sq = S.disp?.[i] ?? p.pos;
+    const badges = (p.shield ? '<i title="Shield">🛡️</i>' : '') + (p.skip ? '<i title="Skips next turn">💤</i>' : '') + (p.mod ? `<i title="${modText(p.mod)}">✨</i>` : '');
     return `<div class="pchip ${isT ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" style="--pc:${colorOf(p.color)}">
       <span class="pk" ${isT ? 'data-timer' : ''}>${miniPawn(p.color, 24)}</span>
-      <span class="pt"><span class="pn">${esc(p.id === v.you ? 'You' : p.name)}</span><span class="psq">Square <b>${sq}</b></span></span>
+      <span class="pt"><span class="pn">${esc(p.id === v.you ? 'You' : p.name)}</span><span class="psq">${def.words.space} <b>${sq}</b>${badges ? `<span class="bdg">${badges}</span>` : ''}</span></span>
       ${p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
     </div>`;
   }).join('');
@@ -545,7 +567,7 @@ function updateHud(v) {
   // Still tappable while the last move finishes animating: the roll goes once it's done.
   db.disabled = !(myTurn && g.phase === 'roll') || db.classList.contains('wait');
   if (!(myTurn && g.phase === 'roll')) dieWaiting(false);
-  tray.classList.toggle('mine', canRoll);
+  tray.classList.toggle('mine', canRoll || (myTurn && g.phase === 'choose' && !busy));
   tray.classList.toggle('botturn', !!cur.bot || !!cur.auto || g.phase === 'over' || busy);
   const bn = document.getElementById('banner');
   const bt = bannerText(v);
@@ -558,7 +580,47 @@ function updateHud(v) {
     if (autoBtn._on !== on) { autoBtn._on = on; autoBtn.classList.toggle('on', on); autoBtn.setAttribute('aria-pressed', on); autoBtn.innerHTML = `🤖 Auto <b>${on ? 'On' : 'Off'}</b>`; }
     autoBtn.hidden = g.phase === 'over';
   }
+  renderChoice(v, myTurn && g.phase === 'choose' && !busy);
   afterSettle(v);
+}
+
+/** The pick panel: a player, one of two cards, or a number. */
+function renderChoice(v, mine) {
+  const el = document.getElementById('choice');
+  if (!el) return;
+  const g = v.game, c = g.choice;
+  let h = '';
+  if (mine && c && S.sentChoice !== g.seq) {
+    const def = E.boardOf(g.board);
+    let opts;
+    if (c.kind === 'number') opts = c.options.map((n) => `<button class="copt num" data-act="pick" data-v="${n}" aria-label="Move ${n}">${miniDie(n)}<b>${n}</b></button>`).join('');
+    else if (c.kind === 'card') opts = c.options.map((i) => `<button class="copt card ${cardBox(def)?.cls || ''}" data-act="pick" data-v="${i}">${esc(def.cards[i].text)}</button>`).join('');
+    else opts = c.options.map((pi) => { const p = g.players[pi]; return `<button class="copt who" data-act="pick" data-v="${pi}" style="--pc:${colorOf(p.color)}">${miniPawn(p.color, 26)}<span><b>${esc(p.name)}</b><small>${def.words.space} ${p.pos}</small></span></button>`; }).join('');
+    h = `<div class="cprompt">${esc(c.prompt)}</div><div class="copts ${c.kind}">${opts}</div>`;
+  }
+  if (el._h === h) return;
+  el._h = h;
+  el.innerHTML = h;
+  el.hidden = !h;
+  if (h && !reduceMotion) el.animate([{ transform: 'translateY(16px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,1.4,.4,1)' });
+}
+
+/** Show a card's text in the middle of the board; animated when it's freshly drawn. */
+function showCard(card, animate = true) {
+  const box = document.getElementById('cardbox'), t = document.getElementById('cardtext');
+  if (!box || !t || !card) return;
+  const key = card.i + ':' + card.by + ':' + (S.view?.game?.seq ?? 0);
+  if (!animate) { if (t.textContent !== card.text) t.textContent = card.text; box.style.setProperty('--pc', colorOf(S.board.g.players[card.by]?.color ?? 0)); return; }
+  box._k = key;
+  box.style.setProperty('--pc', colorOf(S.board.g.players[card.by]?.color ?? 0));
+  if (reduceMotion || S.skip) { t.textContent = card.text; return; }
+  const flip = box.classList.contains('stone')
+    ? [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.18) rotate(-2deg)', filter: 'brightness(1.4)', offset: 0.4 }, { transform: 'scale(1.12) rotate(1deg)', filter: 'brightness(1)', offset: 0.85 }, { transform: 'scale(1)' }]
+    : [{ transform: 'rotateY(0) scale(1)' }, { transform: 'rotateY(90deg) scale(1.1)', offset: 0.3 }, { transform: 'rotateY(0) scale(1.2)', offset: 0.6 }, { transform: 'rotateY(0) scale(1.14)', offset: 0.9 }, { transform: 'rotateY(0) scale(1)' }];
+  box.animate(flip, { duration: E.CARD_MS - 300, easing: 'ease-out' });
+  setTimeout(() => { t.textContent = card.text; }, (E.CARD_MS - 300) * 0.3);
+  box.classList.add('glow');
+  setTimeout(() => box.classList.remove('glow'), E.CARD_MS);
 }
 
 // ---------- tokens ----------
@@ -568,7 +630,7 @@ function buildTokens(g, def, myIdx) {
   const els = [...layer.children];
   els.forEach((el) => { el._pin = el.querySelector('.pin'); });
   const st = g.players.map(() => ({ x: 0, y: 0, lift: 0, sc: 1, sy: 1, rot: 0, op: 1 }));
-  S.board = { gid: g.gid, def, els, st, g, myIdx };
+  S.board = { gid: g.gid, def, els, st, g, myIdx, tk: def.kind === 'grid' ? 52 : 42 };
   S.disp = g.players.map((p) => p.pos);
   measureBoard();
   layoutAll(false);
@@ -578,8 +640,10 @@ function measureBoard() {
   const b = S.board, w = document.getElementById('boardwrap');
   if (!b || !w) return;
   b.k = w.clientWidth / 1000;
-  b.size = 52 * b.k;
+  b.size = b.tk * b.k;
   document.getElementById('slTokens').style.setProperty('--tks', b.size.toFixed(2) + 'px');
+  const cb = document.getElementById('cardbox');
+  if (cb) cb.style.fontSize = Math.max(9, 19 * b.k).toFixed(1) + 'px';
   b.st.forEach((_, pi) => draw(pi));
 }
 let _ro = null;
@@ -598,22 +662,31 @@ function draw(pi) {
   if (el._o !== s.op) { el._o = s.op; el.style.opacity = s.op; }
 }
 
-/** Where each token stands: tokens sharing a square spread out across it. */
+/** Foot point of a token standing alone on space n. */
+function foot(n) {
+  const c = E.spaceXY(S.board.def, n);
+  return S.board.def.kind === 'grid' ? { x: c.x, y: c.y + c.h * 0.3 } : { x: c.x, y: c.y + 8 };
+}
+
+/** Where each token stands: tokens sharing a space spread out across it. */
 function targets() {
   const b = S.board, def = b.def;
   const groups = {};
   S.disp.forEach((sq, pi) => { (groups[sq] ||= []).push(pi); });
   const out = [];
   for (const [sq, list] of Object.entries(groups)) {
-    const c = E.cellXY(def, Number(sq));
+    const f0 = foot(Number(sq));
+    const c = E.spaceXY(def, Number(sq));
     const n = list.length;
     list.forEach((pi, i) => {
-      if (n === 1) { out[pi] = { x: c.x, y: c.y + c.h * 0.3, sc: 1 }; return; }
-      const cols = n <= 2 ? 2 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+      if (n === 1) { out[pi] = { ...f0, sc: 1 }; return; }
+      const cols = n <= 4 ? 2 : n <= 6 ? 3 : 4;
       const rows = Math.ceil(n / cols);
       const col = i % cols, row = Math.floor(i / cols);
-      const sc = n <= 2 ? 0.85 : n <= 4 ? 0.7 : 0.58;
-      out[pi] = { x: c.x + (col - (cols - 1) / 2) * (c.w / (cols + 0.4)), y: c.y + c.h * 0.36 - (rows - 1 - row) * c.h * 0.3, sc };
+      const sc = n <= 2 ? 0.85 : n <= 4 ? 0.72 : 0.6;
+      const w = def.kind === 'grid' ? c.w / (cols + 0.4) : 22;
+      const h = def.kind === 'grid' ? c.h * 0.3 : 16;
+      out[pi] = { x: f0.x + (col - (cols - 1) / 2) * w, y: f0.y + (def.kind === 'grid' ? 0.06 * c.h : 6) - (rows - 1 - row) * h, sc };
     });
   }
   return out;
@@ -645,6 +718,7 @@ function settle() {
   S.board.st.forEach((s) => { s.rot = 0; s.sy = 1; s.lift = 0; s.op = 1; });
   layoutAll(true);
   if (g.dice && S.shownDice !== g.seq) setDie(g.dice);
+  showCard(g.card, false);
 }
 
 // ---------- animation helpers ----------
@@ -670,7 +744,7 @@ const wait = (ms) => (reduceMotion || S.skip ? Promise.resolve() : sleep(ms));
 
 function enqueue(fn) {
   S.qLen++;
-  S.q = S.q.then(fn).catch((e) => console.warn('[snakes anim]', e)).then(() => {
+  S.q = S.q.then(fn).catch((e) => console.warn('[dice race anim]', e)).then(() => {
     S.qLen--;
     if (!S.qLen) { S.skip = false; S.animEv = null; settle(); if (S.view?.game) updateHud(S.view); renderModal(); }
   });
@@ -710,10 +784,12 @@ function play(el, frames, ms, easing = 'ease-out') {
 function floatText(x, y, text, color, size = 46) {
   if (!fxOn()) return;
   const k = S.board.k;
+  x = Math.max(160, Math.min(840, x));
+  y = Math.max(60, y);
   const el = fx('ftext', x, y, 700, size * 1.3, { color, fontSize: (size * k).toFixed(1) + 'px', lineHeight: (size * 1.3 * k).toFixed(1) + 'px' });
   el.textContent = text;
   const up = -90 * k;
-  play(el, [{ transform: 'translateY(0) scale(.6)', opacity: 1 }, { transform: `translateY(${up * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translateY(${up * 0.7}px) scale(1.1)`, opacity: 1, offset: 0.75 }, { transform: `translateY(${up}px) scale(1.1)`, opacity: 0 }], 1200);
+  play(el, [{ transform: 'translateY(0) scale(.6)', opacity: 1 }, { transform: `translateY(${up * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translateY(${up * 0.7}px) scale(1.1)`, opacity: 1, offset: 0.75 }, { transform: `translateY(${up}px) scale(1.1)`, opacity: 0 }], 1300);
 }
 function sparks(x, y, colors, n = 10, dist = 80) {
   if (!fxOn()) return;
@@ -725,17 +801,17 @@ function sparks(x, y, colors, n = 10, dist = 80) {
     play(el, [{ transform: `rotate(${a}deg) translateX(0) scaleX(.4)`, opacity: 1 }, { transform: `rotate(${a}deg) translateX(${r}px) scaleX(1)`, opacity: 0 }], 520);
   }
 }
+function ring(x, y, color, r = 70, ms = 600) {
+  if (!fxOn()) return;
+  const el = fx('ringfx', x, y, r * 2, r * 2, { borderColor: color });
+  play(el, [{ transform: 'scale(.1)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], ms);
+}
 function shake() {
   const w = document.getElementById('boardwrap');
   if (!w || reduceMotion || S.skip) return;
   w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake');
 }
 
-/** Foot point of a token standing alone on square n. */
-function foot(n) {
-  const c = E.cellXY(S.board.def, n);
-  return { x: c.x, y: c.y + c.h * 0.3 };
-}
 async function hop(pi, to, { lift = 34, ms = E.STEP_MS - 15 } = {}) {
   const s = S.board.st[pi];
   const x0 = s.x, y0 = s.y, c0 = s.sc;
@@ -754,7 +830,7 @@ async function hop(pi, to, { lift = 34, ms = E.STEP_MS - 15 } = {}) {
 // ---------- dice ----------
 function setDie(n) {
   const die = document.getElementById('die');
-  if (!die) return;
+  if (!die || !DIE_ROT[n]) return;
   const [rx, ry] = DIE_ROT[n];
   S.dieRot = [rx, ry];
   die.style.transition = 'none';
@@ -764,7 +840,7 @@ function setDie(n) {
 async function rollDie(n) {
   dieWaiting(false);
   const die = document.getElementById('die');
-  if (!die) return;
+  if (!die || !DIE_ROT[n]) return;
   sfx.roll();
   if (reduceMotion || S.skip) { setDie(n); return; }
   const [rx, ry] = DIE_ROT[n];
@@ -785,91 +861,198 @@ async function rollDie(n) {
 // ---------- event animation ----------
 async function animateEvent(ev) {
   const b = S.board;
-  if (!b || ev.kind !== 'turn') return;
+  if (!b) return;
   S.animEv = ev;
   if (S.view) updateHud(S.view);
-  const pi = ev.who;
-  const s = b.st[pi];
-  const color = colorOf(b.g.players[pi].color);
   const fast = b.g.fast;
-  await rollDie(ev.d);
-  S.shownDice = ev.n;
-  if (ev.stay) {
-    // overshoot: a little bump in place
-    const need = b.g.size - ev.from;
-    floatText(s.x, s.y - 70, `Need ${need}`, '#fff', 40);
+  if (ev.kind === 'skip') {
+    const s = b.st[ev.who];
     sfx.bump();
-    await tween(fast ? 120 : 420, (e) => { s.rot = Math.sin(e * Math.PI * 4) * 12; s.lift = Math.sin(e * Math.PI) * 14; draw(pi); });
-    s.rot = 0; s.lift = 0; draw(pi);
+    floatText(s.x, s.y - 70, 'Skipped 💤', '#d6c8ff', 40);
+    ring(s.x, s.y - 20, '#b9a6ff', 60, 700);
+    await tween(fast ? 200 : 900, (e) => { s.rot = Math.sin(e * Math.PI * 3) * 8; s.sy = 1 - Math.sin(e * Math.PI) * 0.15; draw(ev.who); });
+    s.rot = 0; s.sy = 1; draw(ev.who);
     return;
   }
-  // step square by square (fast mode: one hop)
-  if (fast) {
-    S.disp[pi] = ev.land;
-    await hop(pi, foot(ev.land), { lift: 60, ms: 260 });
-  } else {
-    for (let sq = ev.from + 1; sq <= ev.land; sq++) {
-      sfx.step(sq - ev.from);
-      await hop(pi, foot(sq));
-      S.disp[pi] = sq;
-    }
+  if (ev.d) await rollDie(ev.d);
+  S.shownDice = ev.n;
+  for (const st of ev.steps || []) {
+    await animStep(st, ev);
+    if (S.view) updateHud(S.view);
   }
-  for (const j of ev.jumps || []) {
-    if (j.kind === 'ladder') await animLadder(pi, j, color);
-    else await animSnake(pi, j, color);
-    S.disp[pi] = j.to;
-  }
-  S.disp[pi] = ev.to;
-  if (ev.win) await animWin(pi, color);
   await layoutAll(true);
 }
 
-async function animLadder(pi, jump, color) {
-  const s = S.board.st[pi];
-  const A = foot(jump.from), B = foot(jump.to);
-  sfx.climb();
-  floatText(A.x, A.y - 80, 'Ladder!', '#ffe066', 44);
-  sparks(A.x, A.y - 20, ['#fff', '#ffe066', color], 8, 60);
-  const ms = S.board.g.fast ? 300 : E.CLIMB_MS;
-  await tween(ms, (e) => {
-    s.x = A.x + (B.x - A.x) * e;
-    s.y = A.y + (B.y - A.y) * e;
-    s.lift = Math.abs(Math.sin(e * Math.PI * 6)) * 8;
-    s.sc = 1 + Math.sin(e * Math.PI) * 0.15;
-    draw(pi);
-  });
-  s.lift = 0; s.sc = 1; draw(pi);
-  sparks(B.x, B.y - 20, ['#fff', '#ffe066', color], 10, 80);
-  await wait(200);
+async function animStep(st, ev) {
+  const b = S.board, fast = b.g.fast;
+  const pcol = (pi) => colorOf(b.g.players[pi].color);
+  const s = st.pi != null ? b.st[st.pi] : null;
+  switch (st.t) {
+    case 'walk': {
+      const dir = Math.sign(st.to - st.from);
+      if (fast) { S.disp[st.pi] = st.to; await hop(st.pi, foot(st.to), { lift: 60, ms: 260 }); break; }
+      for (let sq = st.from + dir; dir > 0 ? sq <= st.to : sq >= st.to; sq += dir) {
+        sfx.step(Math.abs(sq - st.from), dir < 0);
+        await hop(st.pi, foot(sq));
+        S.disp[st.pi] = sq;
+      }
+      break;
+    }
+    case 'jump': await animJump(st, pcol(st.pi)); S.disp[st.pi] = st.to; break;
+    case 'stay':
+      floatText(s.x, s.y - 70, `Need ${st.need}`, '#fff', 40);
+      sfx.bump();
+      await tween(fast ? 120 : 420, (e) => { s.rot = Math.sin(e * Math.PI * 4) * 12; s.lift = Math.sin(e * Math.PI) * 14; draw(st.pi); });
+      s.rot = 0; s.lift = 0; draw(st.pi);
+      break;
+    case 'trap': {
+      const def = b.def;
+      sfx.trap(def.id === 'starfall');
+      floatText(s.x, s.y - 70, def.words.trap || 'Trapped!', '#d6c8ff', 40);
+      if (fxOn()) {
+        const el = fx(def.id === 'starfall' ? 'vortex' : 'net', s.x, s.y - 18, 110, 110);
+        play(el, [{ transform: 'scale(.2) rotate(0)', opacity: 0 }, { transform: 'scale(1.1) rotate(200deg)', opacity: 1, offset: 0.4 }, { transform: 'scale(1) rotate(320deg)', opacity: 0.9, offset: 0.8 }, { transform: 'scale(.6) rotate(400deg)', opacity: 0 }], fast ? 300 : 700);
+      }
+      await tween(fast ? 150 : 600, (e) => { s.sc = 1 - Math.sin(e * Math.PI) * 0.35; s.rot = Math.sin(e * Math.PI * 4) * 10; draw(st.pi); });
+      s.sc = 1; s.rot = 0; draw(st.pi);
+      break;
+    }
+    case 'card': {
+      sfx.card();
+      const g = b.g;
+      showCard({ i: st.i, text: st.text, by: st.pi }, true);
+      sparks(500, 500, ['#fff', '#ffe066', pcol(st.pi)], 12, 170);
+      await wait(fast ? 1500 : E.CARD_MS - 200);
+      void g;
+      break;
+    }
+    case 'shield':
+      sfx.shield();
+      floatText(s.x, s.y - 70, '🛡️ Shield!', '#9fe8ff', 40);
+      ring(s.x, s.y - 20, '#9fe8ff', 70, 700);
+      await wait(fast ? 200 : 650);
+      break;
+    case 'note': {
+      const t = b.st[st.pi];
+      floatText(t.x, t.y - 70, st.text, '#fff6c9', 34);
+      sfx.note();
+      await wait(fast ? 250 : 650);
+      break;
+    }
+    case 'gamble': {
+      floatText(s.x, s.y - 60, `🎲 ${st.d}`, '#fff', 44);
+      sfx.roll();
+      await wait(fast ? 300 : 700);
+      floatText(s.x, s.y - 20, st.delta > 0 ? `+${st.delta}` : st.delta < 0 ? `${st.delta}` : 'Safe!', st.delta >= 0 ? '#b7ff5a' : '#ff8a8a', 40);
+      await wait(fast ? 100 : 350);
+      break;
+    }
+    case 'rolls': {
+      sfx.roll();
+      st.rolls.forEach((r, pi) => { const t = b.st[pi]; floatText(t.x, t.y - 60 - pi * 4, `🎲 ${r}`, r === st.low ? '#ff8a8a' : '#fff', 34); });
+      await wait(fast ? 900 : 1600);
+      break;
+    }
+    case 'mass': {
+      sfx.whoosh(st.moves.some((m) => m.to < m.from));
+      const list = st.moves.map((m) => ({ ...m, s: b.st[m.pi], a: { x: b.st[m.pi].x, y: b.st[m.pi].y }, z: foot(m.to) }));
+      for (const m of list) { b.els[m.pi].style.zIndex = 99990; floatText(m.a.x, m.a.y - 60, `${m.to > m.from ? '+' : '−'}${Math.abs(m.to - m.from)}`, m.to > m.from ? '#b7ff5a' : '#ff8a8a', 34); }
+      await tween(fast ? 250 : 700, (e) => { for (const m of list) { m.s.x = m.a.x + (m.z.x - m.a.x) * e; m.s.y = m.a.y + (m.z.y - m.a.y) * e; m.s.lift = Math.sin(e * Math.PI) * 60; draw(m.pi); } });
+      for (const m of list) { m.s.lift = 0; S.disp[m.pi] = m.to; draw(m.pi); }
+      break;
+    }
+    case 'swap': {
+      sfx.swap();
+      const A = b.st[st.a], B = b.st[st.b];
+      const a0 = { x: A.x, y: A.y }, b0 = { x: B.x, y: B.y };
+      const a1 = foot(st.pb), b1 = foot(st.pa);
+      floatText((a0.x + b0.x) / 2, Math.min(a0.y, b0.y) - 60, 'Swap!', '#ffe066', 44);
+      await tween(fast ? 250 : 900, (e) => {
+        A.x = a0.x + (a1.x - a0.x) * e; A.y = a0.y + (a1.y - a0.y) * e; A.lift = Math.sin(e * Math.PI) * 90;
+        B.x = b0.x + (b1.x - b0.x) * e; B.y = b0.y + (b1.y - b0.y) * e; B.lift = Math.sin(e * Math.PI) * 50;
+        A.rot = e * 360; B.rot = -e * 360; draw(st.a); draw(st.b);
+      });
+      A.lift = B.lift = A.rot = B.rot = 0;
+      S.disp[st.a] = st.pb; S.disp[st.b] = st.pa;
+      draw(st.a); draw(st.b);
+      break;
+    }
+    case 'win':
+      await animWin(st.pi, pcol(st.pi));
+      break;
+  }
 }
 
-async function animSnake(pi, jump, color) {
-  const s = S.board.st[pi];
-  const pts = E.snakePath(S.board.def, jump.from, jump.to, 90);
-  const off = foot(jump.from).y - E.cellXY(S.board.def, jump.from).y; // keep the feet on the body line
-  sfx.hiss();
-  floatText(s.x, s.y - 80, 'Snake!', '#ff8a8a', 44);
-  shake();
-  // a gulp: squash at the head, then slide down the body
-  await tween(S.board.g.fast ? 60 : 220, (e) => { s.sy = 1 - Math.sin(e * Math.PI) * 0.35; draw(pi); });
-  const ms = S.board.g.fast ? 320 : E.CLIMB_MS;
-  await tween(ms, (e) => {
-    const t = e * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(t)), u = t - i;
-    s.x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u;
-    s.y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u + off;
-    s.rot = Math.sin(e * Math.PI * 5) * 18;
-    s.sy = 1;
-    draw(pi);
-  }, (t) => t * t * (3 - 2 * t));
-  s.rot = 0; draw(pi);
-  sfx.thud();
-  await wait(150);
+async function animJump(st, color) {
+  const b = S.board, s = b.st[st.pi], pi = st.pi, fast = b.g.fast;
+  const A = foot(st.from), B = foot(st.to);
+  const ms = fast ? 320 : E.JUMP_MS;
+  const up = st.to > st.from;
+  const words = { ladder: 'Ladder!', snake: 'Snake!', wormhole: 'Wormhole!' };
+  floatText(A.x, A.y - 80, (words[st.kind] || st.label || (up ? 'Shortcut!' : 'Oops!')) + (st.kind === 'shortcut' || st.kind === 'hazard' ? '!' : ''), up ? '#ffe066' : st.kind === 'wormhole' ? '#e0b8ff' : '#ff8a8a', 42);
+  b.els[pi].style.zIndex = 99999;
+  if (st.kind === 'ladder') {
+    sfx.climb();
+    sparks(A.x, A.y - 20, ['#fff', '#ffe066', color], 8, 60);
+    await tween(ms, (e) => { s.x = A.x + (B.x - A.x) * e; s.y = A.y + (B.y - A.y) * e; s.lift = Math.abs(Math.sin(e * Math.PI * 6)) * 8; s.sc = 1 + Math.sin(e * Math.PI) * 0.15; draw(pi); });
+    s.lift = 0; s.sc = 1; draw(pi);
+    sparks(B.x, B.y - 20, ['#fff', '#ffe066', color], 10, 80);
+  } else if (st.kind === 'snake') {
+    const pts = E.snakePath(b.def, st.from, st.to, 90);
+    const off = A.y - E.cellXY(b.def, st.from).y;
+    sfx.hiss();
+    shake();
+    await tween(fast ? 60 : 220, (e) => { s.sy = 1 - Math.sin(e * Math.PI) * 0.35; draw(pi); });
+    await tween(ms, (e) => {
+      const t = e * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(t)), u = t - i;
+      s.x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u;
+      s.y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u + off;
+      s.rot = Math.sin(e * Math.PI * 5) * 18; s.sy = 1;
+      draw(pi);
+    }, (t) => t * t * (3 - 2 * t));
+    s.rot = 0; draw(pi);
+    sfx.thud();
+  } else if (st.kind === 'wormhole') {
+    sfx.warp();
+    if (fxOn()) { const el = fx('vortex', A.x, A.y - 18, 120, 120); play(el, [{ transform: 'scale(.2) rotate(0)', opacity: 0 }, { transform: 'scale(1.1) rotate(300deg)', opacity: 1, offset: 0.5 }, { transform: 'scale(.3) rotate(600deg)', opacity: 0 }], ms); }
+    await tween(ms * 0.45, (e) => { s.sc = 1 - e * 0.95; s.rot = e * 540; s.op = 1 - e * 0.8; draw(pi); });
+    s.x = B.x; s.y = B.y; draw(pi);
+    if (fxOn()) { const el = fx('vortex', B.x, B.y - 18, 120, 120); play(el, [{ transform: 'scale(.3) rotate(0)', opacity: 0 }, { transform: 'scale(1.1) rotate(-300deg)', opacity: 1, offset: 0.5 }, { transform: 'scale(.2) rotate(-600deg)', opacity: 0 }], ms); }
+    await tween(ms * 0.55, (e) => { s.sc = 0.05 + e * 0.95; s.rot = 540 + e * 180; s.op = 0.2 + e * 0.8; draw(pi); });
+    s.sc = 1; s.rot = 0; s.op = 1; draw(pi);
+    ring(B.x, B.y - 18, '#c77dff', 70, 600);
+  } else {
+    // shortcut, boost, hazard, meteor: fly along the arrow's curve
+    const c = arc([A.x, A.y], [B.x, B.y], BEND[st.kind] ?? (up ? 0.3 : -0.3));
+    if (up) { sfx.climb(); sparks(A.x, A.y - 20, ['#fff', st.kind === 'boost' ? '#5ff2ff' : '#7fd46b', color], 8, 60); }
+    else {
+      sfx.hiss(st.kind === 'meteor');
+      shake();
+      if (st.kind === 'meteor' && fxOn()) { const m = fx('meteor', A.x + 140, A.y - 240, 60, 60); play(m, [{ transform: 'translate(0,0) scale(.6)', opacity: 1 }, { transform: `translate(${-140 * b.k}px, ${220 * b.k}px) scale(1.2)`, opacity: 1 }], fast ? 150 : 380, 'ease-in'); await wait(fast ? 150 : 380); sparks(A.x, A.y - 20, ['#fff', '#ffb34a', '#ff5a4a'], 12, 90); }
+    }
+    const lift = up ? 50 : 20;
+    await tween(ms, (e) => {
+      const u = 1 - e;
+      s.x = u * u * A.x + 2 * u * e * c.c[0] + e * e * B.x;
+      s.y = u * u * A.y + 2 * u * e * c.c[1] + e * e * B.y;
+      s.lift = Math.sin(e * Math.PI) * lift;
+      s.rot = up ? Math.sin(e * Math.PI) * -12 : e * 360;
+      s.sc = 1 + Math.sin(e * Math.PI) * (up ? 0.25 : 0.1);
+      draw(pi);
+    }, up ? easeIO : (t) => t * t);
+    s.rot = 0; s.sc = 1; s.lift = 0; draw(pi);
+    if (up) sparks(B.x, B.y - 20, ['#fff', '#ffe066', color], 10, 80);
+    else { sfx.thud(); ring(B.x, B.y - 10, '#ff8a8a', 60, 500); }
+  }
+  await wait(fast ? 60 : 200);
 }
 
 async function animWin(pi, color) {
   const s = S.board.st[pi];
+  S.board.els[pi].style.zIndex = 99999;
   sfx.win();
   sparks(s.x, s.y - 30, ['#ffd75a', '#fff', color], 14, 120);
+  ring(s.x, s.y - 20, '#ffd75a', 90, 800);
   for (let k = 0; k < 2; k++) await tween(300, (e) => { s.lift = Math.sin(Math.PI * e) * 50; draw(pi); });
 }
 
@@ -879,7 +1062,7 @@ function renderModal() {
   const v = S.view;
   let html = '';
   if (S.modal === 'rules') {
-    html = `<div class="modal panel col rules"><h3 style="margin:0">How to play Snakes &amp; Ladders</h3>${RULES_HTML}
+    html = `<div class="modal panel col rules"><h3 style="margin:0">How to play</h3>${rulesHtml(S.view?.game?.board || S.view?.settings?.board)}
       <button class="btn primary" data-act="closeModal">Got it</button></div>`;
   } else if (S.modal === 'invite' && S.room) {
     const url = S.room.shareUrl();
@@ -924,6 +1107,8 @@ document.addEventListener('click', async (e) => {
     case 'soloAnim': S.soloAnim = t.dataset.v === '1'; render(); break;
     case 'exactSet': act({ type: 'setting', key: 'exact', value: t.dataset.v === '1' }); break;
     case 'animSet': act({ type: 'setting', key: 'anim', value: t.dataset.v === '1' }); break;
+    case 'soloBoard': S.soloBoard = t.dataset.v; render(); break;
+    case 'pick': { const g = S.view?.game; if (!g) break; S.sentChoice = g.seq; renderChoice(S.view, false); try { navigator.vibrate?.(15); } catch {} act({ type: 'choose', v: Number(t.dataset.v) }); break; }
     case 'boardSet': act({ type: 'setting', key: 'board', value: t.dataset.v }); break;
     case 'animToggle': { const on = !!S.view?.game?.fast; act({ type: 'setting', key: 'anim', value: on }); toast(on ? 'Animations on' : 'Animations off: fast moves'); break; }
     case 'create': createRoom(); break;
