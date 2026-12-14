@@ -351,7 +351,7 @@ function header(extra = '') {
   const g = S.view?.game;
   return `<header class="bar">
     ${S.mode ? `<button class="btn small ghost" data-act="leave" aria-label="Leave">✕</button>` : `<a class="btn small ghost" href="../" aria-label="All games">←</a>`}
-    <span class="title">Snakes &amp; Ladders</span>
+    <span class="title">Dice Quest</span>
     <span class="grow"></span>
     <span id="status"></span>
     ${extra}
@@ -397,7 +397,7 @@ function menuHtml() {
   const code = normalizeCode(new URLSearchParams(location.search).get('room'));
   const hero = [0, 1, 2, 3].map((c, i) => `<span class="hp" style="--i:${i}">${miniPawn(c, 56)}</span>`).join('');
   return `<div class="screen">
-    <div class="hero"><div class="hpawns">${hero}</div><h1>Snakes <i>&amp;</i> <b>Ladders</b></h1><p class="muted" style="margin:6px 0 0">Race to the finish on three boards: Classic, a jungle trail or a space route. 1 to 8 players.</p></div>
+    <div class="hero"><div class="hpawns">${hero}</div><h1>Dice <b>Quest</b></h1><p class="muted" style="margin:6px 0 0">Roll and race to the finish on three boards: classic snakes and ladders, a jungle trail or a space route. 1 to 8 players.</p></div>
     <div class="panel col">
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
@@ -485,7 +485,7 @@ function renderGame(v) {
       <div class="players" id="hudPlayers"></div>
       <div class="boardwrap" id="boardwrap">${boardSvg(def)}
         ${cb ? `<div class="cardbox ${cb.cls}" id="cardbox" style="left:${cb.x / 10}%;top:${cb.y / 10}%;width:${cb.w / 10}%;height:${cb.h / 10}%"><b class="ch">${cb.cls === 'stone' ? 'Message Stone' : '★ Mission card'}</b><span class="ct" id="cardtext">${cb.cls === 'stone' ? 'Land on a ? stone to read the jungle’s message.' : 'Land on a ★ space to draw a mission.'}</span></div>` : ''}
-        <div class="lay" id="slTokens"></div><div class="lay" id="slFx"></div></div>
+        <div class="lay" id="slTokens"></div><div class="lay" id="slFx"></div><div class="cardpop" id="cardpop" hidden></div></div>
       <div class="tray" id="tray">
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
         <div class="traytxt"><div class="banner" id="banner" aria-live="polite"></div><div class="timerbar" data-timer><i></i></div>${myIdx >= 0 ? '<button class="autobtn" id="autobtn" data-act="autoplay" aria-pressed="false">🤖 Auto <b>Off</b></button>' : ''}</div>
@@ -498,7 +498,7 @@ function renderGame(v) {
     S.q = Promise.resolve(); S.qLen = 0;
     S.dieRot = [0, 0];
     if (g.dice) setDie(g.dice);
-    showCard(g.card, false);
+    showCard(g.card);
   } else {
     const fresh = g.events.filter((e) => e.n > S.lastEvN);
     if (fresh.length) {
@@ -605,22 +605,56 @@ function renderChoice(v, mine) {
   if (h && !reduceMotion) el.animate([{ transform: 'translateY(16px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,1.4,.4,1)' });
 }
 
-/** Show a card's text in the middle of the board; animated when it's freshly drawn. */
-function showCard(card, animate = true) {
+/** Shrink the card text until the whole message fits its box in the middle of the board. */
+function fitCard() {
+  const box = document.getElementById('cardbox');
+  if (!box || !S.board?.k) return;
+  let size = Math.max(10, 24 * S.board.k);
+  box.style.fontSize = size.toFixed(1) + 'px';
+  for (let i = 0; i < 14 && (box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1) && size > 7; i++) {
+    size *= 0.92;
+    box.style.fontSize = size.toFixed(1) + 'px';
+  }
+}
+
+/** Show a card's text in the middle of the board. */
+function showCard(card) {
   const box = document.getElementById('cardbox'), t = document.getElementById('cardtext');
   if (!box || !t || !card) return;
-  const key = card.i + ':' + card.by + ':' + (S.view?.game?.seq ?? 0);
-  if (!animate) { if (t.textContent !== card.text) t.textContent = card.text; box.style.setProperty('--pc', colorOf(S.board.g.players[card.by]?.color ?? 0)); return; }
-  box._k = key;
   box.style.setProperty('--pc', colorOf(S.board.g.players[card.by]?.color ?? 0));
-  if (reduceMotion || S.skip) { t.textContent = card.text; return; }
-  const flip = box.classList.contains('stone')
-    ? [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.18) rotate(-2deg)', filter: 'brightness(1.4)', offset: 0.4 }, { transform: 'scale(1.12) rotate(1deg)', filter: 'brightness(1)', offset: 0.85 }, { transform: 'scale(1)' }]
-    : [{ transform: 'rotateY(0) scale(1)' }, { transform: 'rotateY(90deg) scale(1.1)', offset: 0.3 }, { transform: 'rotateY(0) scale(1.2)', offset: 0.6 }, { transform: 'rotateY(0) scale(1.14)', offset: 0.9 }, { transform: 'rotateY(0) scale(1)' }];
-  box.animate(flip, { duration: E.CARD_MS - 300, easing: 'ease-out' });
-  setTimeout(() => { t.textContent = card.text; }, (E.CARD_MS - 300) * 0.3);
-  box.classList.add('glow');
-  setTimeout(() => box.classList.remove('glow'), E.CARD_MS);
+  if (t.textContent !== card.text) { t.textContent = card.text; fitCard(); }
+}
+
+/**
+ * A freshly drawn card pops up big over the board for 3 seconds, so everyone
+ * can read it, then settles into the box in the middle before anything moves.
+ */
+async function popCard(card, ms) {
+  const pop = document.getElementById('cardpop');
+  const def = S.board.def, p = S.board.g.players[card.by];
+  const box = cardBox(def);
+  if (!pop) { showCard(card); await wait(ms); return; }
+  const mine = p.id === S.view?.you;
+  pop.className = 'cardpop ' + (box?.cls || '');
+  pop.style.setProperty('--pc', colorOf(p.color));
+  pop.innerHTML = `<div class="cpcard"><div class="cphead">${box?.cls === 'stone' ? '🪨 ' + esc(def.words.card) : '★ ' + esc(def.words.card)}</div>
+    <div class="cptext">${esc(card.text)}</div>
+    <div class="cpwho">${miniPawn(p.color, 22)}<span>${mine ? 'Your card' : esc(p.name) + "'s card"}</span></div>
+    <div class="cpbar"><i></i></div></div>`;
+  pop.hidden = false;
+  const el = pop.firstElementChild;
+  if (reduceMotion || S.skip) { showCard(card); await wait(ms); pop.hidden = true; return; }
+  const inMs = 350, outMs = 400, hold = Math.max(800, ms - inMs - outMs);
+  el.animate(box?.cls === 'stone'
+    ? [{ transform: 'scale(.3) translateY(40px)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }]
+    : [{ transform: 'rotateY(90deg) scale(.4)', opacity: 0 }, { transform: 'rotateY(0) scale(1.06)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], { duration: inMs, easing: 'ease-out', fill: 'forwards' });
+  pop.querySelector('.cpbar i').animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], { duration: inMs + hold, easing: 'linear', fill: 'forwards' });
+  await wait(inMs + hold);
+  showCard(card);
+  const cb = document.getElementById('cardbox');
+  if (cb) { cb.classList.add('glow'); setTimeout(() => cb.classList.remove('glow'), 1600); }
+  await new Promise((r) => { const a = el.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.35)', opacity: 0 }], { duration: outMs, easing: 'ease-in', fill: 'forwards' }); a.onfinish = r; setTimeout(r, outMs + 200); });
+  pop.hidden = true;
 }
 
 // ---------- tokens ----------
@@ -630,7 +664,7 @@ function buildTokens(g, def, myIdx) {
   const els = [...layer.children];
   els.forEach((el) => { el._pin = el.querySelector('.pin'); });
   const st = g.players.map(() => ({ x: 0, y: 0, lift: 0, sc: 1, sy: 1, rot: 0, op: 1 }));
-  S.board = { gid: g.gid, def, els, st, g, myIdx, tk: def.kind === 'grid' ? 52 : 42 };
+  S.board = { gid: g.gid, def, els, st, g, myIdx, tk: def.kind === 'grid' ? 82 : 68 };
   S.disp = g.players.map((p) => p.pos);
   measureBoard();
   layoutAll(false);
@@ -643,7 +677,7 @@ function measureBoard() {
   b.size = b.tk * b.k;
   document.getElementById('slTokens').style.setProperty('--tks', b.size.toFixed(2) + 'px');
   const cb = document.getElementById('cardbox');
-  if (cb) cb.style.fontSize = Math.max(9, 19 * b.k).toFixed(1) + 'px';
+  if (cb) fitCard();
   b.st.forEach((_, pi) => draw(pi));
 }
 let _ro = null;
@@ -683,7 +717,7 @@ function targets() {
       const cols = n <= 4 ? 2 : n <= 6 ? 3 : 4;
       const rows = Math.ceil(n / cols);
       const col = i % cols, row = Math.floor(i / cols);
-      const sc = n <= 2 ? 0.85 : n <= 4 ? 0.72 : 0.6;
+      const sc = n <= 2 ? 0.8 : n <= 4 ? 0.66 : 0.55;
       const w = def.kind === 'grid' ? c.w / (cols + 0.4) : 22;
       const h = def.kind === 'grid' ? c.h * 0.3 : 16;
       out[pi] = { x: f0.x + (col - (cols - 1) / 2) * w, y: f0.y + (def.kind === 'grid' ? 0.06 * c.h : 6) - (rows - 1 - row) * h, sc };
@@ -718,7 +752,7 @@ function settle() {
   S.board.st.forEach((s) => { s.rot = 0; s.sy = 1; s.lift = 0; s.op = 1; });
   layoutAll(true);
   if (g.dice && S.shownDice !== g.seq) setDie(g.dice);
-  showCard(g.card, false);
+  showCard(g.card);
 }
 
 // ---------- animation helpers ----------
@@ -789,7 +823,7 @@ function floatText(x, y, text, color, size = 46) {
   const el = fx('ftext', x, y, 700, size * 1.3, { color, fontSize: (size * k).toFixed(1) + 'px', lineHeight: (size * 1.3 * k).toFixed(1) + 'px' });
   el.textContent = text;
   const up = -90 * k;
-  play(el, [{ transform: 'translateY(0) scale(.6)', opacity: 1 }, { transform: `translateY(${up * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translateY(${up * 0.7}px) scale(1.1)`, opacity: 1, offset: 0.75 }, { transform: `translateY(${up}px) scale(1.1)`, opacity: 0 }], 1300);
+  play(el, [{ transform: 'translateY(0) scale(.6)', opacity: 1 }, { transform: `translateY(${up * 0.25}px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translateY(${up * 0.7}px) scale(1.1)`, opacity: 1, offset: 0.75 }, { transform: `translateY(${up}px) scale(1.1)`, opacity: 0 }], 1800);
 }
 function sparks(x, y, colors, n = 10, dist = 80) {
   if (!fxOn()) return;
@@ -920,10 +954,9 @@ async function animStep(st, ev) {
     case 'card': {
       sfx.card();
       const g = b.g;
-      showCard({ i: st.i, text: st.text, by: st.pi }, true);
-      sparks(500, 500, ['#fff', '#ffe066', pcol(st.pi)], 12, 170);
-      await wait(fast ? 1500 : E.CARD_MS - 200);
       void g;
+      await popCard({ i: st.i, text: st.text, by: st.pi }, E.CARD_MS - 100);
+      sparks(500, 500, ['#fff', '#ffe066', pcol(st.pi)], 10, 150);
       break;
     }
     case 'shield':
@@ -1116,7 +1149,7 @@ document.addEventListener('click', async (e) => {
     case 'joinInvite': joinRoom(t.dataset.code); break;
     case 'leave': if (S.mode !== 'solo' && S.view?.phase === 'play' && !window.confirm('Leave this game?')) return; leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
-    case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Snakes & Ladders with me'); if (r === 'copied') toast('Link copied'); break; }
+    case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Dice Quest with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
     case 'closeModal': S.modal = null; renderModal(); break;
     case 'rules': S.modal = 'rules'; renderModal(); break;
