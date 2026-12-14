@@ -93,6 +93,7 @@ export function newGame(seats, settings = {}) {
     seq: 0,
     events: [],
     rolls: 0,
+    sixes: 0, // 6s in a row this turn: a 6 rolls again, the third 6 doesn't count
     deck: [],
     card: null, // the last card drawn, shown in the middle of the board
     turnStartedAt: Date.now() + 600,
@@ -355,6 +356,7 @@ function finish(g, T, extra = {}) {
 
 /** Hand the turn to the next player, passing over anyone who must skip. */
 function advance(g, delay) {
+  g.sixes = 0;
   const n = g.players.length;
   let wait = delay;
   for (let k = 0; k < n * 4; k++) {
@@ -394,9 +396,17 @@ export function apply(g, cid, a, rng = fairRandom) {
     else if (mod?.k === 'reverse') { move = -d; note = `Backward ${d}!`; }
     g.dice = d;
     g.rolls++;
+    g.sixes = d === 6 ? (g.sixes || 0) + 1 : 0;
+    if (g.sixes >= 3) {
+      // Third 6 in a row: this roll doesn't count and the turn passes.
+      g.sixes = 0;
+      T.steps.push({ t: 'note', pi, text: 'Third 6 in a row! It doesn\'t count' });
+      return { ok: true, ev: finish(g, T, { d, d2, voided: true }) };
+    }
     cur.last = Math.abs(move);
     if (note) T.steps.push({ t: 'note', pi, text: note });
     walk(T, move, { dice: true });
+    if (d === 6 && !T.again) { T.again = true; T.steps.push({ t: 'note', pi, text: 'Rolled a 6: roll again!' }); }
     return { ok: true, ev: finish(g, T, { d, d2 }) };
   }
   if (a?.type === 'choose') {
