@@ -19,7 +19,7 @@ const RULES_HTML = `<ul>
   <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology</b> or <b>Film Stars</b>. Heroes and Mythology hold the 70 most famous characters each, and Film Stars 200+ stars, in five tiers from the top (S class, Vajra or Legendary) down to the bottom (D class, Loha or Bronze).</li>
   <li><b>Six stats, each on its own scale</b>, like Ben 10 cards. Heroes: Rank, Power (100 to 9,999), Damage in tonnes per hit, Speed in km/h, Brains out of 10 and Weight in kg, plus a Special move. Mythology: Rank, Shakti, Victories, Astras, Wisdom out of 10 and Age in years. Film Stars keep their five real-life facts.</li>
   <li>On a stat marked <b>⬇</b> the <b>lowest number wins</b>: Rank #1 beats Rank #40, and on Weight the lightest card wins. On every other stat the highest number wins.</li>
-  <li>Every game draws a fresh deck of about <b>30 cards</b>, with a fixed share from each tier, dealt tier by tier so everyone gets the same number of cards and a similar mix.</li>
+  <li>Every game draws a fresh <b>36-card pack</b> with a fixed share from each tier, and deals it evenly: everyone gets the same number of cards and a similar mix (with 5, 7 or 8 players the few cards that don't split evenly stay in the box).</li>
   <li>Played like real trump cards: your hand is shuffled once, and every round everyone plays the <b>top card</b> of their pile. You only see your own card.</li>
   <li>The <b>winner calls the next stat</b>. The first caller is picked at random. If time runs out, the game calls the caller's strongest stat.</li>
   <li>Won cards go to the <b>bottom</b> of the winner's pile, so they come round again.</li>

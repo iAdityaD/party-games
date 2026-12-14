@@ -60,16 +60,16 @@ export const bestStat = (deck, idx) => statOrder(deck, idx)[0];
 // ---------- deck size and tier split ----------
 /** Share of the deck for tiers 0 to 3; the bottom tier takes whatever is left. */
 export const TIER_SHARE = [0.04, 0.10, 0.20, 0.28];
-export const TARGET_CARDS = 30;
-export const MIN_PER_PLAYER = 6;
+export const TARGET_CARDS = 36;
 /**
  * How big a game's deck is and how many cards come from each tier.
- * Cards per player = round(30 / players), at least 6. Deck size = players x cards per player.
+ * A 36-card pack shared evenly: cards per player = 36 / players, rounded down, so everyone gets the same
+ * number (5, 7 and 8 players leave 1, 1 and 4 cards in the box). Deck size = players x cards per player.
  * Tier counts = round(size x share), the top tier at least 1, and the bottom tier takes the rest.
  */
 export function deckPlan(players) {
   const n = Math.max(1, Math.floor(players) || 1);
-  const perPlayer = Math.max(MIN_PER_PLAYER, Math.round(TARGET_CARDS / n));
+  const perPlayer = Math.max(1, Math.floor(TARGET_CARDS / n));
   const size = n * perPlayer;
   const counts = TIER_SHARE.map((sh) => Math.round(size * sh));
   counts[0] = Math.max(1, counts[0]);

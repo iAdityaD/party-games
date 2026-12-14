@@ -87,8 +87,8 @@ for (const k of DECK_ORDER) {
 // ---------- deck size and tier split by player count ----------
 {
   const want = {
-    2: [30, 15, [1, 3, 6, 8, 12]], 3: [30, 10, [1, 3, 6, 8, 12]], 4: [32, 8, [1, 3, 6, 9, 13]],
-    5: [30, 6, [1, 3, 6, 8, 12]], 6: [36, 6, [1, 4, 7, 10, 14]], 7: [42, 6, [2, 4, 8, 12, 16]], 8: [48, 6, [2, 5, 10, 13, 18]],
+    2: [36, 18, [1, 4, 7, 10, 14]], 3: [36, 12, [1, 4, 7, 10, 14]], 4: [36, 9, [1, 4, 7, 10, 14]],
+    5: [35, 7, [1, 4, 7, 10, 13]], 6: [36, 6, [1, 4, 7, 10, 14]], 7: [35, 5, [1, 4, 7, 10, 13]], 8: [32, 4, [1, 3, 6, 9, 13]],
   };
   for (const [n, [size, per, counts]] of Object.entries(want)) {
     const p = E.deckPlan(+n);
@@ -500,8 +500,8 @@ console.log('stat tests passed');
   applyCards(null, { heroes2: Object.fromEntries(Object.keys(base.heroes).filter((k) => base.heroes[k].tier === 'S class').slice(1).map((k) => [k, { off: true }])) });
   assert.equal(DECKS.heroes.cards.filter((c) => c.r === 0).length, 1);
   const h = E.newGame([1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ id: 'p' + i, name: 'p' + i })), { deck: 'heroes' }, 0);
-  assert.equal(h.drawn.length, 48);
-  assert.equal(new Set(h.drawn).size, 48);
+  assert.equal(h.drawn.length, 32);
+  assert.equal(new Set(h.drawn).size, 32);
   applyCards(base);
   assert.equal(deckSig('myth'), sig, 'back to the bundled list');
 }
