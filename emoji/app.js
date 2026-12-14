@@ -60,6 +60,7 @@ function shuffle(a) {
   return a;
 }
 const puzzleOf = (ref) => SETS[ref.set].list[ref.idx];
+const variantOf = (ref) => { const v = puzzleOf(ref).v; return v[ref.vi] || v[0]; };
 function loadSettings() {
   const d = { sets: [...MAIN_SETS], rounds: 10, time: 60, style: 'mix' };
   try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (s) return { ...d, ...s, sets: (s.sets || d.sets).filter((k) => SETS[k]) }; } catch {}
@@ -85,12 +86,16 @@ const activeSeats = () => S.hs.seats.filter((s) => isOnline(s.id));
 function buildQueue(settings) {
   const seen = new Set(seenTitles());
   let pool = [];
+  // Each title has a few emoji clue sets; pick one at random (of the chosen style) so clues don't repeat.
+  const pick = (p, style) => {
+    const ok = p.v.map((x, i) => i).filter((i) => style === 'mix' || p.v[i].k === style);
+    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : -1;
+  };
   for (const set of settings.sets) SETS[set]?.list.forEach((p, idx) => {
-    if (settings.style === 'title' && p.k !== 'title') return;
-    if (settings.style === 'story' && p.k !== 'story') return;
-    pool.push({ set, idx, seen: seen.has(p.t) });
+    const vi = pick(p, settings.style);
+    if (vi >= 0) pool.push({ set, idx, vi, seen: seen.has(p.t) });
   });
-  if (!pool.length) for (const set of settings.sets) SETS[set]?.list.forEach((p, idx) => pool.push({ set, idx, seen: seen.has(p.t) }));
+  if (!pool.length) for (const set of settings.sets) SETS[set]?.list.forEach((p, idx) => pool.push({ set, idx, vi: pick(p, 'mix'), seen: seen.has(p.t) }));
   pool = [...shuffle(pool.filter((r) => !r.seen)), ...shuffle(pool.filter((r) => r.seen))];
   // A film can sit in two sets (a Telugu dub and its Tamil original): play it once per game.
   const used = new Set();
@@ -101,7 +106,7 @@ function buildQueue(settings) {
     n.forEach((x) => used.add(x));
     return true;
   });
-  return pool.slice(0, settings.rounds).map(({ set, idx }) => ({ set, idx }));
+  return pool.slice(0, settings.rounds).map(({ set, idx, vi }) => ({ set, idx, vi }));
 }
 
 function startRound() {
@@ -170,7 +175,7 @@ function makeView(cid) {
     const mine = !!r.solved[cid];
     v.round = {
       key: g.gid + ':' + g.i,
-      e: p.e, k: p.k, set: r.set,
+      e: variantOf(r).e, k: variantOf(r).k, set: r.set,
       left: Math.max(0, r.endsAt - Date.now()), T: r.T,
       clue: reveal || r.clue ? p.c : null,
       cells: blanks(p.t, reveal || mine ? letterSlots(p.t) : r.order.slice(0, r.shown)),
