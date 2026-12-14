@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#ffd84d">
 <title>Party Games: play together on any device</title>
-<meta name="description" content="Free browser party games for 1 to 8 players on phones, tablets and laptops. No sign-up: create a room, share the link, play!">
+<meta name="description" content="Free browser party games for 1 to 8 players on phones, tablets and laptops. Play solo against bots, pass one phone around, or create a room online. No sign-up.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎉</text></svg>">
 <link rel="stylesheet" href="shared/fonts/fonts.css">
 <style>
@@ -32,174 +32,64 @@
   @keyframes bob { 50% { transform: translateY(-6px) rotate(-3deg); } }
   @keyframes boing { 0% { transform: scale(1); } 30% { transform: scale(1.35, .7) translateY(6px); } 60% { transform: scale(.85, 1.25) translateY(-14px) rotate(8deg); } 100% { transform: scale(1); } }
   .tagline { text-align: center; font-size: clamp(17px, 4.6vw, 22px); font-weight: 800; margin: 18px auto 8px; max-width: 560px; }
-  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 26px; }
-  .chip { background: #fff; border: 3px solid var(--ink); border-radius: 999px; padding: 6px 14px; font-weight: 900; font-size: 14px; box-shadow: 0 4px 0 var(--ink); }
 
-  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
-  .game { --c: var(--ember); position: relative; display: flex; flex-direction: column; gap: 10px; text-decoration: none; color: var(--ink);
-    background: #fff; border: 4px solid var(--ink); border-radius: 28px; padding: 18px 18px 20px; box-shadow: 0 10px 0 var(--ink);
-    transform: rotate(var(--tilt, -1.5deg)); transition: transform .2s cubic-bezier(.3,1.6,.5,1), box-shadow .2s; }
-  .game:nth-child(2) { --tilt: 1.5deg; --c: var(--grape); }
-  .game:hover, .game:focus-visible { transform: rotate(0) translateY(-6px) scale(1.02); box-shadow: 0 16px 0 var(--ink); outline: none; }
-  .game:active { transform: translateY(6px) scale(.98); box-shadow: 0 4px 0 var(--ink); }
-  .game .stage { height: 160px; border-radius: 18px; border: 3px solid var(--ink); position: relative; overflow: hidden; }
-  .game h2 { margin: 4px 0 0; font-size: 34px; font-weight: 900; letter-spacing: -.01em; }
-  .game p { margin: 0; font-size: 16px; font-weight: 600; color: #3b3355; }
-  .go { margin-top: 6px; align-self: flex-start; background: var(--c); color: #fff; border: 3px solid var(--ink); border-radius: 999px; padding: 11px 22px; font-weight: 900; font-size: 18px; box-shadow: 0 5px 0 var(--ink); }
-  .sticker { position: absolute; top: -14px; right: 16px; background: var(--sun); border: 3px solid var(--ink); border-radius: 999px; padding: 4px 12px; font-weight: 900; font-size: 13px; transform: rotate(8deg); box-shadow: 0 3px 0 var(--ink); z-index: 2; }
 
-  /* Color Clash preview */
-  .clash-stage { background: radial-gradient(circle at 50% 120%, #3b2a6b, #1b1530 70%); }
-  .ccard { position: absolute; left: 50%; bottom: -14px; width: 70px; height: 102px; margin-left: -35px; border-radius: 12px; border: 3px solid #fff; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 28px; box-shadow: 0 6px 12px #0008; transform-origin: 50% 140%; animation: fan 3.6s cubic-bezier(.4,1.4,.5,1) infinite; }
-  .ccard i { font-style: normal; width: 42px; height: 42px; display: grid; place-items: center; transform: rotate(45deg); border-radius: 10px; background: #ffffff33; border: 2px solid #fff9; }
-  .ccard i b { transform: rotate(-45deg); }
-  @keyframes fan { 0%, 12% { transform: rotate(0); } 35%, 85% { transform: rotate(var(--a)); } 100% { transform: rotate(0); } }
-  .flyc { position: absolute; left: 12%; top: 14%; width: 46px; height: 66px; border-radius: 9px; border: 3px solid #fff; background: linear-gradient(150deg, #ffd75a, #d98c00); animation: toss 3.6s ease-in-out infinite; }
-  @keyframes toss { 0%, 40% { transform: translate(0, 0) rotate(-20deg); opacity: 0; } 50% { opacity: 1; } 70% { transform: translate(140px, 20px) rotate(200deg); opacity: 1; } 80%, 100% { transform: translate(150px, 24px) rotate(190deg); opacity: 0; } }
+  .modes-h { text-align: center; margin: 4px 0 14px; font-size: 22px; font-weight: 900; }
+  .modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .mode { --c: var(--ember); font: inherit; color: var(--ink); cursor: pointer; text-align: center; background: #fff; border: 4px solid var(--ink); border-radius: 26px; padding: 16px 10px 14px; box-shadow: 0 8px 0 var(--ink);
+    display: flex; flex-direction: column; align-items: center; gap: 4px; transition: transform .18s cubic-bezier(.3,1.6,.5,1), box-shadow .18s, background .18s; }
+  .mode .e { font-size: 44px; line-height: 1; filter: drop-shadow(0 3px 0 #0002); }
+  .mode b { font-size: 20px; font-weight: 900; line-height: 1.1; }
+  .mode small { font-size: 13px; font-weight: 700; color: #4a4166; }
+  .mode:hover, .mode:focus-visible { transform: translateY(-4px); box-shadow: 0 12px 0 var(--ink); outline: none; }
+  .mode:active { transform: translateY(5px); box-shadow: 0 3px 0 var(--ink); }
+  .mode[aria-selected=true] { background: var(--c); color: #fff; transform: translateY(4px); box-shadow: 0 4px 0 var(--ink); }
+  .mode[aria-selected=true] small { color: #fffd; }
+  .mode.m-solo { --c: var(--grape); } .mode.m-pass { --c: var(--moss); } .mode.m-online { --c: var(--pink); }
 
-  /* Doodlebop preview */
-  .draw-stage { background: #fffdf6; background-image: linear-gradient(#e9e4ff 1px, transparent 1px), linear-gradient(90deg, #e9e4ff 1px, transparent 1px); background-size: 22px 22px; }
-  .draw-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .scribble { fill: none; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform-box: fill-box; transform-origin: 0 50%; animation: scrib 5s ease-in-out infinite; }
-  .scribble.s2 { animation-delay: .9s; } .scribble.s3 { animation-delay: 1.6s; }
-  @keyframes scrib { 0% { opacity: 0; transform: scaleX(.2); } 30%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
-  .pencil { position: absolute; font-size: 38px; left: 0; top: 0; animation: pen 5s ease-in-out infinite; filter: drop-shadow(0 3px 0 #0003); }
-  @keyframes pen { 0% { transform: translate(30px, 100px) rotate(-10deg); } 15% { transform: translate(90px, 30px); } 30% { transform: translate(150px, 90px) rotate(6deg); } 45% { transform: translate(220px, 40px); } 60% { transform: translate(240px, 90px); } 100% { transform: translate(30px, 100px) rotate(-10deg); } }
-  .guess { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 5px; align-items: flex-end; }
-  .guess span { background: #fff; border: 2px solid var(--ink); border-radius: 12px 12px 2px 12px; padding: 3px 9px; font-weight: 800; font-size: 13px; opacity: 0; animation: pop 5s ease infinite; }
-  .guess span:nth-child(2) { animation-delay: .7s; } .guess span:nth-child(3) { animation-delay: 1.4s; background: var(--moss); color: #fff; }
-  @keyframes pop { 0%, 30% { opacity: 0; transform: scale(.5); } 40%, 85% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
-
-  /* Emoji Movie Guess preview */
-  .game:nth-child(3) { --tilt: -1deg; --c: var(--pink); }
-  .emoji-stage { background: radial-gradient(circle at 50% 0%, #4a1d3f, #160d1c 75%); display: grid; place-items: center; }
-  .emoji-stage .screen { position: relative; padding: 12px 16px; border-radius: 14px; border: 3px dashed #ffd75a; background: #241631; font-size: 34px; letter-spacing: 4px; min-width: 210px; height: 66px; text-align: center; }
-  .emoji-stage .screen span { position: absolute; inset: 12px 0 0; opacity: 0; animation: reel 9s infinite; }
-  .emoji-stage .screen span:nth-child(2) { animation-delay: 3s; } .emoji-stage .screen span:nth-child(3) { animation-delay: 6s; }
-  @keyframes reel { 0% { opacity: 0; transform: scale(.4) rotate(-10deg); } 4%, 30% { opacity: 1; transform: none; } 34%, 100% { opacity: 0; transform: scale(.8); } }
-  .emoji-stage .ans { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 5px; }
-  .emoji-stage .ans i { width: 14px; height: 4px; border-radius: 2px; background: #ffffffaa; }
-  .emoji-stage .pop { position: absolute; top: 8px; right: 10px; font-size: 28px; animation: bob 2.4s ease-in-out infinite; }
-  .game:nth-child(4) { --tilt: 1deg; --c: #d98c00; }
-  /* Ludo Knights preview */
-  .ludo-stage { background: radial-gradient(circle at 50% 130%, #4a3f70, #1c1730 72%); }
-  .lpath { position: absolute; left: 5%; right: 5%; bottom: 18px; display: flex; gap: 5px; }
-  .lpath i { flex: 1; height: 28px; border-radius: 7px; background: #f4ead3; border: 2px solid #2a2440; font-style: normal; font-size: 14px; display: grid; place-items: center; }
-  .lpath i.st { background: #ff4d4d; }
-  .lk { position: absolute; bottom: 34px; width: 78px; height: 78px; overflow: visible; }
-  .lk1 { left: 4%; animation: lkmarch 4.4s cubic-bezier(.4,0,.6,1) infinite; }
-  .lk2 { left: 56%; transform-origin: 50% 95%; animation: lkfall 4.4s ease-in infinite; }
-  .lk .kn-arm { transform-box: view-box; transform-origin: 30.5px 26px; animation: lkswing 4.4s ease-in-out infinite; }
-  @keyframes lkmarch { 0% { transform: translate(0, 0); } 6% { transform: translate(20%, -22px); } 10% { transform: translate(40%, 0); } 16% { transform: translate(60%, -22px); } 20% { transform: translate(80%, 0); } 26% { transform: translate(100%, -22px); } 30% { transform: translate(120%, 0); } 36% { transform: translate(132%, -16px); } 40%, 90% { transform: translate(144%, 0); opacity: 1; } 95% { transform: translate(144%, 0); opacity: 0; } 96% { transform: translate(0, 0); opacity: 0; } 100% { transform: translate(0, 0); opacity: 1; } }
-  @keyframes lkswing { 0%, 42% { transform: rotate(0); } 47% { transform: rotate(-50deg); } 51% { transform: rotate(65deg); } 56% { transform: rotate(-50deg); } 60% { transform: rotate(65deg); } 66%, 100% { transform: rotate(0); } }
-  @keyframes lkfall { 0%, 62% { transform: rotate(0); opacity: 1; } 70% { transform: translateX(14px) rotate(80deg); opacity: .8; } 80% { transform: translateX(18px) rotate(90deg); opacity: 0; } 92% { transform: none; opacity: 0; } 100% { transform: none; opacity: 1; } }
-  .lspark { position: absolute; left: 51%; bottom: 78px; font-size: 34px; opacity: 0; animation: lkspark 4.4s linear infinite; }
-  @keyframes lkspark { 0%, 50% { opacity: 0; transform: scale(.3); } 52% { opacity: 1; transform: scale(1.2) rotate(20deg); } 55% { opacity: 0; } 59% { opacity: 0; transform: scale(.3); } 61% { opacity: 1; transform: scale(1.4) rotate(-20deg); } 66%, 100% { opacity: 0; } }
-  .ldie { position: absolute; right: 12px; top: 12px; width: 40px; height: 40px; border-radius: 9px; background: #fff; border: 3px solid var(--ink); display: grid; grid-template-columns: repeat(2, 1fr); padding: 6px; gap: 2px; animation: ldie 4.4s cubic-bezier(.3,1.5,.5,1) infinite; box-shadow: 0 4px 0 var(--ink); }
-  .ldie i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); place-self: center; }
-  @keyframes ldie { 0% { transform: translateY(-30px) rotate(-200deg); } 12%, 100% { transform: translateY(0) rotate(0); } }
-
-  .how { margin-top: 34px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .step { background: #fff; border: 3px solid var(--ink); border-radius: 20px; padding: 14px 10px; text-align: center; box-shadow: 0 5px 0 var(--ink); }
-  .step .e { font-size: 34px; display: block; animation: bob 2.4s ease-in-out infinite; }
-  .step:nth-child(2) .e { animation-delay: .3s; } .step:nth-child(3) .e { animation-delay: .6s; }
-  .step b { display: block; font-size: 15px; margin-top: 4px; }
-  .step small { font-weight: 600; color: #4a4166; font-size: 13px; }
-
-  .party { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; background: var(--ink); color: #fff; border-radius: 26px; padding: 20px; border: 4px solid var(--ink); box-shadow: 0 8px 0 #0004; margin: 0 0 24px; }
-  .party .ptext { flex: 1 1 260px; }
-  .party h2 { margin: 0 0 6px; font-family: "Bungee", var(--font); font-weight: 400; font-size: 26px; }
-  .party p { margin: 0; font-weight: 700; opacity: .9; }
-  .pact { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+  .pane { margin-top: 22px; background: #fff; border: 4px solid var(--ink); border-radius: 26px; padding: 18px; box-shadow: 0 8px 0 var(--ink); animation: panein .28s cubic-bezier(.3,1.5,.5,1); }
+  .pane[hidden] { display: none; }
+  @keyframes panein { from { opacity: 0; transform: translateY(-10px) scale(.98); } }
+  .pane h2 { margin: 0 0 4px; font-size: 24px; font-weight: 900; }
+  .pane > p { margin: 0 0 14px; font-weight: 700; color: #4a4166; }
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .pick { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; background: var(--bg, var(--ink)); border: 3px solid var(--ink); border-radius: 18px; padding: 12px 14px; box-shadow: 0 5px 0 var(--ink); transition: transform .15s, box-shadow .15s; }
+  .pick:hover, .pick:focus-visible { transform: translateY(-3px); box-shadow: 0 8px 0 var(--ink); outline: none; }
+  .pick:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+  .pick .e { font-size: 32px; line-height: 1; }
+  .pick b { display: block; font-size: 18px; font-weight: 900; }
+  .pick small { display: block; font-size: 13px; font-weight: 700; opacity: .9; }
+  .pane.online { background: var(--ink); color: #fff; }
+  .pane.online > p { color: #fffc; }
+  .pact { display: flex; flex-direction: column; gap: 10px; max-width: 460px; }
   .pbtn { display: block; text-align: center; text-decoration: none; font-weight: 900; font-size: 20px; color: #fff; background: var(--ember); border: 3px solid #fff; border-radius: 999px; padding: 12px 20px; box-shadow: 0 5px 0 #fff4; }
   .pact form { display: flex; gap: 8px; }
   .pact input { flex: 1; min-width: 0; width: 0; font: inherit; font-weight: 900; border: 3px solid #fff; border-radius: 16px; padding: 10px 12px; background: #fff; color: var(--ink); font-size: 18px; text-transform: uppercase; letter-spacing: .2em; }
   .pact button { font: inherit; font-weight: 900; font-size: 18px; border: 3px solid #fff; border-radius: 16px; padding: 10px 18px; background: var(--pink); color: #fff; cursor: pointer; }
-  .solo-h { text-align: center; margin: 0 0 14px; font-size: 20px; }
-  .join { margin-top: 26px; background: var(--ink); color: #fff; border-radius: 26px; padding: 18px; border: 4px solid var(--ink); box-shadow: 0 8px 0 #0004; }
-  .join h3 { margin: 0 0 10px; font-size: 22px; }
-  .join form { display: flex; gap: 10px; flex-wrap: wrap; }
-  .join input, .join select { font: inherit; font-weight: 900; border: 3px solid #fff; border-radius: 16px; padding: 12px 14px; background: #fff; color: var(--ink); font-size: 18px; }
-  .join input { flex: 1; min-width: 150px; text-transform: uppercase; letter-spacing: .2em; }
-  .join button { font: inherit; font-weight: 900; font-size: 18px; border: 3px solid #fff; border-radius: 16px; padding: 12px 22px; background: var(--pink); color: #fff; cursor: pointer; box-shadow: 0 5px 0 #fff4; }
-  .join button:active { transform: translateY(3px); box-shadow: none; }
+  .how { margin-top: 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .step { background: #ffffff14; border: 2px solid #fff4; border-radius: 16px; padding: 10px; text-align: center; }
+  .step .e { font-size: 26px; display: block; }
+  .step b { display: block; font-size: 14px; margin-top: 2px; }
+  .step small { font-weight: 600; color: #fffb; font-size: 12px; }
+
+  .all { margin-top: 30px; background: #fffbe9; border: 4px solid var(--ink); border-radius: 26px; padding: 18px 18px 8px; box-shadow: 0 8px 0 var(--ink); }
+  .all h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; }
+  .all ul { list-style: none; margin: 0; padding: 0; }
+  .all li { display: grid; grid-template-columns: 40px 1fr; gap: 4px 12px; padding: 12px 0; border-top: 2px dashed #1b153033; }
+  .all li:first-child { border-top: 0; }
+  .all li .e { font-size: 30px; line-height: 1.1; grid-row: span 2; text-align: center; }
+  .all li b { font-size: 18px; font-weight: 900; }
+  .all li b small { font-size: 13px; font-weight: 700; color: #4a4166; margin-left: 6px; }
+  .all li p { margin: 0; font-weight: 600; color: #3b3355; font-size: 15px; }
+  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .tag { font-size: 12px; font-weight: 900; border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; background: #fff; }
+  .tag.t-solo { background: #e5ddff; } .tag.t-pass { background: #c9f2dd; } .tag.t-online { background: #ffd3e7; }
   footer { margin-top: 26px; text-align: center; font-size: 13px; font-weight: 700; color: #4a4166; }
-  @media (max-width: 520px) { .how { grid-template-columns: 1fr; } .step { display: flex; align-items: center; gap: 12px; text-align: left; } .step .e { font-size: 30px; } .step b { margin: 0; } }
+  @media (max-width: 560px) {
+    .modes { gap: 8px; } .mode { padding: 12px 4px 10px; border-radius: 20px; } .mode .e { font-size: 34px; } .mode b { font-size: 16px; } .mode small { display: none; }
+    .how { grid-template-columns: 1fr; } .step { display: flex; align-items: center; gap: 10px; text-align: left; }
+  }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
-
-  /* ---------- each card hints at its game's theme ---------- */
-  .t-neon { background: radial-gradient(400px 200px at 50% 0, #3a0b55, transparent 70%), #0d0a1c; color: #f6f2ff; }
-  .t-neon h2 { font-family: "Bungee", var(--font); font-weight: 400; font-size: 30px; color: #fff; text-shadow: 0 0 6px #ff2bd6, 0 0 18px #ff2bd6; }
-  .t-neon p { color: #c9c0ee; }
-  .t-neon .go { background: linear-gradient(135deg, #ff2bd6, #ff5a36); box-shadow: 0 0 16px #ff2bd6aa, 0 5px 0 var(--ink); }
-  .t-neon .stage { border-color: #ff2bd6; box-shadow: 0 0 18px #ff2bd666, inset 0 0 18px #00e5ff33; }
-  .t-sketch { background-color: #fffdf4; background-image: linear-gradient(90deg, transparent 0 30px, #ff8fa366 30px 32px, transparent 32px), repeating-linear-gradient(#0000 0 27px, #9ec5ff66 27px 28px); border-radius: 255px 24px 225px 24px / 24px 225px 24px 255px; }
-  .t-sketch h2 { font-family: "Permanent Marker", var(--font); font-weight: 400; transform: rotate(-1.5deg); }
-  .t-sketch p { font-family: "Patrick Hand", var(--font); font-size: 18px; font-weight: 400; }
-  .t-sketch .go { font-family: "Patrick Hand", var(--font); font-weight: 400; font-size: 20px; border-radius: 255px 12px 225px 12px / 12px 225px 12px 255px; }
-  .t-cinema { background: linear-gradient(90deg, #0006, transparent 15%, transparent 85%, #0006), repeating-linear-gradient(90deg, #5c0a14 0 14px, #7a1020 14px 24px, #4a0810 24px 36px); color: #fff4e6; }
-  .t-cinema h2 { font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 42px; letter-spacing: .04em; color: #ffd166; text-shadow: 0 3px 0 #0008; }
-  .t-cinema p { color: #f3d9cf; }
-  .t-cinema .go { background: linear-gradient(180deg, #ef4a56, #c1121f) padding-box, repeating-linear-gradient(90deg, #fff4e6 0 8px, #e63946 8px 16px) border-box; border: 4px solid transparent; font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 22px; letter-spacing: .08em; }
-  .t-cinema .stage { border-color: #ffd166; box-shadow: 0 0 0 3px #3a0710, 0 0 0 5px #ffd16677; }
-  .t-castle { background: linear-gradient(#0000 0 30px, #0005 30px 32px) 0 0 / 100% 32px, linear-gradient(90deg, #0000 0 62px, #0005 62px 64px) 0 0 / 64px 64px, linear-gradient(90deg, #0000 0 30px, #0005 30px 32px) 0 32px / 64px 64px, #3a332b; color: #f3ead8; border-radius: 12px; }
-  .t-castle h2 { font-family: "Cinzel", Georgia, serif; font-weight: 900; font-size: 30px; color: #e8c158; text-shadow: 0 2px 0 #000; }
-  .t-castle p { color: #e0d4bb; }
-  .t-castle .go { background: linear-gradient(180deg, #d0382d, #8f1d16); border-color: #e8c158; font-family: "Cinzel", Georgia, serif; border-radius: 10px; }
-  .t-castle .stage { border-color: #e8c158; border-radius: 8px; }
-
-  /* Stat Attack preview */
-  .game:nth-child(6) { --tilt: 1.5deg; }
-  .t-temple { background: radial-gradient(400px 220px at 30% 0, #4a1420, transparent 70%), #120a0a; color: #f6e7c8; }
-  .t-temple h2 { font-family: "Cinzel", Georgia, serif; font-weight: 900; font-size: 32px; color: #f2c94c; text-shadow: 0 2px 0 #000; }
-  .t-temple h2 b { color: #f6e7c8; }
-  .t-temple p { color: #e0cfae; }
-  .t-temple .go { background: linear-gradient(180deg, #8a1a28, #4a0b14); border-color: #d4a43a; font-family: "Cinzel", Georgia, serif; border-radius: 10px; }
-  .t-temple .stage { border-color: #d4a43a; border-radius: 10px; }
-  .stat-stage { background: radial-gradient(120% 90% at 50% -10%, #1f8a83, #0b2b29 70%); }
-  .scard { position: absolute; bottom: 14px; width: 26%; height: 118px; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; box-shadow: 0 8px 14px #000b; font-size: 11px; font-weight: 800; color: #2a1a00; }
-  .scard i { font-style: normal; font-size: 30px; }
-  .scard b { font-family: "Cinzel", Georgia, serif; font-size: 18px; }
-  .scard.s1 { left: 6%; background: #f4e4bf; color: #3a0d12; transform: rotate(-6deg); animation: sdim 4.5s ease infinite; }
-  .scard.s2 { left: 37%; background: radial-gradient(120% 70% at 50% 20%, #fff6cf, #f2c94c 60%, #b9851e); box-shadow: 0 0 0 3px #ffd75e, 0 10px 18px #000b; animation: srise 4.5s ease infinite; will-change: transform; }
-  .scard.s3 { left: 68%; background: #f4e4bf; color: #3a0d12; transform: rotate(6deg); animation: sdim 4.5s ease infinite; }
-  @keyframes srise { 0%, 30% { transform: translateY(0); } 45%, 85% { transform: translateY(-14px) scale(1.06); } 100% { transform: translateY(0); } }
-  @keyframes sdim { 0%, 30% { opacity: 1; } 45%, 85% { opacity: .5; } 100% { opacity: 1; } }
-
-  /* Dice Quest preview */
-  .game:nth-child(7) { --tilt: -1deg; }
-  .t-jungle { background: radial-gradient(400px 220px at 70% 0, #2a9d4b33, transparent 70%), #fff; }
-  .t-jungle h2 { font-family: "Bungee", system-ui, sans-serif; font-weight: 400; font-size: 28px; color: #1f7a43; }
-  .t-jungle h2 b { font-weight: 400; color: #e84a1a; }
-  .t-jungle .go { background: #1f7a43; color: #fff; }
-  .sl-stage { background: #143d26; }
-  .sl-grid { position: absolute; inset: 10px; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(3, 1fr); gap: 3px; }
-  .sl-grid i { border-radius: 6px; font: 900 11px ui-rounded, system-ui, sans-serif; color: #3a2a20; padding: 3px 5px; font-style: normal; }
-  .sl-grid i:nth-child(4n+1) { background: #ffe08a; } .sl-grid i:nth-child(4n+2) { background: #ffb4a2; } .sl-grid i:nth-child(4n+3) { background: #a7e3c4; } .sl-grid i:nth-child(4n) { background: #a9d6ff; }
-  .sl-stage svg { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); overflow: visible; }
-  .sl-pawn { position: absolute; left: 6%; bottom: 14px; width: 30px; height: 36px; animation: slrun 6s ease-in-out infinite; will-change: transform; }
-  @keyframes slrun { 0%, 8% { transform: translate(0, 0); } 14% { transform: translate(44px, -10px); } 18% { transform: translate(88px, 0); } 24%, 30% { transform: translate(88px, 0); } 48%, 58% { transform: translate(150px, -96px); } 66% { transform: translate(196px, -106px); } 70%, 76% { transform: translate(196px, -96px); } 92% { transform: translate(40px, 0); } 100% { transform: translate(0, 0); } }
-  .sl-die { position: absolute; right: 12px; top: 12px; width: 34px; height: 34px; border-radius: 8px; background: #fff; border: 3px solid var(--ink); display: grid; place-items: center; font-size: 20px; line-height: 1; animation: ldie 3s cubic-bezier(.3,1.5,.5,1) infinite; box-shadow: 0 4px 0 var(--ink); }
-
-  /* Odd One Out preview */
-  .game:nth-child(5) { --tilt: -1.5deg; }
-  .odd-stage { background: radial-gradient(120% 90% at 30% -10%, #4a3a26, #15120f 65%); }
-  .odd-stage::before { content: ""; position: absolute; inset: -40%; background: repeating-linear-gradient(-28deg, transparent 0 18px, #f2c36b14 18px 30px); animation: oblind 9s ease-in-out infinite alternate; will-change: transform; }
-  @keyframes oblind { to { transform: translate3d(12%, 6%, 0); } }
-  .osus { position: absolute; bottom: 16px; width: 22%; height: 104px; border-radius: 6px; background: linear-gradient(180deg, #ece2c8, #d9caa3); box-shadow: 0 8px 14px #000b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #231f18; }
-  .osus i { font-style: normal; font-size: 30px; filter: grayscale(1) contrast(1.2); }
-  .osus b { font-family: "Special Elite", monospace; font-weight: 400; font-size: 13px; }
-  .osus.o1 { left: 3%; transform: rotate(-3deg); } .osus.o2 { left: 27%; transform: rotate(2deg); } .osus.o3 { left: 51%; transform: rotate(-1deg); } .osus.o4 { left: 75%; transform: rotate(3deg); }
-  .ostamp { position: absolute; left: 51%; bottom: 52px; width: 22%; text-align: center; font-family: "Bebas Neue", sans-serif; font-size: 24px; letter-spacing: .1em; color: #c8102e; border: 3px solid #c8102e; border-radius: 6px; opacity: 0; animation: ostamp 5s ease infinite; }
-  @keyframes ostamp { 0%, 50% { opacity: 0; transform: rotate(-14deg) scale(2.4); } 56%, 90% { opacity: .95; transform: rotate(-14deg) scale(1); } 100% { opacity: 0; transform: rotate(-14deg) scale(1); } }
-  .olens { position: absolute; left: 0; top: 4px; font-size: 46px; filter: drop-shadow(0 8px 8px #000c); animation: olens 5s cubic-bezier(.45,0,.55,1) infinite; will-change: transform; }
-  @keyframes olens { 0% { transform: translate(10px, 10px) rotate(-10deg); } 20% { transform: translate(80px, 4px) rotate(4deg); } 36% { transform: translate(230px, 12px) rotate(-6deg); } 48%, 90% { transform: translate(160px, 6px) rotate(6deg); } 100% { transform: translate(10px, 10px) rotate(-10deg); } }
-  .t-noir { background: radial-gradient(400px 220px at 30% 0, #3b3022, transparent 70%), #0e0d10; color: #ece6da; }
-  .t-noir h2 { font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 42px; letter-spacing: .05em; color: #ece2c8; text-shadow: 0 3px 0 #000; }
-  .t-noir h2 b { font-weight: 400; color: #e11d3a; }
-  .t-noir p { color: #c9bfae; }
-  .t-noir .go { background: linear-gradient(180deg, #d8152f, #8f0b20); font-family: "Bebas Neue", var(--font); font-weight: 400; font-size: 22px; letter-spacing: .1em; border-radius: 10px; }
-  .t-noir .stage { border-color: #ece2c8; border-radius: 10px; }
 </style>
 <script src="shared/keyboard.js" defer></script>
 </head>
@@ -211,111 +101,43 @@
       <span class="w" aria-hidden="true"></span>
     </h1>
   </div>
-  <p class="tagline">Grab your friends and your phones. Start a party, let your friends in, and play game after game all night.</p>
-  <div class="chips"><span class="chip">👥 1 to 8 players</span><span class="chip">📱 Any device</span><span class="chip">🔒 Friends only</span><span class="chip">🤖 Bots fill seats</span></div>
+  <p class="tagline">Free party games for phones, tablets and laptops. Pick how you want to play.</p>
 
-  <section class="party">
-    <div class="ptext"><h2>🎉 Party room</h2><p>Friends join once with a code, you let them in, then pick any game. Tonight's scores carry across every game.</p></div>
+  <h2 class="modes-h" id="modesH">How do you want to play?</h2>
+  <div class="modes" role="tablist" aria-labelledby="modesH">
+    <button class="mode m-solo" role="tab" id="tab-solo" aria-controls="pane-solo" aria-selected="false" data-mode="solo"><span class="e">🤖</span><b>Solo</b><small>You against bots</small></button>
+    <button class="mode m-pass" role="tab" id="tab-pass" aria-controls="pane-pass" aria-selected="false" data-mode="pass"><span class="e">📱</span><b>Pass &amp; play</b><small>Friends share one phone</small></button>
+    <button class="mode m-online" role="tab" id="tab-online" aria-controls="pane-online" aria-selected="false" data-mode="online"><span class="e">🌐</span><b>Online</b><small>Everyone on their own phone</small></button>
+  </div>
+
+  <section class="pane" id="pane-solo" role="tabpanel" aria-labelledby="tab-solo" hidden>
+    <h2>🤖 Play solo</h2>
+    <p>Just you on this device, against bots.</p>
+    <div class="picks" data-list="solo"></div>
+  </section>
+  <section class="pane" id="pane-pass" role="tabpanel" aria-labelledby="tab-pass" hidden>
+    <h2>📱 Pass and play</h2>
+    <p>Everyone plays on one phone or tablet. Type in your names, then pass it to whoever's turn it is.</p>
+    <div class="picks" data-list="pass"></div>
+  </section>
+  <section class="pane online" id="pane-online" role="tabpanel" aria-labelledby="tab-online" hidden>
+    <h2>🌐 Play online</h2>
+    <p>Create a room and share the code. Once you're in the room, the host picks from all the games.</p>
     <div class="pact">
-      <a class="pbtn" href="./party/">Start a party</a>
-      <form id="joinForm"><input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Party code"><button type="submit">Join</button></form>
+      <a class="pbtn" href="./party/">Create a room</a>
+      <form id="joinForm"><input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button type="submit">Join</button></form>
+    </div>
+    <div class="how">
+      <div class="step"><span class="e">🏠</span><div><b>Create a room</b><small>You get a code and a link.</small></div></div>
+      <div class="step"><span class="e">📲</span><div><b>Friends join</b><small>Share the link or the QR code, then let them in.</small></div></div>
+      <div class="step"><span class="e">🎉</span><div><b>Pick a game</b><small>Scores carry across every game tonight.</small></div></div>
     </div>
   </section>
 
-  <h3 class="solo-h">Or try a game on your own 👇</h3>
-  <div class="games">
-    <a class="game t-neon" href="./cards/">
-      <span class="sticker">Bots included!</span>
-      <div class="stage clash-stage" aria-hidden="true">
-        <div class="flyc"></div>
-        <div class="ccard" style="--a:-30deg;background:linear-gradient(150deg,#ff8a5c,#c62f10)"><i><b>7</b></i></div>
-        <div class="ccard" style="--a:-15deg;background:linear-gradient(150deg,#5aa2ff,#1749b8)"><i><b>⇄</b></i></div>
-        <div class="ccard" style="--a:0deg;background:linear-gradient(150deg,#2a2340,#0f0c19)"><i style="background:conic-gradient(#ff5a36 0 25%,#2f80ff 0 50%,#2bb673 0 75%,#ffc21a 0)"><b>✦</b></i></div>
-        <div class="ccard" style="--a:15deg;background:linear-gradient(150deg,#4fd69a,#127a47)"><i><b>+2</b></i></div>
-        <div class="ccard" style="--a:30deg;background:linear-gradient(150deg,#ffd75a,#d98c00);color:#3a2500"><i><b>⊘</b></i></div>
-      </div>
-      <h2>Color Clash</h2>
-      <p>Match colors, stack +2s, flip the direction, and shout CLASH! on your last card. First one out wins.</p>
-      <span class="go">Play Color Clash →</span>
-    </a>
-    <a class="game t-sketch" href="./draw/">
-      <span class="sticker" style="background:#8ff0c4">Draw &amp; guess!</span>
-      <div class="stage draw-stage" aria-hidden="true">
-        <svg viewBox="0 0 300 160" preserveAspectRatio="xMidYMid meet">
-          <path class="scribble" stroke="#7c5cff" d="M40 120 C 70 30, 110 30, 130 90 S 190 140, 230 60"/>
-          <circle class="scribble s2" stroke="#ff4d9d" cx="240" cy="55" r="22"/>
-          <path class="scribble s3" stroke="#2bb673" d="M60 140 l40 -8 l30 6 l40 -10"/>
-        </svg>
-        <span class="pencil">✏️</span>
-        <div class="guess"><span>a snake?</span><span>rainbow!!</span><span>✔ a rollercoaster</span></div>
-      </div>
-      <h2>Doodlebop</h2>
-      <p>One player draws a secret word while everyone races to guess it. Faster guesses score more points.</p>
-      <span class="go">Play Doodlebop →</span>
-    </a>
-    <a class="game t-cinema" href="./emoji/">
-      <span class="sticker" style="background:#ff9ccf">Guess the movie!</span>
-      <div class="stage emoji-stage" aria-hidden="true">
-        <span class="pop">🍿</span>
-        <div class="screen"><span>🚢🧊💔🎻</span><span>3️⃣🤪</span><span>🦁👑🐗</span></div>
-        <div class="ans"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      </div>
-      <h2>Emoji Movie Guess</h2>
-      <p>Emojis spell a title or tell the story. Race to name the movie from Hollywood, Bollywood, Tollywood, anime and more.</p>
-      <span class="go">Play Emoji Guess →</span>
-    </a>
-    <a class="game t-castle" href="./ludo/">
-      <span class="sticker" style="background:#ffb3c7">Up to 8 knights!</span>
-      <div class="stage ludo-stage" aria-hidden="true">
-        <div class="lpath"><i></i><i class="st"></i><i></i><i></i><i class="sf">🛡️</i><i></i><i></i></div>
-        <svg class="lk lk1" viewBox="0 -2 40 42"><g class="kn-shadow"><ellipse cx="20" cy="38" rx="10" ry="2.8" fill="#000" opacity=".35"/></g> <g class="kn-body"> <rect x="14" y="30" width="4.4" height="8" rx="1.6" fill="#3a3550"/> <rect x="21.6" y="30" width="4.4" height="8" rx="1.6" fill="#3a3550"/> <path d="M10.5 33 Q10 19.5 20 18.5 Q30 19.5 29.5 33 Z" fill="#ff4d4d" stroke="#8c2a2a" stroke-width="1.2"/> <path d="M14 21 L20 27 L26 21" fill="none" stroke="#ff8b8b" stroke-width="1.3" opacity=".8"/> <rect x="10.8" y="28" width="18.4" height="2.6" rx="1" fill="#2b2238" opacity=".75"/> <rect x="18.6" y="27.7" width="3" height="3.2" rx=".6" fill="#ffd75a"/> <path d="M17 7 Q12.5 -1.5 24 .2 Q19.5 2.2 21.5 6.5 Z" fill="#ff4d4d" stroke="#8c2a2a" stroke-width=".8"/> <circle cx="20" cy="12.5" r="7.6" fill="#e3e8f2" stroke="#4a4f63" stroke-width="1.1"/> <path d="M12.6 12.5 a7.4 7.4 0 0 1 14.8 0" fill="#f7f9fd" opacity=".5"/> <rect x="17.5" y="11" width="10.2" height="2.4" rx="1.1" fill="#232634"/> <path d="M20 5 v15" stroke="#4a4f63" stroke-width=".7" opacity=".5"/> <g class="kn-arm"> <path d="M31.2 24 L32.4 3.5 L33.6 24 Z" fill="#eef2f8" stroke="#7d869b" stroke-width=".7"/> <path d="M32.4 5 v18" stroke="#fff" stroke-width=".5" opacity=".8"/> <rect x="28.6" y="23.2" width="7.6" height="2" rx=".9" fill="#ffd75a" stroke="#9b6b00" stroke-width=".5"/> <rect x="31.5" y="25" width="1.8" height="3.6" rx=".6" fill="#6b4a2b"/> <circle cx="32.4" cy="29.1" r="1.2" fill="#ffd75a"/> <circle cx="31" cy="26.2" r="2.1" fill="#ff8b8b" stroke="#8c2a2a" stroke-width=".7"/> </g> <g class="kn-shield"> <path d="M5 19.5 h11 v7.2 q0 6.2 -5.5 8.4 q-5.5 -2.2 -5.5 -8.4 z" fill="#ff4d4d" stroke="#fff" stroke-width="1.3"/> <path d="M10.5 21.5 v11 M6.8 25.5 h7.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/> </g> </g></svg>
-        <svg class="lk lk2" viewBox="0 -2 40 42"><g transform="translate(40 0) scale(-1 1)"><g class="kn-shadow"><ellipse cx="20" cy="38" rx="10" ry="2.8" fill="#000" opacity=".35"/></g> <g class="kn-body"> <rect x="14" y="30" width="4.4" height="8" rx="1.6" fill="#3a3550"/> <rect x="21.6" y="30" width="4.4" height="8" rx="1.6" fill="#3a3550"/> <path d="M10.5 33 Q10 19.5 20 18.5 Q30 19.5 29.5 33 Z" fill="#3d8bff" stroke="#224c8c" stroke-width="1.2"/> <path d="M14 21 L20 27 L26 21" fill="none" stroke="#81b4ff" stroke-width="1.3" opacity=".8"/> <rect x="10.8" y="28" width="18.4" height="2.6" rx="1" fill="#2b2238" opacity=".75"/> <rect x="18.6" y="27.7" width="3" height="3.2" rx=".6" fill="#ffd75a"/> <path d="M17 7 Q12.5 -1.5 24 .2 Q19.5 2.2 21.5 6.5 Z" fill="#3d8bff" stroke="#224c8c" stroke-width=".8"/> <circle cx="20" cy="12.5" r="7.6" fill="#e3e8f2" stroke="#4a4f63" stroke-width="1.1"/> <path d="M12.6 12.5 a7.4 7.4 0 0 1 14.8 0" fill="#f7f9fd" opacity=".5"/> <rect x="17.5" y="11" width="10.2" height="2.4" rx="1.1" fill="#232634"/> <path d="M20 5 v15" stroke="#4a4f63" stroke-width=".7" opacity=".5"/> <g class="kn-arm"> <path d="M31.2 24 L32.4 3.5 L33.6 24 Z" fill="#eef2f8" stroke="#7d869b" stroke-width=".7"/> <path d="M32.4 5 v18" stroke="#fff" stroke-width=".5" opacity=".8"/> <rect x="28.6" y="23.2" width="7.6" height="2" rx=".9" fill="#ffd75a" stroke="#9b6b00" stroke-width=".5"/> <rect x="31.5" y="25" width="1.8" height="3.6" rx=".6" fill="#6b4a2b"/> <circle cx="32.4" cy="29.1" r="1.2" fill="#ffd75a"/> <circle cx="31" cy="26.2" r="2.1" fill="#81b4ff" stroke="#224c8c" stroke-width=".7"/> </g> <g class="kn-shield"> <path d="M5 19.5 h11 v7.2 q0 6.2 -5.5 8.4 q-5.5 -2.2 -5.5 -8.4 z" fill="#3d8bff" stroke="#fff" stroke-width="1.3"/> <path d="M10.5 21.5 v11 M6.8 25.5 h7.4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/> </g> </g></g></svg>
-        <span class="lspark">✨</span>
-        <div class="ldie"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      </div>
-      <h2>Ludo Knights</h2>
-      <p>Roll the die and march your sword knights to the keep. Land on a rival to duel them back to their castle.</p>
-      <span class="go">Play Ludo Knights →</span>
-    </a>
-    <a class="game t-noir" href="./odd/">
-      <span class="sticker" style="background:#ff8a8a">Spot the imposter!</span>
-      <div class="stage odd-stage" aria-hidden="true">
-        <div class="osus o1"><i>🧔</i><b>rice</b></div><div class="osus o2"><i>👩</i><b>spicy</b></div><div class="osus o3"><i>🕵</i><b>peas</b></div><div class="osus o4"><i>👨‍🦱</i><b>dum</b></div>
-        <span class="ostamp">ODD!</span><span class="olens">🔍</span>
-      </div>
-      <h2>Odd One <b>Out</b></h2>
-      <p>Everyone shares a secret word except the imposter. Give one-word clues, rate them, and vote out the odd one.</p>
-      <span class="go">Play Odd One Out →</span>
-    </a>
-    <a class="game t-temple" href="./stat/">
-      <span class="sticker" style="background:#f2c94c">3 decks, 156 cards!</span>
-      <div class="stage stat-stage" aria-hidden="true">
-        <div class="scard s1"><i>🪓</i>Bhima<b>90</b></div><div class="scard s2"><i>🏹</i>Arjuna<b>99</b></div><div class="scard s3"><i>🐅</i>Satyaki<b>93</b></div>
-      </div>
-      <h2>Stat <b>Attack</b></h2>
-      <p>Pick your card's best stat and win every card on the table. Heroes and villains, mythology warriors and film stars.</p>
-      <span class="go">Play Stat Attack →</span>
-    </a>
-    <a class="game t-jungle" href="./snakes/">
-      <span class="sticker" style="background:#a7e3c4">3 boards!</span>
-      <div class="stage sl-stage" aria-hidden="true">
-        <div class="sl-grid"><i>13</i><i>14</i><i>15</i><i>16</i><i>17</i><i>18</i><i>12</i><i>11</i><i>10</i><i>9</i><i>8</i><i>7</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
-        <svg viewBox="0 0 300 140" preserveAspectRatio="none"><g stroke="#7a4a1f" stroke-width="5" stroke-linecap="round"><line x1="120" y1="128" x2="160" y2="30"/><line x1="138" y1="134" x2="178" y2="36"/></g><g stroke="#a8692c" stroke-width="4"><line x1="127" y1="112" x2="145" y2="118"/><line x1="135" y1="92" x2="153" y2="98"/><line x1="143" y1="72" x2="161" y2="78"/><line x1="151" y1="52" x2="169" y2="58"/></g><path d="M250 20 C 220 50, 270 70, 230 95 S 200 120, 180 128" fill="none" stroke="#d1495b" stroke-width="12" stroke-linecap="round"/><circle cx="250" cy="20" r="11" fill="#d1495b"/><circle cx="246" cy="17" r="3" fill="#fff"/><circle cx="254" cy="17" r="3" fill="#fff"/></svg>
-        <svg class="sl-pawn" viewBox="0 0 40 48"><ellipse cx="20" cy="44" rx="13" ry="3.6" fill="#000" opacity=".32"/><path d="M9 43 Q8 36 13 34 L15 26 Q10 23 12 18 Q14 14 20 14 Q26 14 28 18 Q30 23 25 26 L27 34 Q32 36 31 43 Z" fill="#2f6fdf" stroke="#0007" stroke-width="1.6"/><circle cx="20" cy="9.5" r="7.5" fill="#2f6fdf" stroke="#0007" stroke-width="1.6"/></svg>
-        <div class="sl-die">🎲</div>
-      </div>
-      <h2>Dice <b>Quest</b></h2>
-      <p>Race to the finish on three boards: classic snakes and ladders, a jungle trail or a space route full of surprise cards.</p>
-      <span class="go">Play Dice Quest →</span>
-    </a>
-  </div>
-
-  <div class="how">
-    <div class="step"><span class="e">🏠</span><div><b>Create a room</b><small>Pick a game and tap Create room.</small></div></div>
-    <div class="step"><span class="e">📲</span><div><b>Share the link</b><small>Send it, or let friends scan the QR code.</small></div></div>
-    <div class="step"><span class="e">🎉</span><div><b>Play!</b><small>Reconnects on its own if a phone naps.</small></div></div>
-  </div>
-
+  <section class="all" aria-labelledby="allH">
+    <h2 id="allH">The games</h2>
+    <ul id="allGames"></ul>
+  </section>
 
   <footer>Made for game nights 🎉 Free to play, always.</footer>
 </main>
@@ -348,6 +170,53 @@
       bg.appendChild(f);
     }
   }
+
+  // Every game, and the ways it can be played. Keep in step with each game's menu.
+  const GAMES = [
+    { id: 'cards', em: '🃏', name: 'Color Clash', bg: '#c21fa5', players: '2 to 8 players', modes: ['solo', 'online'],
+      about: 'Match colors, stack +2s, flip the direction, and shout CLASH! on your last card. First one out wins.' },
+    { id: 'draw', em: '✏️', name: 'Doodlebop', bg: '#1f8a55', players: '2 to 8 players', modes: ['online'],
+      about: 'One player draws a secret word while everyone races to guess it. Faster guesses score more.' },
+    { id: 'emoji', em: '🍿', name: 'Emoji Movie Guess', bg: '#c1121f', players: '1 to 8 players', modes: ['solo', 'online'], solo: 'Guess on your own',
+      about: 'Emojis spell a title or tell the story. Name the movie from Hollywood, Bollywood, Tollywood, anime and more.' },
+    { id: 'ludo', em: '⚔️', name: 'Ludo Knights', bg: '#8f1d16', players: '2 to 8 players', modes: ['solo', 'pass', 'online'],
+      about: 'Roll the die and march your knights to the keep. Land on a rival to duel them back to their castle.' },
+    { id: 'odd', em: '🕵', name: 'Odd One Out', bg: '#3b3022', players: '3 to 8 players', modes: ['solo', 'online'],
+      about: 'Everyone shares a secret word except the imposter. Give one-word clues, rate them, and vote out the odd one.' },
+    { id: 'stat', em: '⚡', name: 'Stat Attack', bg: '#6e1420', players: '2 to 8 players', modes: ['solo', 'online'],
+      about: "Pick your card's best stat and win every card on the table. Heroes and villains, mythology warriors and film stars." },
+    { id: 'snakes', em: '🎲', name: 'Dice Quest', bg: '#1f7a43', players: '2 to 8 players', modes: ['solo', 'pass', 'online'],
+      about: 'Race to the finish on three boards: classic snakes and ladders, a jungle trail or a space route full of surprise cards.' },
+  ];
+  const MODE_TAG = { solo: '🤖 Solo', pass: '📱 Pass & play', online: '🌐 Online' };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  for (const list of document.querySelectorAll('[data-list]')) {
+    const mode = list.dataset.list;
+    list.innerHTML = GAMES.filter((g) => g.modes.includes(mode)).map((g) => `<a class="pick" style="--bg:${g.bg}" href="./${g.id}/?play=${mode}">
+      <span class="e">${g.em}</span><span><b>${esc(g.name)}</b><small>${esc(mode === 'solo' ? g.solo || 'You + bots' : g.players)}</small></span></a>`).join('');
+  }
+  document.getElementById('allGames').innerHTML = GAMES.map((g) => `<li><span class="e" aria-hidden="true">${g.em}</span>
+    <b>${esc(g.name)}<small>${esc(g.players)}</small></b>
+    <p>${esc(g.about)}</p>
+    <div class="tags">${g.modes.map((m) => `<span class="tag t-${m}">${MODE_TAG[m]}</span>`).join('')}</div></li>`).join('');
+
+  // Mode buttons: one open at a time; the choice sits in the URL so Back returns to it.
+  const MODES = ['solo', 'pass', 'online'];
+  function showMode(mode, focus) {
+    for (const m of MODES) {
+      document.getElementById('tab-' + m).setAttribute('aria-selected', String(m === mode));
+      document.getElementById('pane-' + m).hidden = m !== mode;
+    }
+    if (focus && mode) document.getElementById('pane-' + mode).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+  }
+  document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
+    const mode = b.getAttribute('aria-selected') === 'true' ? null : b.dataset.mode;
+    history.replaceState(null, '', mode ? '#' + mode : location.pathname + location.search);
+    showMode(mode, true);
+  }));
+  const start = location.hash.slice(1);
+  if (MODES.includes(start)) showMode(start, false);
 
   document.getElementById('joinForm').addEventListener('submit', (e) => {
     e.preventDefault();
