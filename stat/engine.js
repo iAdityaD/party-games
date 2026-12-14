@@ -122,6 +122,8 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
     for (const idx of pick) { stacks[players[seat].id].push(idx); seat = (seat + 1) % n; }
     drawn.push(...pick);
   });
+  // Each hand is shuffled once, then played from the top in order, like a real pile of trump cards.
+  for (const p of players) shuffle(stacks[p.id], rint);
   const pickMs = (PICK_SECS.includes(+settings.pickSec) ? +settings.pickSec : DEFAULTS.pickSec) * 1000;
   const limit = LIMITS.includes(+settings.limit) ? +settings.limit : DEFAULTS.limit;
   return {
@@ -151,11 +153,11 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
   };
 }
 
-/** Each player still in draws a random card from their whole stack, so nobody can predict what comes next. */
-function startRound(g, now, rint) {
+/** Real trump-card play: everyone still in plays the top card of their pile. Won cards go to the bottom. */
+function startRound(g, now) {
   g.round += 1;
   g.top = {};
-  for (const id of active(g)) { const st = g.stacks[id]; g.top[id] = st[rint(st.length)]; }
+  for (const id of active(g)) g.top[id] = g.stacks[id][0];
   if (!g.stacks[g.chooser]?.length) g.chooser = nextActive(g, g.chooser);
   g.stat = null;
   g.phase = 'pick'; g.phaseAt = now; g.dur = g.pickMs; g.ends = now + g.pickMs;
@@ -194,9 +196,11 @@ export function resolve(g, stat, now, { ulta = false } = {}) {
   const cards = ids.map((id) => g.top[id]);
   const res = { round: g.round, stat, chooser: g.chooser, cards: revealed, vals, winner, tie: !winner, leaders, legend, low, ulta: !!ulta, giant, gained: [], bonus: [], outNow: [] };
   if (winner) {
-    res.gained = cards;
+    // The winner's own card goes under their pile first, then the cards they won, then the middle pile.
+    const won = [g.top[winner], ...cards.filter((c) => c !== g.top[winner])];
+    res.gained = won;
     res.bonus = g.mid.slice();
-    g.stacks[winner].push(...cards, ...g.mid);
+    g.stacks[winner].push(...won, ...g.mid);
     g.mid = [];
     g.wins[winner] += 1;
   } else {
@@ -211,8 +215,10 @@ export function resolve(g, stat, now, { ulta = false } = {}) {
     res.outNow = res.outNow.filter((x) => x !== id);
     res.winner = id; res.tie = false; res.rescue = true;
   }
-  // Turn-based: the pick moves clockwise (seat order) every round, whoever won, skipping anyone out of cards.
-  g.chooser = nextActive(g, res.chooser);
+  // Real trump-card rules: the winner calls the next stat. On a tie the same player calls again
+  // (and the next winner takes the middle pile). Anyone out of cards passes the call clockwise.
+  g.chooser = res.winner || res.chooser;
+  if (!g.stacks[g.chooser]?.length) g.chooser = nextActive(g, g.chooser);
   res.next = g.chooser;
   g.last = res;
   g.log.push({ round: g.round, stat, winner: res.winner, n: res.gained.length + res.bonus.length, ulta: res.ulta ? res.chooser : null, giant: !!giant });
@@ -252,12 +258,11 @@ export function act(g, cid, a, ctx = {}) {
 /** Move time forward: deal, timeouts, offline choosers and the end of the game. Returns true if anything changed. */
 export function tick(g, ctx = {}) {
   const now = ctx.now ?? Date.now();
-  const rint = ctx.rint || fairInt;
   const online = ctx.online;
   if (g.phase === 'over') return false;
   if (g.phase === 'deal') {
     if (now < g.ends) return false;
-    startRound(g, now, rint);
+    startRound(g, now);
     return true;
   }
   if (g.phase === 'pick') {
@@ -277,7 +282,7 @@ export function tick(g, ctx = {}) {
       return true;
     }
     if (g.gameEnds && now >= g.gameEnds) { finish(g, 'time', now); return true; }
-    startRound(g, now, rint);
+    startRound(g, now);
     return true;
   }
   return false;

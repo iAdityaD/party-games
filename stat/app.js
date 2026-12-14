@@ -17,15 +17,16 @@ const LEVEL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
 const RULES_HTML = `<ul>
   <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology</b> or <b>Film Stars</b>. Heroes and Mythology hold the 70 most famous characters each, and Film Stars 200+ stars, in five tiers from the top (S class, Vajra or Legendary) down to the bottom (D class, Loha or Bronze).</li>
-  <li><b>Every stat has its own scale</b>, like a real trump card. Heroes: Rank, Power (100 to 9,999), Speed in km/h, Brains out of 10 and Weight in kg. Mythology: Rank, Shakti, Astras, Wisdom out of 10 and Age in years.</li>
+  <li><b>Six stats, each on its own scale</b>, like Ben 10 cards. Heroes: Rank, Power (100 to 9,999), Damage in tonnes per hit, Speed in km/h, Brains out of 10 and Weight in kg, plus a Special move. Mythology: Rank, Shakti, Victories, Astras, Wisdom out of 10 and Age in years. Film Stars keep their five real-life facts.</li>
   <li>On a stat marked <b>⬇</b> the <b>lowest number wins</b>: Rank #1 beats Rank #40, and on Weight the lightest card wins. On every other stat the highest number wins.</li>
   <li>Every game draws a fresh deck of about <b>30 cards</b>, with a fixed share from each tier, dealt tier by tier so everyone gets the same number of cards and a similar mix.</li>
-  <li>Every round, each player's top card is drawn <b>at random</b> from their whole stack. You only see your own card.</li>
-  <li>It's <b>turn based</b>: one player picks a stat each round, and the turn moves <b>clockwise</b> every round, even if the picker won. If time runs out, the game picks their strongest stat.</li>
+  <li>Played like real trump cards: your hand is shuffled once, and every round everyone plays the <b>top card</b> of their pile. You only see your own card.</li>
+  <li>The <b>winner calls the next stat</b>. The first caller is picked at random. If time runs out, the game calls the caller's strongest stat.</li>
+  <li>Won cards go to the <b>bottom</b> of the winner's pile, so they come round again.</li>
   <li>Only the <b>winning card</b> and yours turn face up, and the winner takes every card played plus the middle pile.</li>
   <li>🔄 <b>Ulta</b>: once per game, on your turn, switch on Ulta before you pick. The call flips for that round, so the <b>lowest</b> number wins (or the highest on a ⬇ stat). Use it when your card is weak: its worst stat becomes a winner.</li>
   <li>🗡️ <b>Giant Killer</b>: Ant-Man (Heroes) and Vamana (Mythology) beat any top-tier card on the table, whatever stat is called. Against everyone else they play as normal.</li>
-  <li>A <b>tie</b> sends the cards to the middle pile for the next winner. A <b>top-tier</b> card wins any tie it is part of.</li>
+  <li>A <b>tie</b> sends the cards to the middle pile and the <b>same player calls again</b>; the next winner takes the middle pile too. A <b>top-tier</b> card wins any tie it is part of.</li>
   <li>Every card has a strong stat and a weak one, so even a top card can lose. Run out of cards and you're out.</li>
   <li>Hold every card in the game to win. With a time limit, whoever holds the most cards when time runs out wins (a tie goes to whoever won more rounds).</li>
 </ul>`;
@@ -129,6 +130,7 @@ function makeView(cid) {
     counts: E.counts(g), mid: g.mid.length, wins: g.wins, dealt: g.dealt, size: g.size, split: g.split, sig: g.sig,
     out: g.out.map((o) => o.id),
     ulta: g.ulta || {},
+    prev: g.last ? { winner: g.last.winner, tie: g.last.tie } : null,
     inGame,
     // Your own top card only: nobody sees anyone else's card until the reveal.
     mine: inGame && g.phase === 'pick' && g.top[cid] !== undefined ? g.top[cid] : null,
@@ -419,7 +421,7 @@ function cardHtml(deck, idx, opts = {}) {
     return opts.pick ? `<button class="st ${on ? 'on' : ''}" data-act="pick" data-s="${s}">${inner}</button>` : `<div class="st ${on ? 'on' : ''}">${inner}</div>`;
   }).join('');
   const sub = deck === 'stars' ? `${esc(c.c)} cinema` : esc(String(c.f).split(':')[0]);
-  const gkLine = c.gk ? `🗡️ Giant Killer: beats any ${esc(d.tiers[0])} card` : '';
+  const gkLine = [c.sp ? `⚡ Special: ${esc(c.sp)}` : '', c.gk ? `🗡️ Giant Killer: beats any ${esc(d.tiers[0])} card` : ''].filter(Boolean).join(' · ');
   const feat = deck === 'stars' ? `Biggest film: ${esc(c.f)}${c.k === 'draft' ? ' (figures being checked)' : ''}`
     : gkLine || (deck === 'myth' ? esc(String(c.f).split(': ').slice(1).join(': ')) : '');
   return `<div class="card th-${themeOf(deck)} t${c.r} lk-${d.looks[c.r]} ${opts.size || 'md'} ${opts.pick ? 'picking' : ''} ${opts.ulta ? 'ulta' : ''} ${c.gk ? 'gk' : ''}" data-card="${idx}">
@@ -699,11 +701,6 @@ function holdCounts(v, g) {
 const countOf = (g, id) => (S.hold && S.hold[id] !== undefined ? S.hold[id] : id === 'mid' ? g.mid : g.counts[id]);
 const isOut = (g, id) => g.out.includes(id) && !(S.hold && S.hold[id] > 0);
 
-/** The player after `id` in seat order (clockwise) who still has cards. */
-function nextSeat(g, id) {
-  const ids = g.players.map((p) => p.id);
-  const i = ids.indexOf(id);
-  for (let k = 1; k <= ids.length; k++) { const x = ids[(i + k) % ids.length]; if (!g.out.includes(x)) return x; }
   return id;
 }
 
@@ -711,14 +708,13 @@ function nextSeat(g, id) {
 function renderSeats(v, g) {
   const live = g.phase !== 'over';
   const picking = live && g.phase !== 'reveal';
-  const next = picking ? nextSeat(g, g.chooser) : null;
   const L = g.phase === 'reveal' ? g.last : null;
   for (const p of g.players) {
     const el = document.getElementById('seat-' + p.id);
     if (!el) continue;
     const out = isOut(g, p.id);
     const turn = picking && g.chooser === p.id;
-    const nx = picking && next === p.id && !turn && !out;
+    const nx = false; // the winner calls next, so nobody knows who is next
     const won = L && L.winner === p.id && S.revealDone;
     const cls = `tseat${turn ? ' turn' : ''}${nx ? ' next' : ''}${out ? ' out' : ''}${won ? ' won' : ''}${p.id === v.you ? ' me' : ''}`;
     if (el.className !== cls) el.className = cls;
@@ -835,8 +831,9 @@ function renderMe(v, g) {
 /** Between rounds the result line shows whose turn it is and who goes next, so it never collapses. */
 function idleRecap(v, g) {
   const ch = g.chooser;
-  const nx = nextSeat(g, ch);
-  setHtml('gRecap', `<div class="note idle"><span class="turnline">${avatar(v, ch)}<b>${esc(youOr(v, ch))}</b><span class="arrow">➜</span>${avatar(v, nx)}<span>${esc(youOr(v, nx))}</span><span class="muted">· clockwise</span></span></div>`);
+  const L = g.prev;
+  const why = !L ? 'calls first' : L.tie && !L.winner ? 'calls again after the tie' : L.winner === ch ? 'won, so calls next' : 'calls next';
+  setHtml('gRecap', `<div class="note idle"><span class="turnline">${avatar(v, ch)}<b>${esc(youOr(v, ch))}</b><span class="muted">${why}</span></span></div>`);
 }
 
 /** A soft glow on the seat whose turn it is (transform and opacity only). */
@@ -1141,9 +1138,9 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.modal) { S.modal = null; S.galCard = null; renderModal(); }
   if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
-  // Keys 1 to 5 pick a stat on your turn, and U switches Ulta on or off.
+  // Keys 1 to 6 pick a stat on your turn, and U switches Ulta on or off.
   const g = S.view?.game;
-  if (/^[1-5]$/.test(e.key) && g?.phase === 'pick' && g.chooser === S.myId && !e.target.closest('input')) {
+  if (/^[1-6]$/.test(e.key) && +e.key <= DECKS[g?.deck]?.stats.length && g?.phase === 'pick' && g.chooser === S.myId && !e.target.closest('input')) {
     sfx.pick();
     pickStat(g, +e.key - 1);
   }

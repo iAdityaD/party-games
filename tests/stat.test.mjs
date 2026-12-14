@@ -21,22 +21,24 @@ for (const k of DECK_ORDER) {
   const n = d.cards.length;
   if (RANKED.includes(k)) assert.equal(n, 70, k + ' holds the 70 most famous characters');
   else assert.ok(n >= 200, k + ' has about 200 cards or more');
-  assert.equal(d.stats.length, 5, k + ' has 5 stats');
-  assert.equal(d.low.length, 5, k + ' says which way each stat wins');
+  const ns = RANKED.includes(k) ? 6 : 5;
+  assert.equal(d.stats.length, ns, `${k} has ${ns} stats`);
+  assert.equal(d.low.length, ns, k + ' says which way each stat wins');
   assert.equal(d.tiers.length, 5, k + ' has 5 tiers');
   assert.equal(d.looks.length, 5, k + ' has a look per tier');
   const by = [0, 1, 2, 3, 4].map((t) => d.cards.filter((c) => c.r === t).length);
   assert.deepEqual(by, poolCounts(n), k + ' tier shares in the pool');
   assert.equal(new Set(d.cards.map((c) => c.n)).size, n, k + ' names are unique');
   for (const c of d.cards) {
-    assert.equal(c.s.length, 5, c.n);
+    assert.equal(c.s.length, ns, c.n);
+    if (k === 'heroes') assert.ok(c.sp, c.n + ' has a Special move');
     assert.ok(c.s.every((v) => Number.isFinite(v) && v >= 0), c.n + ' stats');
     assert.ok(c.i, c.n + ' has an icon');
     assert.ok(c.f, c.n + ' has a fact line');
     if (k === 'stars') assert.ok(['checked', 'headline', 'draft'].includes(c.k), c.n + ' check flag');
   }
   // Values that differ must read differently on a card, or a player can't see why one won.
-  for (let s = 0; s < 5; s++) {
+  for (let s = 0; s < ns; s++) {
     const seen = new Map();
     for (const c of d.cards) {
       const t = fmtStat(k, s, c.s[s]);
@@ -50,7 +52,7 @@ for (const k of DECK_ORDER) {
     assert.ok(isLow(k, 0), k + ': Rank is won by the lowest');
     assert.deepEqual(d.cards.map((c) => c.s[0]).sort((a, b) => a - b), d.cards.map((_, i) => i + 1), k + ': ranks are 1 to n');
     assert.ok(d.cards.some((c) => c.s[1] > 1000), k + ': power goes past 100');
-    assert.ok(Math.max(...d.cards.map((c) => c.s[3])) === 10, k + ': brains or wisdom is out of 10');
+    assert.ok(Math.max(...d.cards.map((c) => c.s[4])) === 10, k + ': brains or wisdom is out of 10');
     // Tiers follow Rank, and the top tier holds a few super cards.
     for (const c of d.cards) for (const o of d.cards) if (c.r < o.r) assert.ok(c.s[0] < o.s[0], `${k}: ${c.n} outranks ${o.n}`);
     // Exactly one Giant Killer, from the bottom half of the deck.
@@ -162,12 +164,12 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.equal(E.standings(g)[0].id, 'a');
 }
 
-// A tie sends the revealed cards to the middle pile, and the turn still moves on.
+// A tie sends the revealed cards to the middle pile, and the same player calls again.
 {
   const d = DECKS.myth.cards;
   // find two Common cards with the same value on some stat
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
+  outer: for (let s = 0; s < d[0].s.length; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
     if (d[i].r > 0 && d[j].r > 0 && !d[i].gk && !d[j].gk && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   assert.ok(pair, 'a tie exists in the deck');
   const [i, j, s] = pair;
@@ -177,18 +179,19 @@ const firstRint = () => 0; // always draw the first card in a stack
   E.act(g, 'a', { type: 'pick', stat: s }, { now: 4100 });
   assert.equal(g.last.tie, true);
   assert.deepEqual(g.mid.sort(), [i, j].sort());
-  assert.equal(g.chooser, 'b', 'the turn passes on a tie too');
-  assert.equal(g.last.next, 'b');
+  assert.equal(g.chooser, 'a', 'the caller calls again after a tie');
+  assert.equal(g.last.next, 'a');
   E.tick(g, { now: 9200, rint: firstRint });
   assert.equal(g.phase, 'pick');
-  assert.equal(g.chooser, 'b');
+  assert.equal(g.chooser, 'a');
+  assert.equal(g.top.a, spare, 'the next card from the top of the pile');
 }
 
 // A top-tier card wins any tie it is part of, and takes the middle pile.
 {
   const d = DECKS.myth.cards;
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = 0; j < d.length; j++)
+  outer: for (let s = 0; s < d[0].s.length; s++) for (let i = 0; i < d.length; i++) for (let j = 0; j < d.length; j++)
     if (d[i].r === 0 && d[j].r !== 0 && !d[j].gk && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   assert.ok(pair, 'a top-tier tie exists');
   const [i, j, s] = pair;
@@ -200,42 +203,55 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.deepEqual(g.last.bonus, [M('Valmiki')]);
   assert.equal(g.chooser, 'b');
 }
-
-// Turn-based: the pick moves clockwise (seat order) every round, even when the picker wins, and skips anyone who is out.
+// Real trump-card rules: the top card is played in order, won cards go to the bottom of the winner's pile,
+// and the winner calls the next stat. Anyone out of cards passes the call clockwise.
 {
-  const g = fixed({ a: [M('Bhima'), M('Bhima'), M('Bhima')], b: [M('Nakula'), M('Nakula'), M('Nakula')], c: [M('Shakuni')], d: [M('Sudama'), M('Sudama'), M('Sudama')] });
-  E.tick(g, { now: 4000, rint: firstRint });
-  assert.equal(g.chooser, 'a');
-  E.act(g, 'a', { type: 'pick', stat: 0 }, { now: 4100 }); // Bhima's Rank (#14) wins: the lowest Rank wins
+  const g = fixed({ a: [M('Bhima'), M('Arjuna'), M('Karna')], b: [M('Nakula'), M('Sahadeva'), M('Vidura')], c: [M('Shakuni')], d: [M('Sudama'), M('Valmiki'), M('Vyasa')] });
+  E.tick(g, { now: 4000 });
+  assert.deepEqual([g.top.a, g.top.b, g.top.d], [M('Bhima'), M('Nakula'), M('Sudama')], 'everyone plays their top card');
+  g.chooser = 'b';
+  E.act(g, 'b', { type: 'pick', stat: 0 }, { now: 4100 }); // Bhima's Rank (#14) wins: the lowest Rank wins
   assert.equal(g.last.winner, 'a');
   assert.deepEqual(g.last.outNow, ['c']);
-  assert.equal(g.chooser, 'b', 'the winner does not pick again');
-  E.tick(g, { now: 9200, rint: firstRint });
-  E.act(g, 'b', { type: 'pick', stat: 0 }, { now: 9300 });
-  assert.equal(g.last.winner, 'a');
-  assert.equal(g.chooser, 'd', 'c is out, so the turn skips to d');
-  E.tick(g, { now: 15000, rint: firstRint });
-  assert.equal(g.chooser, 'd');
-  E.act(g, 'd', { type: 'pick', stat: 0 }, { now: 15100 });
-  assert.equal(g.chooser, 'a', 'and wraps round to the first seat');
+  assert.equal(g.chooser, 'a', 'the winner calls next');
+  assert.deepEqual(g.stacks.a.slice(0, 2), [M('Arjuna'), M('Karna')], 'the next cards move up');
+  assert.equal(g.stacks.a[2], M('Bhima'), "the winner's own card goes to the bottom first");
+  assert.equal(g.stacks.a.length, 6);
+  E.tick(g, { now: 9200 });
+  assert.equal(g.top.a, M('Arjuna'));
+  // A winner who is then knocked out passes the call clockwise.
+  const h = fixed({ a: [M('Sudama')], b: [M('Krishna'), M('Vyasa')], c: [M('Vidura'), M('Valmiki')] });
+  E.tick(h, { now: 4000 });
+  E.act(h, 'a', { type: 'pick', stat: 0 }, { now: 4100 });
+  assert.equal(h.last.winner, 'b');
+  assert.equal(h.chooser, 'b');
 }
 
-// Over a whole game every player still in gets a turn in seat order.
+// A hand is shuffled after the deal, so top-tier cards don't all come first.
+{
+  let firstTop = 0;
+  for (let k = 0; k < 40; k++) {
+    const g = E.newGame(P(2), { deck: 'heroes' }, 0, { rint: rintOf(seeded(k + 3)) });
+    if (DECKS.heroes.cards[g.stacks.p0[0]].r === 0 || DECKS.heroes.cards[g.stacks.p1[0]].r === 0) firstTop++;
+  }
+  assert.ok(firstTop < 20, 'top cards are spread through the hand ' + firstTop);
+}
+
+// Over a whole game the winner of each round calls the next one (the caller again after a tie).
 {
   const ids = ['p1', 'p2', 'p3', 'p4'];
   const rnd = seeded(7);
   const rint = (k) => Math.floor(rnd() * k);
-  const g = E.newGame(ids.map((id) => ({ id, name: id })), { deck: 'heroes', pickSec: 10, limit: 0 }, 0, { rint });
+  const g = E.newGame(ids.map((id) => ({ id, name: id })), { deck: 'heroes', pickSec: 10, limit: 10 }, 0, { rint });
   let now = 0, prev = null;
   for (let step = 0; step < 40000 && g.phase !== 'over'; step++) {
     now += 500;
     E.tick(g, { now, rint });
     if (g.phase === 'pick' && g.round !== prev) {
       if (prev !== null) {
-        const last = g.last.chooser;
-        const order = ids.slice(ids.indexOf(last) + 1).concat(ids.slice(0, ids.indexOf(last) + 1));
-        const expect = order.find((id) => g.stacks[id].length);
-        assert.equal(g.chooser, expect, `round ${g.round}: turn goes to the next seat with cards`);
+        let expect = g.last.winner || g.last.chooser;
+        if (!g.stacks[expect].length) { const o = ids.slice(ids.indexOf(expect) + 1).concat(ids.slice(0, ids.indexOf(expect) + 1)); expect = o.find((id) => g.stacks[id].length); }
+        assert.equal(g.chooser, expect, `round ${g.round}: the winner calls`);
       }
       prev = g.round;
       E.act(g, g.chooser, { type: 'pick', stat: botStat(g.deck, g.top[g.chooser], 'easy', rnd) }, { now });
@@ -248,7 +264,7 @@ const firstRint = () => 0; // always draw the first card in a stack
 {
   const d = DECKS.myth.cards;
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
+  outer: for (let s = 0; s < d[0].s.length; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
     if (d[i].r > 0 && d[j].r > 0 && !d[i].gk && !d[j].gk && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   const [i, j, s] = pair;
   const g = fixed({ a: [i], b: [j] }, [M('Valmiki')]);
@@ -264,7 +280,7 @@ const firstRint = () => 0; // always draw the first card in a stack
 {
   const d = DECKS.myth.cards;
   let pair = null;
-  outer: for (let s = 0; s < 5; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
+  outer: for (let s = 0; s < d[0].s.length; s++) for (let i = 0; i < d.length; i++) for (let j = i + 1; j < d.length; j++)
     if (d[i].r > 0 && d[j].r > 0 && !d[i].gk && !d[j].gk && d[i].s[s] === d[j].s[s]) { pair = [i, j, s]; break outer; }
   const [i, j, s] = pair;
   const g = fixed({ a: [i, M('Sudama')], b: [j] }, [M('Valmiki')]);
@@ -327,7 +343,7 @@ const firstRint = () => 0; // always draw the first card in a stack
   assert.equal(botStat('myth', arj, 'hard'), E.bestStat('myth', arj));
   const ord = E.statOrder('myth', arj);
   assert.notEqual(E.bestStat('myth', arj), ord[ord.length - 1], "Arjuna's best is not his weakest stat");
-  const counts = [0, 0, 0, 0, 0];
+  const counts = new Array(DECKS.myth.stats.length).fill(0);
   const r = seeded(3);
   for (let k = 0; k < 2000; k++) counts[botStat('myth', arj, 'easy', r)]++;
   assert.ok(counts.filter((x) => x > 0).length >= 4, 'easy bots vary their picks');
@@ -382,7 +398,7 @@ const H = (n) => idx('heroes', n);
   assert.equal(g.last.low, true);
   const h = fixed({ a: [H('Rocket'), H('Robin')], b: [H('Hulk'), H('Joker')] }, [], 'heroes');
   E.tick(h, { now: 4000, rint: firstRint });
-  E.act(h, 'a', { type: 'pick', stat: 4 }, { now: 4100 });
+  E.act(h, 'a', { type: 'pick', stat: 5 }, { now: 4100 });
   assert.equal(h.last.winner, 'a', 'Rocket at 25 kg beats Hulk at 635 kg');
 }
 // Ulta flips the call for one round, once per game for each player.
@@ -394,10 +410,15 @@ const H = (n) => idx('heroes', n);
   assert.equal(g.last.low, true, 'Ulta on Power: the lowest Power wins');
   assert.equal(g.last.winner, 'a', 'Joker (300) beats Thanos (9,900) on an Ulta');
   assert.equal(g.ulta.a, 1);
+  assert.equal(g.chooser, 'a', 'the winner calls next');
   E.tick(g, { now: 4100 + E.T.reveal, rint: firstRint });
-  E.act(g, 'b', { type: 'pick', stat: 0, ulta: true }, { now: 9300 }); // b's Ulta on Rank: the highest Rank number wins
-  assert.equal(g.last.low, false);
+  E.act(g, 'a', { type: 'pick', stat: 1 }, { now: 9300 }); // Power: Hulk beats Robin
+  assert.equal(g.last.winner, 'b');
   E.tick(g, { now: 9300 + E.T.reveal, rint: firstRint });
+  E.act(g, 'b', { type: 'pick', stat: 0, ulta: true }, { now: 15000 }); // b's Ulta on Rank: the highest Rank number wins
+  assert.equal(g.last.low, false);
+  assert.equal(g.last.winner, 'a', 'Riddler #69 beats Superman #2 on an Ulta');
+  E.tick(g, { now: 15000 + E.T.reveal, rint: firstRint });
   assert.equal(g.chooser, 'a');
   assert.equal(E.act(g, 'a', { type: 'pick', stat: 1, ulta: true }, { now: 15000 }), 'Your Ulta is used up');
   assert.equal(g.phase, 'pick', 'a refused Ulta changes nothing');
@@ -427,13 +448,13 @@ const H = (n) => idx('heroes', n);
 // Bots save their Ulta for a weak card with one very weak stat, and use it at most once.
 {
   const groot = H('Groot');
-  assert.equal(botUlta('heroes', groot, 'hard'), 3, 'Groot flips his Brains of 2');
+  assert.equal(botUlta('heroes', groot, 'hard'), 4, 'Groot flips his Brains of 2');
   assert.equal(botUlta('heroes', H('Thanos'), 'hard'), null, 'a super card never needs Ulta');
   const g = fixed({ a: [groot, groot, groot], b: [H('Joker'), H('Robin'), H('Riddler')] }, [], 'heroes');
   g.level = 'hard';
   E.tick(g, { now: 4000, rint: firstRint });
   const a1 = botAction(g, 'a');
-  assert.deepEqual([a1.stat, a1.ulta], [3, true]);
+  assert.deepEqual([a1.stat, a1.ulta], [4, true]);
   E.act(g, 'a', a1, { now: 4100 });
   g.chooser = 'a';
   E.tick(g, { now: 4100 + E.T.reveal, rint: firstRint });
@@ -456,8 +477,8 @@ console.log('stat tests passed');
     // Old-format Mythology entries (stats out of 100) sit under "myth" and are ignored.
     myth: { 'old-shani': { name: 'Shani', icon: '🪐', tier: 'Tamra', stats: '70, 75, 88, 95, 60' } },
     myth2: {
-      'test-new': { name: 'Test Figure', icon: '⭐', tier: 'Loha', stats: '10, 20, 30, 40, 50', source: 'Test', line: 'A test card' },
-      arjuna: { name: 'Arjuna', icon: '🏹', tier: 'Swarna', stats: { 0: 9, 1: 8600, 2: 16, 3: 7, 4: 90 }, source: 'Mahabharata', line: 'Changed', giantKiller: 'true' },
+      'test-new': { name: 'Test Figure', icon: '⭐', tier: 'Loha', stats: '10, 20, 3, 30, 4, 50', source: 'Test', line: 'A test card' },
+      arjuna: { name: 'Arjuna', icon: '🏹', tier: 'Swarna', stats: { 0: 9, 1: 8600, 2: 38, 3: 16, 4: 7, 5: 90 }, source: 'Mahabharata', line: 'Changed', giantKiller: 'true' },
       kamsa: { off: true },
       broken: { name: 'Broken', tier: 'Nope', stats: [1, 2, 3, 4, 5] },
       short: { name: 'Short', tier: 'Loha', stats: [1, 2] },
@@ -467,11 +488,11 @@ console.log('stat tests passed');
   assert.equal(skipped.length, 3, 'three bad entries skipped: ' + skipped.join(' | '));
   assert.equal(DECKS.myth.cards.length, n, 'one added, one hidden');
   const arj = DECKS.myth.cards.find((c) => c.n === 'Arjuna');
-  assert.equal(arj.r, 1); assert.equal(arj.s[4], 90); assert.equal(arj.f, 'Mahabharata: Changed'); assert.equal(arj.gk, true);
+  assert.equal(arj.r, 1); assert.equal(arj.s[5], 90); assert.equal(arj.f, 'Mahabharata: Changed'); assert.equal(arj.gk, true);
   assert.ok(!DECKS.myth.cards.some((c) => c.n === 'Shani'), 'old-format entries are ignored');
   assert.ok(!DECKS.myth.cards.some((c) => c.n === 'Kamsa'));
   assert.equal(DECKS.myth.cards.at(-1).n, 'Test Figure', 'new entries come after the bundled list');
-  assert.deepEqual(DECKS.myth.cards.at(-1).s, [10, 20, 30, 40, 50], 'stats typed as text');
+  assert.deepEqual(DECKS.myth.cards.at(-1).s, [10, 20, 3, 30, 4, 50], 'stats typed as text');
   assert.notEqual(deckSig('myth'), sig, 'the fingerprint changes with the list');
   const g = E.newGame([1, 2, 3, 4].map((i) => ({ id: 'p' + i, name: 'p' + i })), { deck: 'myth' }, 0);
   assert.equal(g.drawn.length, E.deckPlan(4).size);
