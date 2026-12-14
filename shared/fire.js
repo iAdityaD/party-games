@@ -30,6 +30,10 @@ const WARN_MS = 10 * 60 * 1000; // heads-up before the 6 hours are up
 const BEAT_MS = 5000;
 const INDEX_MS = 60000;
 const HOST_GONE_MS = 15000; // rules allow a claim after 12s
+// The party's creator (the member who joined first) gets hosting back once
+// they have been here again for this long, if someone took over while they
+// were away. Handing it over on purpose with Make host is not undone.
+const HANDBACK_MS = 3000;
 const BEAT_DEAD_MS = 33000; // rules allow a claim after 30s
 const STEP_MS = 4000; // extra wait per place in line
 // Every open page says "still here" this often. A player whose page stops
@@ -369,7 +373,7 @@ export class Link {
       this.role = want;
       this.h.role?.(want, old);
       // After the role callback: _hostOn writes meta, which re-enters _onMeta.
-      if (want === 'host') this._hostOn(); else this._hostOff();
+      if (want === 'host') this._hostOn(); else { this._hostOff(); if (old === 'host') this._lent(null); }
     } else if (prev && prev.host !== meta.host) {
       this.h.role?.(want, want); // a different player took over hosting
     }
@@ -507,6 +511,7 @@ export class Link {
     if (this._awayNow() !== this._awayKey) this._applyMembers();
     this._emitStatus();
     this._expiryTick();
+    if (this.role === 'host') { this._handBack(); return; }
     if (this.role !== 'client' || !this.fb.conn.up) return;
     const pos = this.line().indexOf(this.uid);
     if (pos < 0) return;
@@ -523,12 +528,54 @@ export class Link {
 
   async _claim(oldHost) {
     this._lastClaim = Date.now();
+    const owner = this.owner();
     try {
-      await F.runTransaction(this.r('meta'), (cur) => {
+      const r = await F.runTransaction(this.r('meta'), (cur) => {
         if (!cur || cur.host !== oldHost) return undefined;
         return { ...cur, host: this.uid, hostCid: this.cid, epoch: (cur.epoch || 0) + 1, beat: F.serverTimestamp() };
       }, { applyLocally: false });
+      // We only stand in for the creator: remember to give it back.
+      if (r?.committed && owner && owner !== this.uid) this._lent(owner);
     } catch (e) { if (!denied(e)) console.warn('[fire] claim', e); }
+  }
+
+  /** The party's creator: the member who joined first. */
+  owner() {
+    let best = null;
+    for (const [u, m] of Object.entries(this.raw)) {
+      if (!m || typeof m.joined !== 'number') continue;
+      if (!best || m.joined < best[1] || (m.joined === best[1] && u < best[0])) best = [u, m.joined];
+    }
+    return best ? best[0] : null;
+  }
+
+  /** Who we hold hosting for (kept across the pages of this tab). */
+  _lent(owner) {
+    const k = 'pg_lent:' + this.rid;
+    try {
+      if (owner === undefined) return sessionStorage.getItem(k);
+      if (owner) sessionStorage.setItem(k, owner); else sessionStorage.removeItem(k);
+    } catch { return null; }
+    return owner;
+  }
+
+  /** Host standing in for the creator: hand hosting back once they're here again. */
+  _handBack() {
+    const owner = this._lent();
+    if (!owner || owner === this.uid || this._giving) return;
+    const m = this.members[owner];
+    if (!m) { this._lent(null); return; } // the creator left the party for good
+    if (!m.online || !this.fb.conn.up) { this._ownerSince = 0; return; }
+    if (!this._ownerSince) this._ownerSince = Date.now();
+    if (Date.now() - this._ownerSince < HANDBACK_MS) return;
+    this._giving = true;
+    // Let the page write its latest game backup first; writes reach the database in order.
+    try { this.h.beforeHandoff?.(); } catch (e) { console.warn('[fire] beforeHandoff', e); }
+    this.giveHost(owner).then((ok) => {
+      this._giving = false;
+      this._ownerSince = 0;
+      if (ok) this._lent(null);
+    });
   }
 
   _emitStatus() {
