@@ -12,9 +12,10 @@ const SETTINGS_KEY = 'pg_emoji_settings';
 const MAX_PLAYERS = 8;
 const REVEAL_MS = 6000;
 const MAIN_SETS = ['hollywood', 'hindi', 'telugu'];
+const EXTRA_SETS = ['anime'];
 const AV_COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#e0a400', '#7c5cff', '#ff4d9d', '#00b3c7', '#9a6b3f'];
 const RULES_HTML = `<ul>
-  <li>Everyone sees the same emojis. Type the movie's name and press <b>Guess</b>.</li>
+  <li>Everyone sees the same emojis. Type the movie's (or anime's) name and press <b>Guess</b>.</li>
   <li>The blanks show how many words and letters the title has. At half time a <b>clue</b> appears, and then <b>letters</b> start to fill in.</li>
   <li><b>🎬 Title</b> puzzles spell out the name. <b>📖 Story</b> puzzles show the plot or an iconic scene instead.</li>
   <li>Spelling doesn't need to be perfect. Small typos, missing punctuation, and other spellings (Bahubali, Baahubali) all count.</li>
@@ -544,7 +545,8 @@ function settingsHtml(v, canEdit) {
   const opt = (key, vals, labels) => `<div class="seg">${vals.map((x, i) => `<button class="${String(st[key]) === String(x) ? 'on' : ''}" ${canEdit ? `data-act="opt" data-key="${key}" data-val="${x}"` : 'disabled'}>${labels[i]}</button>`).join('')}</div>`;
   return `<div class="col settings">
     <div><div class="lbl">Movie sets</div><div class="setgrid">${MAIN_SETS.map(chip).join('')}</div>
-      <div class="lbl sub">More languages</div><div class="setgrid">${SET_ORDER.filter((k) => !MAIN_SETS.includes(k)).map(chip).join('')}</div></div>
+      <div class="lbl sub">More languages</div><div class="setgrid">${SET_ORDER.filter((k) => !MAIN_SETS.includes(k) && !EXTRA_SETS.includes(k)).map(chip).join('')}</div>
+      <div class="lbl sub">Anime</div><div class="setgrid">${EXTRA_SETS.map(chip).join('')}</div></div>
     <div><div class="lbl">Puzzles</div>${opt('style', ['mix', 'title', 'story'], ['🎲 Mix', '🎬 Titles', '📖 Stories'])}</div>
     <div class="row2"><div><div class="lbl">Rounds</div>${opt('rounds', [5, 10, 15, 20], ['5', '10', '15', '20'])}</div>
     <div><div class="lbl">Seconds each</div>${opt('time', [30, 45, 60, 90], ['30', '45', '60', '90'])}</div></div>
@@ -644,7 +646,7 @@ function renderGame(v) {
   } else {
     gKey = 'input' + r.key;
     gHtml = `<form class="guessform" id="guessForm" autocomplete="off">
-      <input class="field" id="guess" placeholder="Type the movie name…" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
+      <input class="field" id="guess" placeholder="Type the ${set.noun || 'movie'} name…" maxlength="60" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send">
       <button class="btn primary" type="submit">Guess</button>
       <button class="btn ghost small" type="button" data-act="pass" title="Skip this puzzle">Skip</button></form>`;
   }

@@ -4,7 +4,7 @@ Free browser party games for 1 to 8 players on any device. One person hosts a ro
 
 - **Color Clash** (`/cards/`): a fast color-matching card game with bots.
 - **Draw and guess** (`/draw/`): draw the secret word while others guess.
-- **Emoji Movie Guess** (`/emoji/`): name the movie from emojis. Sets for Hollywood, Bollywood, Tollywood, plus Tamil, Malayalam and Kannada. Solo or up to 8 players.
+- **Emoji Movie Guess** (`/emoji/`): name the movie from emojis. Sets for Hollywood, Bollywood, Tollywood, plus Tamil, Malayalam and Kannada, and an Anime set with English titles. Solo or up to 8 players.
 - **Odd One Out** (`/odd/`): everyone gets the same secret word except the imposter. One-word clues, star ratings, a vote and a last-chance guess. 3 to 8 players, bots optional.
 - **Stat Attack** (`/stat/`): a stat battle card game with three card pools of 200+ cards each (Heroes & Villains, Mythology, Film Stars), each in five tiers. Every game draws a fresh deck of about 30 cards, sized by the number of players with a fixed share from each tier. Pick your card's best stat; the highest value takes every card on the table. A random top card each round, a pick timer and an optional time limit. Turn based: the pick moves clockwise every round around a round table. Each reveal shows only the winning card and yours. Cards come from `stat/cards.json`, and cards added in the database under `cards/stat` join them without a code change (see `stat/CARDS.md`). 2 to 8 players, bots with three levels.
 - **Ludo Knights** (`/ludo/`): Ludo with sword-wielding knights, duels and bots. The board grows to 6 or 8 paths for bigger groups.
