@@ -166,6 +166,21 @@
   @keyframes srise { 0%, 30% { transform: translateY(0); } 45%, 85% { transform: translateY(-14px) scale(1.06); } 100% { transform: translateY(0); } }
   @keyframes sdim { 0%, 30% { opacity: 1; } 45%, 85% { opacity: .5; } 100% { opacity: 1; } }
 
+  /* Snakes & Ladders preview */
+  .game:nth-child(7) { --tilt: -1deg; }
+  .t-jungle { background: radial-gradient(400px 220px at 70% 0, #2a9d4b33, transparent 70%), #fff; }
+  .t-jungle h2 { font-family: "Bungee", system-ui, sans-serif; font-weight: 400; font-size: 28px; color: #1f7a43; }
+  .t-jungle h2 b { font-weight: 400; color: #e84a1a; }
+  .t-jungle .go { background: #1f7a43; color: #fff; }
+  .sl-stage { background: #143d26; }
+  .sl-grid { position: absolute; inset: 10px; display: grid; grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(3, 1fr); gap: 3px; }
+  .sl-grid i { border-radius: 6px; font: 900 11px ui-rounded, system-ui, sans-serif; color: #3a2a20; padding: 3px 5px; font-style: normal; }
+  .sl-grid i:nth-child(4n+1) { background: #ffe08a; } .sl-grid i:nth-child(4n+2) { background: #ffb4a2; } .sl-grid i:nth-child(4n+3) { background: #a7e3c4; } .sl-grid i:nth-child(4n) { background: #a9d6ff; }
+  .sl-stage svg { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); overflow: visible; }
+  .sl-pawn { position: absolute; left: 6%; bottom: 14px; width: 30px; height: 36px; animation: slrun 6s ease-in-out infinite; will-change: transform; }
+  @keyframes slrun { 0%, 8% { transform: translate(0, 0); } 14% { transform: translate(44px, -10px); } 18% { transform: translate(88px, 0); } 24%, 30% { transform: translate(88px, 0); } 48%, 58% { transform: translate(150px, -96px); } 66% { transform: translate(196px, -106px); } 70%, 76% { transform: translate(196px, -96px); } 92% { transform: translate(40px, 0); } 100% { transform: translate(0, 0); } }
+  .sl-die { position: absolute; right: 12px; top: 12px; width: 34px; height: 34px; border-radius: 8px; background: #fff; border: 3px solid var(--ink); display: grid; place-items: center; font-size: 20px; line-height: 1; animation: ldie 3s cubic-bezier(.3,1.5,.5,1) infinite; box-shadow: 0 4px 0 var(--ink); }
+
   /* Odd One Out preview */
   .game:nth-child(5) { --tilt: -1.5deg; }
   .odd-stage { background: radial-gradient(120% 90% at 30% -10%, #4a3a26, #15120f 65%); }
@@ -280,6 +295,18 @@
       <h2>Stat <b>Attack</b></h2>
       <p>Pick your card's best stat and win every card on the table. Heroes and villains, mythology warriors and film stars.</p>
       <span class="go">Play Stat Attack →</span>
+    </a>
+    <a class="game t-jungle" href="./snakes/">
+      <span class="sticker" style="background:#a7e3c4">3 boards!</span>
+      <div class="stage sl-stage" aria-hidden="true">
+        <div class="sl-grid"><i>13</i><i>14</i><i>15</i><i>16</i><i>17</i><i>18</i><i>12</i><i>11</i><i>10</i><i>9</i><i>8</i><i>7</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
+        <svg viewBox="0 0 300 140" preserveAspectRatio="none"><g stroke="#7a4a1f" stroke-width="5" stroke-linecap="round"><line x1="120" y1="128" x2="160" y2="30"/><line x1="138" y1="134" x2="178" y2="36"/></g><g stroke="#a8692c" stroke-width="4"><line x1="127" y1="112" x2="145" y2="118"/><line x1="135" y1="92" x2="153" y2="98"/><line x1="143" y1="72" x2="161" y2="78"/><line x1="151" y1="52" x2="169" y2="58"/></g><path d="M250 20 C 220 50, 270 70, 230 95 S 200 120, 180 128" fill="none" stroke="#d1495b" stroke-width="12" stroke-linecap="round"/><circle cx="250" cy="20" r="11" fill="#d1495b"/><circle cx="246" cy="17" r="3" fill="#fff"/><circle cx="254" cy="17" r="3" fill="#fff"/></svg>
+        <svg class="sl-pawn" viewBox="0 0 40 48"><ellipse cx="20" cy="44" rx="13" ry="3.6" fill="#000" opacity=".32"/><path d="M9 43 Q8 36 13 34 L15 26 Q10 23 12 18 Q14 14 20 14 Q26 14 28 18 Q30 23 25 26 L27 34 Q32 36 31 43 Z" fill="#2f6fdf" stroke="#0007" stroke-width="1.6"/><circle cx="20" cy="9.5" r="7.5" fill="#2f6fdf" stroke="#0007" stroke-width="1.6"/></svg>
+        <div class="sl-die">🎲</div>
+      </div>
+      <h2>Snakes <b>&amp;</b> Ladders</h2>
+      <p>Race to the finish on three boards: classic snakes and ladders, a jungle trail or a space route full of surprise cards.</p>
+      <span class="go">Play Snakes &amp; Ladders →</span>
     </a>
   </div>
 
