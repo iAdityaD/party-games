@@ -534,7 +534,7 @@ function menuHtml() {
       <h1>Stat <b>Attack</b></h1>
       <p class="muted">Pick your card's best stat and win every card on the table. Every stat has its own scale, Rank goes to the lowest, and you get one Ulta a game to flip the call.</p>
     </div>
-    <div class="panel col">
+    <div class="panel col" data-mode="online solo">
       <label class="lbl" for="name">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
     </div>
@@ -547,14 +547,14 @@ function menuHtml() {
       <button class="btn ghost small" data-act="gallery">🃏 See all the cards</button>
     </div>
     <div class="menu-grid">
-      <div class="panel col">
+      <div class="panel col" data-mode="solo">
         <h3>Play with bots</h3>
         <p class="muted" style="margin:0">A game on this phone against bots.</p>
         <div><div class="lbl">Players</div><div class="seg">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="${k === S.soloTotal ? 'on' : ''}" data-act="soloTotal" data-v="${k}">${k}</button>`).join('')}</div>
         <p class="muted small" style="margin-top:6px">You + ${S.soloTotal - 1} bot${S.soloTotal > 2 ? 's' : ''}</p></div>
         <button class="btn violet" data-act="solo">Play with bots</button>
       </div>
-      <div class="panel col">
+      <div class="panel col" data-mode="online">
         <h3>Play in a party</h3>
         <p class="muted" style="margin:0">Start a party, let your friends in, then pick Stat Attack. 2 to 6 players, each on their own phone.</p>
         <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Opening…' : 'Start a party'}</button>

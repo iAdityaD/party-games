@@ -515,7 +515,7 @@ function menuHtml() {
       <h1>Emoji <b>Movie</b> Guess</h1>
       <p class="muted">Read the emojis. Name the movie. Fastest finger wins.</p>
     </div>
-    <div class="panel col">
+    <div class="panel col" data-mode="online solo">
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
     </div>
@@ -523,13 +523,13 @@ function menuHtml() {
       <button class="btn primary" data-act="joinInvite" data-code="${esc(code)}" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Joining…' : 'Join game'}</button>
       ${S.joinError ? `<p class="muted" style="margin:0">${esc(S.joinError)}</p>` : ''}</div>` : ''}
     <div class="menu-grid">
-      <div class="panel col">
+      <div class="panel col" data-mode="online">
         <h3 style="margin:0">🎉 Play with friends</h3>
         <p class="muted" style="margin:0">Start a party, let your friends in, then pick this game. Up to 8 players, each on their own phone.</p>
         <button class="btn primary" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Opening…' : 'Start a party'}</button>
         <div class="row"><input class="field" id="joinCode" placeholder="PARTY CODE" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"><button class="btn" data-act="join" ${S.busy ? 'disabled' : ''}>Join</button></div>
       </div>
-      <div class="panel col">
+      <div class="panel col" data-mode="solo">
         <h3 style="margin:0">🍿 Play solo</h3>
         <p class="muted" style="margin:0">Beat the clock on your own and chase a high score.</p>
         <button class="btn violet" data-act="solo">Play solo</button>
