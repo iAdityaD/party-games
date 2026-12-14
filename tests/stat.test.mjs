@@ -87,12 +87,11 @@ for (const k of DECK_ORDER) {
 // ---------- deck size and tier split by player count ----------
 {
   const want = {
-    2: [30, 15, [1, 3, 6, 8, 12]], 3: [30, 10, [1, 3, 6, 8, 12]], 4: [32, 8, [1, 3, 6, 9, 13]],
-    5: [30, 6, [1, 3, 6, 8, 12]], 6: [36, 6, [1, 4, 7, 10, 14]], 7: [42, 6, [2, 4, 8, 12, 16]], 8: [48, 6, [2, 5, 10, 13, 18]],
+    2: [18, 0], 3: [12, 0], 4: [9, 0], 5: [7, 1], 6: [6, 0], 7: [5, 1], 8: [4, 4],
   };
-  for (const [n, [size, per, counts]] of Object.entries(want)) {
+  for (const [n, [per, extra]] of Object.entries(want)) {
     const p = E.deckPlan(+n);
-    assert.deepEqual([p.size, p.perPlayer, p.counts], [size, per, counts], `plan for ${n} players`);
+    assert.deepEqual([p.size, p.perPlayer, p.extra, p.counts], [36, per, extra, [1, 4, 7, 10, 14]], `plan for ${n} players: a 36-card pack`);
     assert.equal(sum(p.counts), p.size);
   }
 }
@@ -111,9 +110,9 @@ for (const k of DECK_ORDER) {
 for (const deck of DECK_ORDER) for (let n = 2; n <= 8; n++) for (const seed of [1, 2, 3]) {
   const g = E.newGame(P(n), { deck }, 0, { rint: rintOf(seeded(seed * 97 + n)) });
   const plan = E.deckPlan(n);
-  assert.equal(g.mid.length, 0, 'nothing left over');
+  assert.equal(g.mid.length, plan.extra, 'the leftovers start in the middle pile');
   assert.equal(g.size, plan.size);
-  const all = Object.values(g.stacks).flat();
+  const all = Object.values(g.stacks).flat().concat(g.mid);
   assert.equal(all.length, plan.size, `deal ${deck} ${n}`);
   assert.equal(new Set(all).size, plan.size, 'no card dealt twice');
   assert.deepEqual([0, 1, 2, 3, 4].map((t) => all.filter((i) => DECKS[deck].cards[i].r === t).length), plan.counts, 'tier split');
@@ -122,6 +121,18 @@ for (const deck of DECK_ORDER) for (let n = 2; n <= 8; n++) for (const seed of [
     const per = g.players.map((p) => g.stacks[p.id].filter((i) => DECKS[deck].cards[i].r === t).length);
     assert.ok(Math.max(...per) - Math.min(...per) <= 1, `tier ${t} mix for ${n} players: ${per}`);
   }
+}
+// The leftovers from the deal go to whoever wins the first round.
+{
+  const g = E.newGame(P(5), { deck: 'heroes', limit: 0 }, 0, { rint: rintOf(seeded(5)) });
+  const left = g.mid.slice();
+  assert.equal(left.length, 1);
+  E.tick(g, { now: E.T.deal });
+  for (let k = 0; k < 20 && !g.last?.winner; k++) {
+    E.act(g, g.chooser, { type: 'pick', stat: 1 }, { now: E.T.deal + 1 });
+    if (!g.last.winner) E.tick(g, { now: g.ends });
+  }
+  assert.ok(g.last.bonus.includes(left[0]), 'the first winner takes the leftover card');
 }
 // Different games draw different cards from the pool.
 {
@@ -500,8 +511,9 @@ console.log('stat tests passed');
   applyCards(null, { heroes2: Object.fromEntries(Object.keys(base.heroes).filter((k) => base.heroes[k].tier === 'S class').slice(1).map((k) => [k, { off: true }])) });
   assert.equal(DECKS.heroes.cards.filter((c) => c.r === 0).length, 1);
   const h = E.newGame([1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ id: 'p' + i, name: 'p' + i })), { deck: 'heroes' }, 0);
-  assert.equal(h.drawn.length, 48);
-  assert.equal(new Set(h.drawn).size, 48);
+  assert.equal(h.drawn.length, 36);
+  assert.equal(new Set(h.drawn).size, 36);
+  assert.equal(h.mid.length, 4, '8 players: 4 leftovers wait in the middle');
   applyCards(base);
   assert.equal(deckSig('myth'), sig, 'back to the bundled list');
 }

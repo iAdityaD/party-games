@@ -19,7 +19,7 @@ const RULES_HTML = `<ul>
   <li>The host picks a deck: <b>Heroes &amp; Villains</b>, <b>Mythology</b> or <b>Film Stars</b>. Heroes and Mythology hold the 70 most famous characters each, and Film Stars 200+ stars, in five tiers from the top (S class, Vajra or Legendary) down to the bottom (D class, Loha or Bronze).</li>
   <li><b>Six stats, each on its own scale</b>, like Ben 10 cards. Heroes: Rank, Power (100 to 9,999), Damage in tonnes per hit, Speed in km/h, Brains out of 10 and Weight in kg, plus a Special move. Mythology: Rank, Shakti, Victories, Astras, Wisdom out of 10 and Age in years. Film Stars keep their five real-life facts.</li>
   <li>On a stat marked <b>⬇</b> the <b>lowest number wins</b>: Rank #1 beats Rank #40, and on Weight the lightest card wins. On every other stat the highest number wins.</li>
-  <li>Every game draws a fresh deck of about <b>30 cards</b>, with a fixed share from each tier, dealt tier by tier so everyone gets the same number of cards and a similar mix.</li>
+  <li>Every game draws a fresh <b>36-card pack</b> with a fixed share from each tier, and deals it evenly: everyone gets the same number of cards and a similar mix (with 5, 7 or 8 players the few cards that don't split evenly start in the middle pile, and the <b>first player to win a round</b> takes them).</li>
   <li>Played like real trump cards: your hand is shuffled once, and every round everyone plays the <b>top card</b> of their pile. You only see your own card.</li>
   <li>The <b>winner calls the next stat</b>. The first caller is picked at random. If time runs out, the game calls the caller's strongest stat.</li>
   <li>Won cards go to the <b>bottom</b> of the winner's pile, so they come round again.</li>
@@ -598,7 +598,7 @@ function lobbyHtml(v) {
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? 'Open seats wait for friends to join' : "A friend who joins takes a bot's seat") : `<h3>Players (${n}/${total})</h3>`}
       <div class="seatrow">${seats}</div>
       <div><div class="lbl">Deck</div><div class="decks">${DECK_ORDER.map((k) => deckTile(k, st.deck === k, isHost ? `data-act="opt" data-key="deck" data-val="${k}"` : 'disabled')).join('')}</div></div>
-      <div><div class="lbl">This game's deck</div><p class="muted small" style="margin:0 0 6px">${plan.size} cards drawn from ${dk.cards.length} for ${Math.max(E.MIN_PLAYERS, n)} players</p>${splitHtml}</div>
+      <div><div class="lbl">This game's deck</div><p class="muted small" style="margin:0 0 6px">${plan.size} cards drawn from ${dk.cards.length} for ${Math.max(E.MIN_PLAYERS, n)} players${plan.extra ? `, ${plan.extra} left over for the first winner` : ''}</p>${splitHtml}</div>
       <div><div class="lbl">Time to pick a stat</div>${seg('pickSec', E.PICK_SECS, E.PICK_SECS.map((s) => s + 's'))}</div>
       <div><div class="lbl">Game time limit</div>${seg('limit', E.LIMITS, E.LIMITS.map((m) => (m ? m + ' min' : 'Off')))}
         <p class="muted small" style="margin-top:6px">${st.limit ? 'When time runs out, whoever holds the most cards wins.' : 'Play until one player holds every card. This can take a while!'}</p></div>
@@ -736,9 +736,10 @@ function renderTable(v, g) {
   } else {
     const ch = g.chooser;
     setHtml('tCall', g.phase === 'deal' ? `<div class="waitcall"><span>Dealing <b>${g.dealt}</b> cards each</span></div>` : '');
-    setHtml('tCenter', g.phase === 'deal' ? ''
-      : ch === v.you ? `<div class="arenamsg mine"><b>Your call!</b><span>${ultaArmed(g) ? 'Ulta is on: the call flips for this round' : 'Tap the stat you think beats everyone'}</span>${!g.ulta?.[v.you] ? `<button class="ultabtn ${ultaArmed(g) ? 'on' : ''}" data-act="ulta" aria-pressed="${ultaArmed(g)}">🔄 <b>ULTA</b> <span>${ultaArmed(g) ? 'On' : 'Once a game: flip the call'}</span></button>` : ''}</div>`
-      : `<div class="arenamsg">${avatar(v, ch)}<span><b>${esc(nameOf(v, ch))}</b> is calling a stat<span class="dotty"><i></i><i></i><i></i></span></span><small>Your top card is below. Get ready!</small></div>`);
+    const firstWin = !Object.values(g.wins || {}).some(Boolean) && g.mid > 0;
+    setHtml('tCenter', g.phase === 'deal' ? (g.mid ? `<div class="arenamsg gift"><span>🎁 <b>${g.mid} leftover card${g.mid === 1 ? '' : 's'}</b> go${g.mid === 1 ? 'es' : ''} to the middle.</span><small>The first player to win a round takes ${g.mid === 1 ? 'it' : 'them'}.</small></div>` : '')
+      : ch === v.you ? `<div class="arenamsg mine">${firstWin ? `<small class="giftline">🎁 First win also takes the ${g.mid} leftover card${g.mid === 1 ? '' : 's'}</small>` : ''}<b>Your call!</b><span>${ultaArmed(g) ? 'Ulta is on: the call flips for this round' : 'Tap the stat you think beats everyone'}</span>${!g.ulta?.[v.you] ? `<button class="ultabtn ${ultaArmed(g) ? 'on' : ''}" data-act="ulta" aria-pressed="${ultaArmed(g)}">🔄 <b>ULTA</b> <span>${ultaArmed(g) ? 'On' : 'Once a game: flip the call'}</span></button>` : ''}</div>`
+      : `<div class="arenamsg">${avatar(v, ch)}<span><b>${esc(nameOf(v, ch))}</b> is calling a stat<span class="dotty"><i></i><i></i><i></i></span></span><small>${firstWin ? `🎁 First win also takes the ${g.mid} leftover card${g.mid === 1 ? '' : 's'}` : 'Your top card is below. Get ready!'}</small></div>`);
   }
   setHtml('tDeal', g.phase === 'deal' ? `<div class="dealer" id="dealer">${backHtml(g.deck, 'stackback')}${backHtml(g.deck, 'stackback b2')}${backHtml(g.deck, 'stackback b3')}</div>` : '');
 }
@@ -790,14 +791,32 @@ function renderMe(v, g) {
   else if (g.phase === 'deal') card = hold('Dealing…', `${g.dealt} cards each`);
   else if (g.phase === 'reveal' && mineIdx !== undefined && mineIdx !== null) card = `<div class="mycard dim-ok">${cardHtml(g.deck, mineIdx, { size: 'lg', stat: g.last.stat })}</div>`;
   else if (mineIdx !== null && mineIdx !== undefined) {
-    card = `<div class="mycard ${canPick ? 'yours' : ''}">${cardHtml(g.deck, mineIdx, { size: 'lg', pick: canPick, ulta: armed })}</div>`;
+    // Your hand: the rest of your pile face down behind the card, held by two thumbs.
+    const behind = Math.min(3, Math.max(0, (g.counts[v.you] || 1) - 1));
+    const stack = Array.from({ length: behind }, (_, k) => `<i style="--k:${behind - k}"></i>`).join('');
+    card = `<div class="hand th-${themeOf(g.deck)}"><div class="handstack">${stack}</div>
+      <div class="mycard ${canPick ? 'yours' : ''}">${cardHtml(g.deck, mineIdx, { size: 'lg', pick: canPick, ulta: armed })}</div>
+      <i class="thumb l" aria-hidden="true"></i><i class="thumb r" aria-hidden="true"></i></div>`;
   }
   else card = hold('Waiting…', '');
   setHtml('meCard', card);
-  if (canPick && !S.meAnim?.startsWith(g.gid + ':' + g.round + ':')) {
-    S.meAnim = g.gid + ':' + g.round + ':';
-    const c = $app.querySelector('.mycard .card');
-    if (c && !reduced()) c.animate([{ transform: 'translateY(30px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+  // A new round: the top card of your pile turns over. Only transforms and opacity, so it stays smooth.
+  const flipKey = g.gid + ':' + g.round;
+  if (g.phase === 'pick' && mineIdx !== null && mineIdx !== undefined && S.meAnim !== flipKey) {
+    S.meAnim = flipKey;
+    const box = $app.querySelector('#meCard .hand');
+    const c = box?.querySelector('.mycard .card');
+    if (c && !reduced()) {
+      const back = document.createElement('div');
+      back.className = 'flipback';
+      back.innerHTML = backHtml(g.deck, 'big');
+      box.querySelector('.mycard').appendChild(back);
+      back.animate([{ transform: 'perspective(900px) translateY(10px) rotateY(0deg)' }, { transform: 'perspective(900px) translateY(4px) rotateY(90deg)' }],
+        { duration: 210, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'forwards' }).onfinish = () => back.remove();
+      c.animate([{ transform: 'perspective(900px) translateY(4px) rotateY(-90deg)' }, { transform: 'perspective(900px) rotateY(0deg)' }],
+        { duration: 260, delay: 210, easing: 'cubic-bezier(.2,.8,.3,1.15)', fill: 'backwards' });
+      sfx.flip(1);
+    }
   }
 }
 
