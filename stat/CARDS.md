@@ -25,7 +25,7 @@ If the database can't be reached, the game plays with the base list.
 | `name` | `Shani` |
 | `icon` | `🪐` |
 | `tier` | `Tamra` |
-| `stats` | `40, 6500, 2, 8, 2000000` |
+| `stats` | `40, 6500, 5, 2, 8, 2000000` |
 | `source` | `Puranas` |
 | `line` | `Son of Surya, lord of the planet Saturn` |
 
@@ -34,7 +34,7 @@ If the database can't be reached, the game plays with the base list.
 The same entry as JSON, for reference:
 
 ```json
-"shani": { "name": "Shani", "icon": "🪐", "tier": "Tamra", "stats": "40, 6500, 2, 8, 2000000", "source": "Puranas", "line": "Son of Surya, lord of the planet Saturn" }
+"shani": { "name": "Shani", "icon": "🪐", "tier": "Tamra", "stats": "40, 6500, 5, 2, 8, 2000000", "source": "Puranas", "line": "Son of Surya, lord of the planet Saturn" }
 ```
 
 ## Fields
@@ -44,10 +44,11 @@ The same entry as JSON, for reference:
 | `name` | The card's name. It must not already be in that deck. |
 | `icon` | One emoji. |
 | `tier` | One of the deck's tiers. Heroes: `S class`, `A class`, `B class`, `C class`, `D class`. Mythology: `Vajra`, `Swarna`, `Rajat`, `Tamra`, `Loha`. Film Stars: `Legendary`, `Rare`, `Gold`, `Silver`, `Bronze`. |
-| `stats` | Five numbers in the deck's stat order, as text with commas (or a list). Heroes: Rank (1 is the strongest; lowest wins), Power (100 to 9,999), Speed in km/h, Brains (1 to 10), Weight in kg (lightest wins). Mythology: Rank (lowest wins), Shakti (100 to 9,999), Astras (named divine weapons), Wisdom (1 to 10), Age in years by the stories' reckoning. Film Stars: years active, feature films, biggest film's worldwide box office in crore, acting awards, languages. |
+| `stats` | The numbers in the deck's stat order, as text with commas (or a list). Heroes (six): Rank (1 is the strongest; lowest wins), Power (100 to 9,999), Damage in tonnes per hit, Speed in km/h, Brains (1 to 10), Weight in kg (lightest wins). Mythology (six): Rank (lowest wins), Shakti (100 to 9,999), Victories (famous battles won), Astras (named divine weapons), Wisdom (1 to 10), Age in years by the stories' reckoning. Film Stars (five): years active, feature films, biggest film's worldwide box office in crore, acting awards, languages. |
 | `source` | Heroes: the publisher. Mythology: the text, such as `Ramayana`. |
 | `line` | Mythology: a short line on what the texts tell. Film Stars: the biggest film. |
 | `industry`, `check` | Film Stars only: the film industry, and `checked`, `headline` or `draft`. |
+| `special` | Heroes: the card's Special move, like `Thunder Clap`. |
 | `giantKiller` | `true` makes the card a Giant Killer: it beats any top-tier card on the table, whatever stat is called. Keep it to one low card per deck. |
 
 ## Change or hide a bundled card
@@ -62,4 +63,4 @@ stat it is great at, so even a bottom card can win. For a god or avatar, pick th
 least. In Heroes and Mythology, Rank decides the tier: ranks 1 to 4 are the top tier (the super cards), 5 to 12
 the next, 13 to 27, 28 to 47, and 48 and up the bottom. A new card's Rank can share a number with a bundled one. The tests in `tests/stat.test.mjs`
 check this for the base list; cards added in the database aren't checked, so keep to the same idea.
-A broken entry (no name, an unknown tier, or not five numbers) is skipped, and the rest still load.
+A broken entry (no name, an unknown tier, or the wrong number of stats) is skipped, and the rest still load.
