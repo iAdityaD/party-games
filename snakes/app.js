@@ -345,13 +345,13 @@ const roomHandlers = {
     S.mode = 'host';
     S.hs = state;
     S.hs.hostId = S.myId;
-    if (!o?.resumed) toast('The host left, so you are the host now.', 3500);
+    if (!o?.resumed) toast('You are the host now.', 3500);
     changed();
   },
   onDemote: () => {
     S.mode = 'client';
     S.hs = null;
-    toast('Another player took over hosting while you were away. You are back in as a player.', 4000);
+    toast('Another player is hosting now. You are still in the game as a player.', 4000);
   },
   onFresh: (code) => { S.mode = 'host'; S.hs = freshHostState(code); },
   onRole: () => renderStatus(),

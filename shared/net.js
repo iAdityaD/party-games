@@ -65,6 +65,7 @@ export class Room {
         view: (v) => this._onView(v),
         status: (st) => this._onStatus(st),
         gone: () => this.go(partyUrl(this.code)),
+        beforeHandoff: () => { this._sent.clear(); this._lastState = null; this.broadcast(); },
       },
     });
   }

@@ -165,7 +165,7 @@ function drawLobby() {
       <span class="tag">${uid === meta.host ? '🏠' : ''}${champ && champ.names.includes(m.name) ? '👑' : ''}${m.online ? '' : ' away'}</span>
       ${isHost && uid !== L.uid && m.online ? `<button class="btn tiny mkhost" data-act="mkhost" data-uid="${esc(uid)}" aria-label="Make ${esc(m.name)} the host">🏠 Make host</button>` : ''}
       ${isHost && uid !== L.uid ? `<button class="kick" data-act="kick" data-uid="${esc(uid)}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</li>`).join('')}</ul>
-    ${isHost && people.length > 1 ? '<p class="muted small">If you leave or lose connection, the next player becomes host on their own after about 15 seconds.</p>' : ''}`);
+    ${isHost && people.length > 1 ? `<p class="muted small">If you leave or lose connection, the next player becomes host on their own after about 15 seconds.${L.owner() === L.uid ? ' When you come back, you get hosting back.' : ''}</p>` : ''}`);
 
   const wait = waitingFor() === `${S.code}:${meta.round}` && meta.game !== 'lobby';
   if (S.expired) {
@@ -211,7 +211,7 @@ function newLink() {
       },
       results: (list) => { S.results = list; render(); },
       role: (role, old) => {
-        if (role === 'host' && old === 'client') toast('You are the host now.', 4000);
+        if (role === 'host' && old === 'client') toast(S.link?.owner() === S.link?.uid ? 'Welcome back! You are the host again.' : 'You are the host now.', 4000);
         else if (role === 'client' && old === 'host') toast(S.handing ? `${S.members[S.meta?.host]?.name || 'They'} is the host now.` : 'Someone else is hosting now.', 4000);
         else if (role === old && role === 'client') toast(`${S.members[S.meta?.host]?.name || 'Someone'} is the host now.`, 3500);
         S.handing = false;

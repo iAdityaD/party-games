@@ -97,12 +97,12 @@ function wireRoom(r) {
   r.on('leave', (p) => game && game.onLeave(p));
   r.on('promoted', () => {
     becomeHost(view ? HostGame.fromView(view, hostOpts()) : null);
-    toast('The host left, so you are the host now.', 4000);
+    toast('You are the host now.', 4000);
   });
   r.on('demoted', () => {
     if (game) game.stop();
     game = null; mode = 'client';
-    toast('Someone else took over hosting while you were away. You are back in as a player.', 4500);
+    toast('Another player is hosting now. You are still in the game as a player.', 4500);
   });
 }
 
