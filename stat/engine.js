@@ -1,7 +1,7 @@
 // Stat Attack: the rules, as plain functions over a game object (no DOM, no network).
 // The host runs these. Times and randomness are passed in so the rules can be tested.
 
-import { DECKS, cardsRev, deckSig } from './decks.js';
+import { DECKS, cardsRev, deckSig, isLow } from './decks.js';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
@@ -33,15 +33,19 @@ export function shuffle(a, rint = fairInt) {
 
 // ---------- deck maths ----------
 const pctCache = {};
-/** For each card and stat: the share of the other cards in the deck that this value beats (ties count half). */
+/**
+ * For each card and stat: the share of the other cards in the deck that this value beats (ties count half).
+ * On a stat where the lowest number wins (like Rank), a smaller number beats a bigger one.
+ */
 export function percentiles(deck) {
   if (pctCache[deck]?.rev === cardsRev()) return pctCache[deck].data;
   const cards = DECKS[deck].cards;
   const n = cards.length;
   const out = cards.map((c) => c.s.map((v, s) => {
+    const low = isLow(deck, s);
     let beat = 0;
-    for (const o of cards) { if (o === c) continue; if (o.s[s] < v) beat += 1; else if (o.s[s] === v) beat += 0.5; }
-    return beat / (n - 1);
+    for (const o of cards) { if (o === c) continue; if (low ? o.s[s] > v : o.s[s] < v) beat += 1; else if (o.s[s] === v) beat += 0.5; }
+    return beat / Math.max(1, n - 1);
   }));
   pctCache[deck] = { rev: cardsRev(), data: out };
   return out;
@@ -84,6 +88,7 @@ export function poolByTier(deck) {
 }
 
 const tierOf = (g, idx) => DECKS[g.deck].cards[idx].r;
+const killerOf = (g, idx) => !!DECKS[g.deck].cards[idx].gk;
 const valueOf = (g, idx, stat) => DECKS[g.deck].cards[idx].s[stat];
 
 // ---------- game ----------
@@ -142,6 +147,7 @@ export function newGame(seats, settings, now, { rint = fairInt } = {}) {
     log: [],        // short history: {round, stat, winner, n}
     result: null,
     level: LEVELS.includes(settings.level) ? settings.level : DEFAULTS.level,
+    ulta: {},       // id -> the round that player used their one Ulta in
   };
 }
 
@@ -162,14 +168,23 @@ function nextActive(g, from) {
   return from;
 }
 
-/** Compare the revealed cards on one stat and move the cards. */
-export function resolve(g, stat, now) {
+/**
+ * Compare the revealed cards on one stat and move the cards.
+ * The highest number wins, or the lowest on a stat like Rank. An Ulta call flips that for this round.
+ * A Giant Killer card beats any top-tier card on the table, whatever the stat.
+ */
+export function resolve(g, stat, now, { ulta = false } = {}) {
   const ids = Object.keys(g.top).filter((id) => g.stacks[id].includes(g.top[id]));
   const vals = Object.fromEntries(ids.map((id) => [id, valueOf(g, g.top[id], stat)]));
-  const max = Math.max(...ids.map((id) => vals[id]));
-  const leaders = ids.filter((id) => vals[id] === max);
+  const low = isLow(g.deck, stat) !== !!ulta;
+  const best = (low ? Math.min : Math.max)(...ids.map((id) => vals[id]));
+  const leaders = ids.filter((id) => vals[id] === best);
   let winner = leaders.length === 1 ? leaders[0] : null;
   let legend = false;
+  let giant = null;
+  const killers = ids.filter((id) => killerOf(g, g.top[id]));
+  const felled = ids.filter((id) => tierOf(g, g.top[id]) === 0 && !killers.includes(id));
+  if (killers.length === 1 && felled.length) { winner = killers[0]; giant = felled; }
   if (!winner) {
     const tops = leaders.filter((id) => tierOf(g, g.top[id]) === 0);
     if (tops.length === 1) { winner = tops[0]; legend = true; } // a top-tier card wins any tie it is part of
@@ -177,7 +192,7 @@ export function resolve(g, stat, now) {
   const revealed = Object.fromEntries(ids.map((id) => [id, g.top[id]]));
   for (const id of ids) { const st = g.stacks[id]; st.splice(st.indexOf(g.top[id]), 1); }
   const cards = ids.map((id) => g.top[id]);
-  const res = { round: g.round, stat, chooser: g.chooser, cards: revealed, vals, winner, tie: !winner, leaders, legend, gained: [], bonus: [], outNow: [] };
+  const res = { round: g.round, stat, chooser: g.chooser, cards: revealed, vals, winner, tie: !winner, leaders, legend, low, ulta: !!ulta, giant, gained: [], bonus: [], outNow: [] };
   if (winner) {
     res.gained = cards;
     res.bonus = g.mid.slice();
@@ -200,7 +215,7 @@ export function resolve(g, stat, now) {
   g.chooser = nextActive(g, res.chooser);
   res.next = g.chooser;
   g.last = res;
-  g.log.push({ round: g.round, stat, winner: res.winner, n: res.gained.length + res.bonus.length });
+  g.log.push({ round: g.round, stat, winner: res.winner, n: res.gained.length + res.bonus.length, ulta: res.ulta ? res.chooser : null, giant: !!giant });
   if (g.log.length > 60) g.log.shift();
   g.stat = stat;
   g.phase = 'reveal'; g.phaseAt = now; g.dur = T.reveal; g.ends = now + T.reveal;
@@ -222,7 +237,13 @@ export function act(g, cid, a, ctx = {}) {
     if (a.round !== undefined && a.round !== g.round) return 'Too late';
     const s = Number(a.stat);
     if (!Number.isInteger(s) || s < 0 || s >= DECKS[g.deck].stats.length) return 'Pick a stat';
-    resolve(g, s, now);
+    const ulta = a.ulta === true;
+    if (ulta) {
+      g.ulta = g.ulta || {};
+      if (g.ulta[cid]) return 'Your Ulta is used up';
+      g.ulta[cid] = g.round;
+    }
+    resolve(g, s, now, { ulta });
     return '';
   }
   return 'Unknown action';
@@ -277,5 +298,9 @@ export function highlights(g) {
   if (big) out.push({ icon: '🏆', name: 'Biggest haul', id: big.winner, why: `${big.n} cards in round ${big.round}` });
   const wins = g.players.map((p) => [p.id, g.wins[p.id]]).sort((a, b) => b[1] - a[1]);
   if (wins[0] && wins[0][1]) out.push({ icon: '⚔️', name: 'Most rounds won', id: wins[0][0], why: `${wins[0][1]} rounds` });
+  const gk = g.log.filter((l) => l.giant && l.winner);
+  if (gk.length) out.push({ icon: '🗡️', name: 'Giant Killer', id: gk[0].winner, why: `toppled a top card in round ${gk[0].round}` });
+  const ul = g.log.filter((l) => l.ulta && l.winner === l.ulta).sort((a, b) => b.n - a.n)[0];
+  if (ul) out.push({ icon: '🔄', name: 'Best Ulta', id: ul.winner, why: `${ul.n} cards in round ${ul.round}` });
   return out;
 }
