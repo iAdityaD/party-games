@@ -410,3 +410,32 @@ body[data-screen="game"] header.bar { padding-top: max(6px, env(safe-area-inset-
 .burst.shout { font-family: "Bungee", var(--font); font-size: 18px; color: #121212; padding: 10px 12px; background: #ffd21f; border-radius: 10px; white-space: nowrap;
   width: auto; height: auto; text-shadow: 2px 2px 0 #e8262c; clip-path: none; box-shadow: 0 4px 14px #000a; }
 .burst.shout.bu-marquee { position: absolute; inset: auto; left: 50%; top: 40%; mix-blend-mode: normal; }
+
+/* ---------- game screen, version 2: a row of players, an arena for the reveal, and your card ---------- */
+.screen.game.g2 { grid-template-rows: 34px 58px minmax(120px, 1fr) 40px minmax(0, 1.9fr); gap: 6px; }
+.g2 .players { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 10px 2px 0; }
+.g2 .players .tseat { position: relative; left: auto; top: auto; translate: none; width: 54px; height: 48px; flex: 0 0 auto; }
+.g2 .players .tseat.me .snm { background: color-mix(in srgb, var(--accent2) 25%, #000a); }
+.g2 .tmid { position: relative; right: auto; top: auto; margin-left: auto; width: 44px; height: 48px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; }
+.g2 .tmid small { font-size: 9px; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: .05em; margin-top: 2px; }
+.g2 .midbox { position: relative; width: 22px; height: 34px; transform: none; }
+.g2 .midbox .pile { transform: scale(.5); transform-origin: 0 0; }
+.g2 .midbox .pile .ct { transform: scale(1.7); transform-origin: 100% 0; }
+.g2 .arena { position: relative; border-radius: 16px; background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--accent2) 10%, #0000), #0003 70%); border: 1px solid var(--line); }
+.g2 .tcenter { inset: 0; }
+.g2 .shown { gap: 10px; }
+.g2 .rv { width: var(--mw, 90px); }
+/* The card in your hand: no hint tags, like a real card. */
+.g2 .mycard .card .tg { display: none; }
+.arenamsg { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 0 14px; animation: rise .3s ease both; }
+.arenamsg b { color: var(--accent2); }
+.arenamsg > b { font-family: var(--display); font-weight: 400; font-size: 30px; line-height: 1; }
+.arenamsg > span { font-size: 15px; }
+.arenamsg small { color: var(--muted); font-size: 12px; }
+.arenamsg .av { width: 40px; height: 40px; font-size: 17px; }
+.g2 .shown { flex-wrap: wrap; row-gap: 14px; max-width: 100%; padding: 0 6px; }
+.arenamsg .ultabtn { position: static; margin-top: 4px; font-size: 12px; padding: 7px 12px; }
+.g2 .card.lg .art { height: 25%; }
+.g2 .card.lg .feat { font-weight: 700; }
+.g2 .players .tseat { flex: 1 1 0; min-width: 38px; max-width: 56px; width: auto; }
+.g2 .players .tseat .snm { font-size: 10px; }
