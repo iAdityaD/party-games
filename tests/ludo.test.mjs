@@ -183,3 +183,35 @@ console.log('ludo rules ok');
   assert.equal(makeGeom(g, null).phi, 0);
   console.log('ludo colors and board turn ok');
 }
+
+// Portals sit on the corner square beside the keep where the path turns into the next arm.
+{
+  for (const n of [2, 4, 5, 6, 8]) {
+    const g = E.newGame(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { portals: true });
+    const L = E.trackLen(g.K);
+    g.players.forEach((p, pi) => {
+      const abs = E.absOf(g, pi, E.PORTAL_IN);
+      assert.equal(abs % 13, 0, 'portal on the first square of an arm');
+      assert.equal(Math.floor(abs / 13), (p.arm + 1) % g.K, 'on the arm after your own');
+      assert.ok(!E.isSafeAbs(g.K, abs), 'portal is not a safe square');
+      const out = E.absOf(g, pi, E.portalOut(g.K));
+      assert.ok(!E.isSafeAbs(g.K, out) && out % 13 !== 0, 'exit is a plain square');
+      assert.ok(E.portalOut(g.K) < L - 8, 'exit before the home stretch');
+    });
+  }
+}
+
+// Space theme draws the same board parts.
+{
+  const B = await import('../ludo/board.js');
+  const g = E.newGame([1, 2, 3, 4].map((i) => ({ id: 'p' + i, name: 'P' + i })), { portals: true });
+  const G = B.makeGeom(g, 0);
+  const sp = B.boardSvg(g, G, 0, 'space'), ca = B.boardSvg(g, G, 0);
+  const count = (s, re) => (s.match(re) || []).length;
+  assert.equal(count(sp, /class="sq/g), count(ca, /class="sq/g), 'same number of squares');
+  assert.equal(count(sp, /class="portal wormhole"/g), 4);
+  assert.equal(count(sp, /class="base planet/g), 4);
+  assert.ok(B.knightSvg('#ff0000', 'space').includes('class="kn-arm"'), 'space knight keeps the sword arm for animations');
+  assert.deepEqual(B.THEMES, ['castle', 'space']);
+  console.log('ludo portals and space theme ok');
+}

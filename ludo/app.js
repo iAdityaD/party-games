@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { S as SQ, makeGeom, boardSvg, knightSvg, KNIGHT_SCALE, shade } from './board.js';
+import { S as SQ, makeGeom, boardSvg, knightSvg, KNIGHT_SCALE, shade, THEMES } from './board.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
@@ -11,6 +11,7 @@ const NAME_KEY = 'pg_name';
 const PASS_KEY = 'pg_pass_names';
 const PASS_COLORS_KEY = 'pg_ludo_pass_colors';
 const COLOR_KEY = 'pg_ludo_color';
+const THEME_KEY = 'pg_ludo_theme';
 const BOT_NAMES = ['Percy', 'Gwen', 'Lance', 'Mira', 'Bors', 'Elaine', 'Rowan', 'Isolde', 'Kay', 'Tristan'];
 const RULES_HTML = `<ul>
   <li>Each player has a squad of knights waiting in their castle. Get all of them to the keep in the middle to win.</li>
@@ -22,7 +23,7 @@ const RULES_HTML = `<ul>
   <li>You roll again after a <b>6</b>, after defeating a knight, and when a knight reaches the keep. Three 6s in a row and your turn ends.</li>
   <li>Tap <b>🤖 Auto</b> under the die to let a bot play your turns. Tap it again to take back control from where the game is.</li>
   <li>You have <b>20 seconds</b> to roll and 20 to move. If time runs out, the game rolls or moves for you. When only one move is possible, it's made for you.</li>
-  <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path. Land on it <b>exactly</b> and your knight teleports to the matching marked square about a third of a lap ahead. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
+  <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path, on the corner square right beside the keep where the path turns into the next arm. Land on it <b>exactly</b> and your knight teleports to the matching marked square about a third of a lap ahead. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
   <li>The board grows with the number of players: 4 paths for up to 4 players, 6 for 5–6, and 8 for 7–8.</li>
 </ul>`;
 
@@ -61,7 +62,9 @@ const S = {
   passYou: null,
   passColors: loadPassColors(),
   myColor: loadMyColor(),
+  theme: THEMES.includes(localStorage.getItem(THEME_KEY)) ? localStorage.getItem(THEME_KEY) : 'castle',
 };
+document.documentElement.dataset.lktheme = S.theme;
 
 // ---------- utilities ----------
 function toast(text, ms = 2200) {
@@ -77,7 +80,35 @@ function setUrlRoom(code) {
   history.replaceState(null, '', u);
 }
 const colorOf = (ci) => E.COLORS[ci % E.COLORS.length];
-const miniKnight = (ci, size = 30) => `<svg class="mk" viewBox="0 -2 40 42" width="${size}" height="${size}" aria-hidden="true">${knightSvg(colorOf(ci))}</svg>`;
+const miniKnight = (ci, size = 30) => `<svg class="mk" viewBox="0 -2 40 42" width="${size}" height="${size}" aria-hidden="true">${knightSvg(colorOf(ci), S.theme)}</svg>`;
+const space = () => S.theme === 'space';
+/** Words for the event pop-ups, in the board theme. */
+const say = (castle, spaceWord) => (space() ? spaceWord : castle);
+
+// ---------- board theme (each device picks its own) ----------
+const THEME_LABEL = { castle: '🏰 Castle', space: '🚀 Space' };
+function themeChips() {
+  return `<div class="optblock"><div class="optlab"><b>Board theme</b><span class="muted">Only changes how the game looks on this device</span></div><div class="chips">${THEMES.map((t) => `<button class="chipbtn wide ${t === S.theme ? 'on' : ''}" data-act="theme" data-v="${t}">${THEME_LABEL[t]}</button>`).join('')}</div></div>`;
+}
+function setTheme(t) {
+  if (!THEMES.includes(t) || t === S.theme) return;
+  S.theme = t;
+  localStorage.setItem(THEME_KEY, t);
+  document.documentElement.dataset.lktheme = t;
+  // Redraw the board once running animations finish, so pieces don't jump mid-move.
+  if (S.board) { S.skip = true; S.q.then(() => { S.board = null; render(); }); } else render();
+}
+/** Twinkling stars, a slow-turning sky and shooting stars, all moved on the GPU (transform/opacity). */
+function skyHtml() {
+  let x = 12345;
+  const r = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+  let stars = '';
+  for (let i = 0; i < 70; i++) {
+    const sz = r() < 0.15 ? 3 : r() < 0.5 ? 2 : 1.4;
+    stars += `<i style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 100).toFixed(1)}%;width:${sz}px;height:${sz}px;--d:${(2 + r() * 4).toFixed(1)}s;--dl:${(-r() * 6).toFixed(1)}s"></i>`;
+  }
+  return `<div class="nebula"></div><div class="stars">${stars}</div><i class="shoot" style="--dl:-2s;top:18%"></i><i class="shoot" style="--dl:-7.5s;top:58%"></i>`;
+}
 
 // ---------- host-side state ----------
 function freshHostState(code) {
@@ -526,6 +557,7 @@ function header(extra = '') {
     <span id="status"></span>
     ${extra}
     ${(S.mode === 'host' || S.mode === 'solo') && S.view?.phase !== 'lobby' && S.view?.game ? `<button class="btn small ghost" data-act="animToggle" id="animbtn" aria-label="Animations on or off" title="Animations ${S.view.game.fast ? 'off' : 'on'}">${S.view.game.fast ? '⚡' : '✨'}</button>` : ''}
+    ${S.view?.game && S.view.phase !== 'lobby' ? `<button class="btn small ghost" data-act="theme" data-v="${space() ? 'castle' : 'space'}" id="themebtn" aria-label="Switch to the ${space() ? 'castle' : 'space'} board" title="${space() ? 'Castle' : 'Space'} board">${space() ? '🏰' : '🚀'}</button>` : ''}
     <button class="btn small ghost" data-act="mute" aria-label="Sound on or off" id="mutebtn">${muted ? '🔇' : '🔊'}</button>
     <button class="btn small helpbtn" data-act="rules" aria-label="How to play">?</button>
   </header>`;
@@ -559,6 +591,7 @@ function menuHtml() {
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
     </div>
+    <div class="panel col">${themeChips()}</div>
     ${code ? `<div class="panel col"><h3 style="margin:0">You're invited to party <span style="letter-spacing:.12em">${esc(code)}</span></h3>
       <button class="btn primary" data-act="joinInvite" data-code="${esc(code)}" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Joining…' : 'Join game'}</button>
       ${S.joinError ? `<p class="muted" style="margin:0">${esc(S.joinError)}</p>` : ''}</div>` : ''}
@@ -623,6 +656,7 @@ function lobbyHtml(v) {
   return `<div class="screen lobby">
     <div class="panel col">
       ${picker}
+      ${themeChips()}
       ${isHost ? stepper('total', total, Math.max(2, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? `Open seats wait for friends to join` : 'A friend who joins takes a bot\'s seat') : `<h3 style="margin:0">Players (${n}/${total})</h3>`}
       <div class="col" style="gap:8px">${seats}</div>
@@ -659,7 +693,7 @@ function renderGame(v) {
     const G = makeGeom(g, viewIdx >= 0 ? g.players[viewIdx].arm : null);
     $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + `<div class="screen game">
       <div class="players" id="hudPlayers"></div>
-      <div class="boardwrap" id="boardwrap">${boardSvg(g, G, myIdx)}<div class="lay" id="lkUnder"></div><div class="lay" id="lkPieces"></div><div class="lay" id="lkFx"></div></div>
+      <div class="boardwrap ${space() ? 'space' : ''}" id="boardwrap"><div class="lay sky" id="lkSky">${space() ? skyHtml() : ''}</div>${boardSvg(g, G, myIdx, S.theme)}<div class="lay" id="lkUnder"></div><div class="lay" id="lkPieces"></div><div class="lay" id="lkFx"></div></div>
       <div class="tray" id="tray">
         <span class="trayk" id="trayk"></span>
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
@@ -748,7 +782,7 @@ function buildPieces(g, G, myIdx) {
   let h = '';
   g.players.forEach((p, pi) => {
     for (let j = 0; j < g.pc; j++) {
-      h += `<div class="pc" data-pi="${pi}" data-j="${j}"><i class="ring"></i><div class="pin"><svg viewBox="0 0 40 40" aria-hidden="true">${knightSvg(colorOf(p.color))}</svg></div></div>`;
+      h += `<div class="pc" data-pi="${pi}" data-j="${j}"><i class="ring"></i><div class="pin"><svg viewBox="0 0 40 40" aria-hidden="true">${knightSvg(colorOf(p.color), S.theme)}</svg></div></div>`;
     }
   });
   layer.innerHTML = h;
@@ -795,6 +829,25 @@ function measureBoard() {
     Object.assign(el.style, { left: px(c.x) - r + 'px', top: py(c.y) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px', borderColor: colorOf(p.color) });
     under.prepend(el);
   });
+  // space board: moons orbiting each player's planet and a turning disk around the black hole
+  under.querySelectorAll('.orbit, .accrete').forEach((e) => e.remove());
+  if (space()) {
+    b.g.players.forEach((p, pi) => {
+      const c = b.G.baseCenter(p.arm);
+      const r = b.G.rb * 1.22 * b.k;
+      const el = document.createElement('i');
+      el.className = 'orbit';
+      Object.assign(el.style, { left: px(c.x) - r + 'px', top: py(c.y) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' });
+      el.style.setProperty('--d', 9 + (pi % 3) * 3 + 's');
+      el.innerHTML = `<b style="background:${colorOf(p.color)}"></b>`;
+      under.prepend(el);
+    });
+    const r = b.G.r0 * (b.G.K === 4 ? 0.36 : 0.38) * b.k;
+    const d = document.createElement('i');
+    d.className = 'accrete';
+    Object.assign(d.style, { left: px(0) - r + 'px', top: py(0) - r + 'px', width: 2 * r + 'px', height: 2 * r + 'px' });
+    under.prepend(d);
+  }
   b.st.forEach((arr, pi) => arr.forEach((_, j) => draw(pi, j)));
   updateHighlights();
 }
@@ -1014,6 +1067,11 @@ async function hop(pi, j, to, { lift = SQ * 0.55, ms = E.STEP_MS - 20, face = tr
   if (face && Math.abs(to.x - x0) > 0.5) s.flip = to.x > x0 ? 1 : -1;
   const c0 = s.sc, c1 = to.sc ?? 1;
   bringToFront(pi, j);
+  if (space() && fxOn()) {
+    // a puff of rocket exhaust where the knight lifts off
+    const p = fx('puff', x0, y0 - SQ * 0.05, SQ * 0.9, SQ * 0.9);
+    play(p, [{ transform: 'scale(.3)', opacity: 0.9 }, { transform: 'scale(1.25) translateY(10%)', opacity: 0 }], 420);
+  }
   await tween(ms, (e) => {
     s.x = x0 + (to.x - x0) * e;
     s.y = y0 + (to.y - y0) * e;
@@ -1140,7 +1198,7 @@ async function animRevive(pi, j, color) {
     ringPulse(s.x, s.y, '#fff3b0', SQ * 1.2, 700);
   }
   sfx.revive();
-  floatText(s.x, s.y - SQ * 1.4, 'ARISE!', '#fff3b0', SQ * 0.8);
+  floatText(s.x, s.y - SQ * 1.4, say('ARISE!', 'LIFT OFF!'), space() ? '#9ff3ff' : '#fff3b0', SQ * 0.8);
   // sink, then rise up bigger with a sparkle
   await tween(180, (e) => { s.sy = 1 - e * 0.45; s.sc = 1 - e * 0.2; draw(pi, j); });
   sparks(s.x, s.y - SQ * 0.6, ['#fff3b0', '#fff', color], 12, SQ * 1.1);
@@ -1192,7 +1250,7 @@ async function animDuel(ev, color) {
   sfx.slain();
   sparks(vx, target.y - SQ * 0.7, ['#fff', '#ff6b6b', '#ffd75a'], 20, SQ * 1.7);
   shake();
-  floatText(target.x, target.y - SQ * 1.8, 'DEFEATED!', color, SQ * 0.9);
+  floatText(target.x, target.y - SQ * 1.8, say('DEFEATED!', 'ZAPPED!'), color, SQ * 0.9);
   // victims flash, topple and fade, a spirit rises
   await tween(520, (e) => {
     for (const v of victims) {
@@ -1247,7 +1305,7 @@ async function animGuard(ev, color) {
     for (const d of guards) { d.s.x = d.x0 + (d.tx - d.x0) * e; d.s.y = d.y0 + (d.ty - d.y0) * e; d.s.flip = -d.side; d.s.sc = d.s.sc + (Z - d.s.sc) * e; draw(d.pi, d.j); }
     draw(pi, j);
   });
-  floatText(target.x, target.y - SQ * 2.1, 'GUARDED!', gColor, SQ * 0.75);
+  floatText(target.x, target.y - SQ * 2.1, say('GUARDED!', 'FORCE FIELD!'), gColor, SQ * 0.75);
   // the attacker swings left and right, the guards block
   for (let k = 0; k < 2; k++) {
     const dir = k ? 1 : -1;
@@ -1267,7 +1325,7 @@ async function animGuard(ev, color) {
   sparks(target.x - gapX * 0.45, target.y - SQ * 0.9, ['#fff', '#ff6b6b', gColor], 12, SQ * 1.4);
   sparks(target.x + gapX * 0.45, target.y - SQ * 0.9, ['#fff', '#ff6b6b', gColor], 12, SQ * 1.4);
   shake();
-  floatText(target.x, target.y - SQ * 1.8, 'DEFEATED!', gColor, SQ * 0.9);
+  floatText(target.x, target.y - SQ * 1.8, say('DEFEATED!', 'ZAPPED!'), gColor, SQ * 0.9);
   // the attacker flashes, spins down and fades, a spirit rises
   await tween(520, (e) => {
     a.bright = e < 0.3 ? 1 + 2 * Math.sin((e / 0.3) * Math.PI) : 1 - (e - 0.3) * 0.6;
@@ -1311,7 +1369,7 @@ async function animHome(pi, j, color) {
     play(glow, [{ transform: 'scale(.27)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }], 1200);
     sparks(s.x, s.y - SQ * 0.6, ['#ffd75a', '#fff', color], 18, SQ * 2);
   }
-  floatText(s.x, s.y - SQ * 1.6, 'HOME!', '#ffd75a', SQ * 1.1);
+  floatText(s.x, s.y - SQ * 1.6, say('HOME!', 'DOCKED!'), '#ffd75a', SQ * 1.1);
   // victory jumps with sword raised
   for (let k = 0; k < 2; k++) {
     await tween(300, (e) => { s.lift = Math.sin(Math.PI * e) * SQ * 0.8; s.arm = 12 - 40 * Math.sin(Math.PI * e); s.flip = k ? -1 : 1; draw(pi, j); });
@@ -1420,6 +1478,7 @@ document.addEventListener('click', async (e) => {
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
     case 'closeModal': S.modal = null; renderModal(); break;
     case 'rules': S.modal = 'rules'; renderModal(); break;
+    case 'theme': setTheme(t.dataset.v); break;
     case 'mute': setMuted(!muted); t.textContent = muted ? '🔇' : '🔊'; break;
     case 'addBot': act({ type: 'addBot' }); break;
     case 'autoplay': {

@@ -27,3 +27,60 @@ header.bar .title { font-family: var(--display); font-weight: 900; color: var(--
 .chipbtn.on { background: linear-gradient(180deg, #fff1b8, #e8c158 50%, #a5761b); color: #2a1c05; border-color: #fff1b8; box-shadow: 0 4px 0 #5c430c, 0 0 14px #e8c15866; }
 .tag.host { background: #e8c15822; color: var(--gold); }
 .qr { border: 3px solid var(--gold); }
+
+/* ---------- Space theme (picked per device: html[data-lktheme="space"]) ---------- */
+html[data-lktheme="space"] { --display: "Bungee", system-ui, sans-serif; --bg: #070a1c; --bg2: #10163a; --panel: #121a44; --line: #2c3a7a; --ink: #eaf2ff; --muted: #a9b6e6; --accent: #7c5cff; --accent2: #3ee6ff; --gold: #8fe9ff; }
+html[data-lktheme="space"] body { background:
+  radial-gradient(1.5px 1.5px at 12% 18%, #fff 50%, transparent 51%) 0 0 / 220px 220px,
+  radial-gradient(1px 1px at 68% 42%, #cfe9ff 50%, transparent 51%) 0 0 / 160px 160px,
+  radial-gradient(1px 1px at 35% 78%, #fff 50%, transparent 51%) 0 0 / 130px 130px,
+  radial-gradient(700px 420px at 85% -5%, #7c5cff40, transparent 65%),
+  radial-gradient(600px 400px at 0% 100%, #00c2ff26, transparent 65%),
+  #060818; }
+html[data-lktheme="space"] header.bar .title { color: #8fe9ff; text-shadow: 0 0 12px #3ee6ff88, 0 2px 0 #000; letter-spacing: .02em; font-weight: 400; }
+html[data-lktheme="space"] .hero h1 { font-weight: 400; color: #eaf2ff; text-shadow: 0 0 18px #7c5cff99, 0 3px 0 #000; }
+html[data-lktheme="space"] .hero h1 b { background: linear-gradient(180deg, #e9fdff, #8fe9ff 45%, #7c5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html[data-lktheme="space"] .hero::before { background: radial-gradient(circle at 20px 17px, #ffd75a 0 3px, transparent 4px) 0 0 / 40px 34px repeat-x; filter: drop-shadow(0 0 6px #ffd75a); }
+html[data-lktheme="space"] .panel h3, html[data-lktheme="space"] .modal h3, html[data-lktheme="space"] .winner h2, html[data-lktheme="space"] details.rules summary, html[data-lktheme="space"] .code-big, html[data-lktheme="space"] .banner { font-weight: 400; }
+html[data-lktheme="space"] .panel h3 { color: #8fe9ff; }
+html[data-lktheme="space"] .panel { background: linear-gradient(180deg, #151d4b, #0c1233); border: 1.5px solid #3ee6ff66; border-radius: 16px; box-shadow: 0 0 0 1px #7c5cff33 inset, 0 0 24px #3ee6ff1f, 0 12px 26px #000b; }
+html[data-lktheme="space"] .btn { border-color: #2c3a7a; background: #141c48; border-radius: 12px; }
+html[data-lktheme="space"] .btn.primary { background: linear-gradient(180deg, #8a6bff, #4b2fd1); border: 1.5px solid #8fe9ff; box-shadow: inset 0 1px 0 #ffffff55, 0 5px 0 #1d0f6b, 0 0 16px #7c5cff66; font-weight: 400; }
+html[data-lktheme="space"] .btn.violet { background: linear-gradient(180deg, #8ff6ff, #16b8d9); color: #04202a; border: 1.5px solid #e9fdff; box-shadow: inset 0 1px 0 #fff8, 0 5px 0 #075468, 0 0 16px #3ee6ff66; font-weight: 400; }
+html[data-lktheme="space"] .field { background: #0a0f2a; border-color: #2c3a7a; }
+html[data-lktheme="space"] .field:focus { border-color: #8fe9ff; }
+html[data-lktheme="space"] .code-big { color: #8fe9ff; text-shadow: 0 0 12px #3ee6ff88; }
+html[data-lktheme="space"] .seat, html[data-lktheme="space"] .chipbtn { background: #0e1438; border-color: #2c3a7a; }
+html[data-lktheme="space"] .chipbtn.on { background: linear-gradient(180deg, #e9fdff, #8fe9ff 50%, #3a9fd9); color: #04202a; border-color: #e9fdff; box-shadow: 0 4px 0 #075468, 0 0 14px #3ee6ff88; }
+html[data-lktheme="space"] .tag.host { background: #3ee6ff22; color: #8fe9ff; }
+html[data-lktheme="space"] .qr { border-color: #8fe9ff; }
+html[data-lktheme="space"] .die3d .face { background: linear-gradient(145deg, #1f2a63, #0b1030); }
+html[data-lktheme="space"] .die3d .face i.on { background: #9ff3ff; box-shadow: 0 0 6px #3ee6ff; }
+html[data-lktheme="space"] .fx.beam { background: linear-gradient(to top, #9ff3fff2, #7c5cff00); }
+html[data-lktheme="space"] .fx.rays { background: repeating-conic-gradient(#9ff3ffcc 0 6deg, transparent 6deg 24deg); }
+html[data-lktheme="space"] .fx.glow { background: radial-gradient(circle, #e9fdff 0, #3ee6ff88 35%, transparent 70%); }
+html[data-lktheme="space"] .fx.flash { background: radial-gradient(circle, #fff 0 25%, #9ff3ffaa 45%, transparent 70%); }
+html[data-lktheme="space"] #lkUnder .portal-ring { border-style: solid; border-width: 1.5px; border-right-color: transparent; border-bottom-color: transparent; animation-duration: 1.4s; }
+
+/* the space board's sky: nebula, twinkling stars, a slowly turning star field, shooting stars */
+.boardwrap .sky { display: none; }
+.boardwrap.space .sky { display: block; border-radius: 50%; overflow: hidden; z-index: 0;
+  background: radial-gradient(circle at 50% 50%, #1b1450 0, #0a0c26 55%, #04050f 100%); box-shadow: 0 0 30px #3ee6ff22, 0 0 0 1px #7fe7ff33 inset; }
+.sky .nebula { position: absolute; inset: -15%; will-change: transform;
+  background: radial-gradient(38% 28% at 28% 30%, #ff5fb03a, transparent 70%), radial-gradient(34% 30% at 72% 66%, #3ee6ff30, transparent 70%), radial-gradient(30% 24% at 70% 24%, #7c5cff40, transparent 70%);
+  animation: nebdrift 38s ease-in-out infinite alternate; }
+.sky .stars { position: absolute; inset: -8%; will-change: transform; animation: skyspin 260s linear infinite; }
+.sky .stars i { position: absolute; border-radius: 50%; background: #fff; box-shadow: 0 0 4px #cfe9ff; will-change: opacity, transform; animation: twinkle var(--d, 3s) ease-in-out var(--dl, 0s) infinite; }
+.sky .shoot { position: absolute; left: -30%; width: 26%; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #fff 80%, #9ff3ff); opacity: 0; will-change: transform, opacity;
+  transform: rotate(16deg); animation: shoot 11s linear var(--dl, 0s) infinite; }
+@keyframes skyspin { to { transform: rotate(360deg); } }
+@keyframes nebdrift { from { transform: translate(-3%, -2%) scale(1); } to { transform: translate(3%, 2%) scale(1.08); } }
+@keyframes twinkle { 0%, 100% { opacity: .25; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.2); } }
+@keyframes shoot { 0% { opacity: 0; transform: rotate(16deg) translateX(0); } 2% { opacity: 1; } 9% { opacity: 0; transform: rotate(16deg) translateX(520%); } 100% { opacity: 0; transform: rotate(16deg) translateX(520%); } }
+#lkUnder .orbit { position: absolute; border-radius: 50%; border: 1px dashed #9ff3ff40; will-change: transform; animation: markspin var(--d, 10s) linear infinite; }
+#lkUnder .orbit b { position: absolute; left: 50%; top: -4px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; box-shadow: 0 0 6px #fff, inset -2px -2px 0 #0006; }
+#lkUnder .accrete { position: absolute; border-radius: 50%; will-change: transform; animation: markspin 5s linear infinite;
+  background: conic-gradient(from 0deg, #ff9d3c00, #ffcf8acc, #ff5fb000 30%, #7c5cff99 55%, #ff9d3c00 70%, #ffcf8a99 90%, #ff9d3c00);
+  -webkit-mask: radial-gradient(circle, transparent 48%, #000 52%, #000 66%, transparent 72%); mask: radial-gradient(circle, transparent 48%, #000 52%, #000 66%, transparent 72%); }
+.fx.puff { border-radius: 50%; background: radial-gradient(circle, #fff 0, #ffcf8a 25%, #ff7a3caa 45%, transparent 70%); }
+@media (prefers-reduced-motion: reduce) { .sky .nebula, .sky .stars, .sky .stars i, .sky .shoot, #lkUnder .orbit, #lkUnder .accrete { animation: none !important; } .sky .shoot { display: none; } }
