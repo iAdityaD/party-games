@@ -184,18 +184,22 @@ console.log('ludo rules ok');
   console.log('ludo colors and board turn ok');
 }
 
-// Portals sit on the corner square beside the keep where the path turns into the next arm.
+// Portals: from the last square of your own arm, straight across the keep to the
+// first square of the opposite arm (Sunny's drawn lines).
 {
   for (const n of [2, 4, 5, 6, 8]) {
     const g = E.newGame(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i })), { portals: true });
     const L = E.trackLen(g.K);
     g.players.forEach((p, pi) => {
       const abs = E.absOf(g, pi, E.PORTAL_IN);
-      assert.equal(abs % 13, 0, 'portal on the first square of an arm');
-      assert.equal(Math.floor(abs / 13), (p.arm + 1) % g.K, 'on the arm after your own');
+      assert.equal(abs % 13, 12, 'portal on the last square of an arm');
+      assert.equal(Math.floor(abs / 13), p.arm, 'on your own arm');
+      assert.equal(E.PORTAL_IN, 4, '4 squares after your start');
       assert.ok(!E.isSafeAbs(g.K, abs), 'portal is not a safe square');
       const out = E.absOf(g, pi, E.portalOut(g.K));
-      assert.ok(!E.isSafeAbs(g.K, out) && out % 13 !== 0, 'exit is a plain square');
+      assert.equal(out % 13, 0, 'exit on the first square of an arm');
+      assert.equal(Math.floor(out / 13), (p.arm + g.K / 2) % g.K, 'exit on the opposite arm');
+      assert.ok(!E.isSafeAbs(g.K, out), 'exit is a plain square');
       assert.ok(E.portalOut(g.K) < L - 8, 'exit before the home stretch');
     });
   }
