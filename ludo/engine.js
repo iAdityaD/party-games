@@ -26,19 +26,13 @@ export const START_LOCAL = 8;
 export const STAR_LOCAL = 3;
 
 /** Portals: one per color, at the same spot along every color's own path (fair for all).
- *  The portal is the corner square right beside the keep where the path turns into
- *  the next arm (local square 0 of that arm): the risky stretch between the safe
- *  squares. Landing exactly on your own portal jumps you about a third of a lap ahead. */
-export const PORTAL_IN = 13 - START_LOCAL;
+ *  The portal is the last square of your own arm, right beside the keep (4 squares after
+ *  your start). Landing on it exactly sends you straight across the keep to the first
+ *  square of the opposite arm, where the path turns: the risky corner the line points at. */
+export const PORTAL_IN = 12 - START_LOCAL;
 export const portalsDefault = (n) => n >= 5;
 export function portalOut(K) {
-  const L = trackLen(K);
-  const entries = new Set();
-  for (let a = 0; a < K; a++) entries.add((13 * a + START_LOCAL + PORTAL_IN) % L);
-  let out = PORTAL_IN + Math.round(L / 3);
-  // never on a safe square or on another color's portal, and always before the home stretch
-  while (out < L - 8 && (isSafeAbs(K, (START_LOCAL + out) % L) || [...Array(K)].some((_, a) => entries.has((13 * a + START_LOCAL + out) % L)))) out++;
-  return out;
+  return 13 * Math.floor(K / 2) - START_LOCAL;
 }
 
 export function isSafeAbs(K, abs) {

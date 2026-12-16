@@ -1086,10 +1086,11 @@ async function animateEvent(ev) {
   if (!S.bd) return;
   S.animWho = ev.who;
   for (const st of ev.steps || []) {
+    if (!S.bd) return; // the player left the game while this was playing
     await animStep(st);
-    if (S.view) updateHud(S.view);
+    if (S.view && S.bd) updateHud(S.view);
   }
-  await layoutTokens(true);
+  if (S.bd) await layoutTokens(true);
 }
 
 function stepText(st) {
@@ -1398,6 +1399,25 @@ function tradeHtml(v) {
     <div class="row tight"><button class="btn primary grow" data-act="tbSend" ${can && !empty ? '' : 'disabled'}>Send offer</button><button class="btn" data-act="closeModal">Cancel</button></div></div>`;
 }
 
+/**
+ * Game-styled yes/no pop-up, used instead of the browser's own confirm box.
+ * ask({ icon, title, text, yes, no, danger, onYes, still }) where still() says whether the question still applies.
+ */
+function ask(opts) {
+  S.ask = opts;
+  S.modal = 'ask';
+  renderModal();
+  setTimeout(() => document.querySelector('.modal.ask [data-act="askNo"]')?.focus(), 30);
+}
+function askHtml() {
+  const q = S.ask;
+  if (!q || (q.still && !q.still())) return '';
+  return `<div class="modal panel col ask ${q.danger ? 'danger' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="askT" aria-describedby="askD">
+    <div class="askic" aria-hidden="true">${q.icon || '❔'}</div>
+    <h3 id="askT">${esc(q.title)}</h3>
+    ${q.text ? `<p id="askD">${q.text}</p>` : ''}
+    <div class="askbtns"><button class="btn ghost" data-act="askNo">${esc(q.no || 'Cancel')}</button><button class="btn ${q.danger ? 'askdanger' : 'primary'}" data-act="askYes">${esc(q.yes || 'OK')}</button></div></div>`;
+}
 function pinfoHtml(v, pi) {
   const g = v.game, p = g.players[pi];
   if (!p) return '';
@@ -1412,7 +1432,10 @@ function pinfoHtml(v, pi) {
 function renderModal() {
   const v = S.view;
   let html = '', kind = S.modal || '';
-  if (S.modal === 'rules') {
+  if (S.modal === 'ask') {
+    html = askHtml();
+    if (!html) { S.modal = null; S.ask = null; }
+  } else if (S.modal === 'rules') {
     html = `<div class="modal panel col rules"><h3 style="margin:0">How to play</h3>${RULES}<button class="btn primary" data-act="closeModal">Got it</button></div>`;
   } else if (S.modal === 'invite' && S.room) {
     const url = S.room.shareUrl();
@@ -1474,7 +1497,7 @@ function renderModal() {
 // ---------- events ----------
 function asFor(t) { return t.dataset.as || undefined; }
 document.addEventListener('click', async (e) => {
-  if (e.target.classList?.contains('modal-bg') && S.modal) { S.modal = null; renderModal(); return; }
+  if (e.target.classList?.contains('modal-bg') && S.modal) { S.modal = null; S.ask = null; renderModal(); return; }
   const t = e.target.closest('[data-act]');
   if (!t || t.disabled) return;
   const g = S.view?.game;
@@ -1494,7 +1517,15 @@ document.addEventListener('click', async (e) => {
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
-    case 'leave': if (S.view?.phase === 'play' && !window.confirm('Leave this game?')) return; S.modal = null; leaveRoom(); break;
+    case 'leave': {
+      const go = () => { S.modal = null; S.ask = null; leaveRoom(); };
+      if (S.view?.phase !== 'play') { go(); break; }
+      const host = S.mode === 'host';
+      ask({ icon: '🚪', title: 'Leave this game?', text: host ? 'You are hosting, so the next player takes over the table.' : S.mode === 'solo' ? 'This game ends when you leave.' : 'A bot plays for you until you come back.', yes: 'Leave', no: 'Stay', danger: true, onYes: go });
+      break;
+    }
+    case 'askYes': { const q = S.ask; S.modal = null; S.ask = null; renderModal(); if (q && (!q.still || q.still())) q.onYes?.(); break; }
+    case 'askNo': S.modal = null; S.ask = null; renderModal(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Tycoon Town with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
@@ -1533,8 +1564,10 @@ document.addEventListener('click', async (e) => {
     case 'bankrupt': {
       const dbt = g?.debts[0];
       if (!dbt) break;
-      if (!window.confirm(`Give up and go bankrupt? Everything you own goes to ${dbt.to >= 0 ? g.players[dbt.to].name : 'the bank'}.`)) break;
-      act({ type: 'bankrupt' });
+      const as = asFor(t);
+      const who = dbt.to >= 0 ? `<b>${esc(g.players[dbt.to].name)}</b>` : 'the bank';
+      ask({ icon: '🏳️', title: 'Give up and go bankrupt?', text: `You owe ${money(dbt.amt)}. Everything you own goes to ${who}, and you are out of the game.`, yes: 'Go bankrupt', no: 'Keep playing', danger: true,
+        still: () => S.view?.game?.debts?.[0]?.pi === dbt.pi && S.view.game.phase === 'debt', onYes: () => act({ type: 'bankrupt' }, as) });
       break;
     }
     case 'tradeYes': act({ type: 'tradeReply', ok: true }, asFor(t)); break;
@@ -1557,7 +1590,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
-  if (e.key === 'Escape' && S.modal) { S.modal = null; renderModal(); return; }
+  if (e.key === 'Escape' && S.modal) { S.modal = null; S.ask = null; renderModal(); return; }
   if ((e.key === ' ' || e.key === 'Enter') && S.screen === 'game' && !S.modal && !e.target.closest('input,select,button')) {
     const b = document.querySelector('#acts .abtn.main:not(:disabled)');
     if (b) { e.preventDefault(); b.click(); }

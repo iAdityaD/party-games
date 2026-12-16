@@ -24,7 +24,7 @@ const RULES_HTML = `<ul>
   <li>You roll again after a <b>6</b>, after defeating a knight, and when a knight reaches the keep. Three 6s in a row and your turn ends.</li>
   <li>Tap <b>🤖 Auto</b> under the die to let a bot play your turns. Tap it again to take back control from where the game is.</li>
   <li>You have <b>20 seconds</b> to roll and 20 to move. If time runs out, the game rolls or moves for you. When only one move is possible, it's made for you.</li>
-  <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path, on the corner square right beside the keep where the path turns into the next arm. Land on it <b>exactly</b> and your knight teleports to the matching marked square about a third of a lap ahead. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
+  <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path, on the last square of your own arm, right beside the keep (4 squares after your start). Land on it <b>exactly</b> and your knight jumps straight across the keep to the marked corner square on the opposite arm. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
   <li>The board grows with the number of players: 4 paths for up to 4 players, 6 for 5–6, and 8 for 7–8.</li>
 </ul>`;
 
