@@ -33,7 +33,11 @@ Under the hood:
 ## Firebase setup
 
 1. Authentication → Sign-in method: enable **Anonymous**.
-2. Realtime Database → Rules: paste `database.rules.json` and publish.
+2. Rules publish themselves: the **Publish database rules** GitHub Action sends `database.rules.json` to Firebase every time it changes on `main`. It needs a one-time key:
+   - Firebase console → Project settings → Service accounts → **Generate new private key**. A `.json` file downloads.
+   - GitHub repo → Settings → Secrets and variables → Actions → **New repository secret**. Name it `FIREBASE_SERVICE_ACCOUNT` and paste the whole file as the value. Then delete the downloaded file.
+   - To publish right away, open Actions → Publish database rules → **Run workflow**.
+   Without the secret the action only shows a warning, and you can still paste the rules in Realtime Database → Rules by hand.
 3. Open `/party/key.html` on the site, type the group passcode, and copy the code it shows. In Realtime Database → Data, add `config` → `partyKey` with that code as the value. Only this scrambled code is stored.
 
 The web config is in `shared/firebase-config.js`. The SDK is bundled in `shared/vendor/firebase.js` (Firebase JS SDK 13.4.0: app, auth, database). For local tests, set `window.PG_FIREBASE_EMULATOR = { host: '127.0.0.1', db: 9000, auth: 9099 }` before the page loads and run `firebase emulators:start --only database,auth`.
