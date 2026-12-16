@@ -1,0 +1,59 @@
+name: Publish database rules
+
+# Publishes database.rules.json to the Firebase Realtime Database
+# whenever it changes on main, so nobody has to paste it in the console.
+# Needs the FIREBASE_SERVICE_ACCOUNT secret (see README, "Firebase setup").
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - database.rules.json
+      - firebase.json
+      - .firebaserc
+      - .github/workflows/database-rules.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-rules
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the rules file is valid JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('database.rules.json','utf8'))"
+
+      - name: Explain the missing secret
+        if: env.HAS_KEY != 'true'
+        run: |
+          echo "::warning::FIREBASE_SERVICE_ACCOUNT secret is not set, so the rules were not published. See README, Firebase setup."
+
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version: 22
+
+      - name: Write the service account key
+        if: env.HAS_KEY == 'true'
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$KEY" > "$RUNNER_TEMP/firebase-key.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-key.json" >> "$GITHUB_ENV"
+
+      - name: Publish rules to Firebase
+        if: env.HAS_KEY == 'true'
+        run: npx --yes firebase-tools@latest deploy --only database --non-interactive
+
+      - name: Remove the key file
+        if: always() && env.HAS_KEY == 'true'
+        run: rm -f "$RUNNER_TEMP/firebase-key.json"
