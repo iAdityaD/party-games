@@ -13,6 +13,7 @@ const GAMES = [
   { id: 'odd', name: 'Odd One Out', em: '🕵', blurb: 'Find the imposter', bg: '#2a2626' },
   { id: 'stat', name: 'Stat Attack', em: '⚡', blurb: 'Pick your best stat, win the cards', bg: '#6e1420' },
   { id: 'snakes', name: 'Dice Quest', em: '🎲', blurb: 'Race to the finish on 3 boards', bg: '#1f7a43' },
+  { id: 'tycoon', name: 'Tycoon Town', em: '🏙️', blurb: 'Buy streets, build, collect rent', bg: '#1e3a8a' },
 ];
 const gameName = (id) => GAMES.find((g) => g.id === id)?.name || 'a game';
 const AV = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#f0a500', '#00a8a8', '#8f1d16'];
