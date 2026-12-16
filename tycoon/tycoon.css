@@ -353,3 +353,18 @@ details.rules li, .modal.rules li { margin: 6px 0; line-height: 1.4; }
   .banner { min-height: 2.2em; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .hb, .abtn.main.roll, .waitdots i { animation: none !important; } }
+
+/* Yes/no pop-up drawn by the game (used instead of the browser's own confirm box). */
+.modal.ask { width: min(360px, 100%); text-align: center; align-items: center; gap: 10px; padding: 22px 18px 18px; border: 2px solid var(--gold); border-radius: 22px;
+  background: radial-gradient(260px 140px at 50% 0, #ffcf4a22, transparent 70%), linear-gradient(180deg, #1b3a58, #11263b); box-shadow: 0 0 0 4px #0c1a29, 0 20px 50px #000c, 0 0 40px #ffcf4a22; }
+.modal.ask.danger { border-color: #ff7a8a; background: radial-gradient(260px 140px at 50% 0, #ff5d7326, transparent 70%), linear-gradient(180deg, #2a2a48, #171a30); box-shadow: 0 0 0 4px #0c1a29, 0 20px 50px #000c, 0 0 40px #ff5d7322; }
+.modal.ask h3 { margin: 0; font-size: 21px; line-height: 1.2; }
+.modal.ask.danger h3 { color: #ffd0d6; }
+.modal.ask p { margin: 0; color: var(--muted); line-height: 1.4; font-size: 15px; }
+.modal.ask p b { color: var(--ink); }
+.askic { font-size: 46px; line-height: 1; width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50%; margin-top: -4px; background: radial-gradient(circle at 35% 30%, #ffffff26, #ffffff08 70%); border: 2px solid #ffffff22; will-change: transform; animation: askbob .6s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes askbob { from { transform: scale(.4) rotate(-20deg); opacity: 0; } }
+.askbtns { display: flex; gap: 10px; width: 100%; margin-top: 6px; }
+.askbtns .btn { flex: 1; min-height: 50px; font-size: 16px; }
+.btn.askdanger { background: linear-gradient(180deg, #ff7a8a, #e0344c); color: #fff; box-shadow: 0 5px 0 #8a1426, 0 8px 18px #ff5d7344; font-family: var(--display); font-weight: 400; letter-spacing: .03em; }
+@media (prefers-reduced-motion: reduce) { .askic { animation: none; } }
