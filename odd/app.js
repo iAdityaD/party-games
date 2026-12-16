@@ -4,6 +4,7 @@ import { botAction, botDelay } from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 
 const GAME = 'odd';
@@ -96,7 +97,7 @@ function makeView(cid) {
   const g = hs.game;
   const v = {
     code: hs.code, phase: hs.phase, hostId: S.myId, you: cid, settings: hs.settings,
-    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, online: isOnline(s.id) })),
+    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, ready: !!s.ready, bot: !!s.bot, online: isOnline(s.id) })),
   };
   if (!g) return v;
   const now = Date.now();
@@ -182,11 +183,15 @@ function hostAction(cid, a) {
       saveSettings(st);
       return changed();
     }
+    case 'lobbyReady':
+      if (setReady(hs, cid, a.on)) return changed();
+      return;
     case 'start':
     case 'again': {
       if (!isHost) return;
       if (hs.seats.length < E.MIN_PLAYERS) { toast(`You need at least ${E.MIN_PLAYERS} players. Add a bot!`); return; }
       if (!hs.settings.cats.length) { toast('Pick at least one category'); return; }
+      clearReady(hs);
       hs.game = E.newGame(hs.seats, hs.settings, Date.now(), { avoid: seenPairs() });
       markSeen(hs.game.pairKey);
       hs.phase = 'play';
@@ -396,7 +401,7 @@ function renderStatus() {
 }
 
 function header() {
-  const invite = S.room ? `<button class="btn small" data-act="share" aria-label="Invite players">Invite</button>` : '';
+  const invite = S.room ? inviteButton() : '';
   return `<header class="bar">
     ${S.mode ? `<button class="btn small ghost" data-act="leave" aria-label="Leave">✕</button>` : `<a class="btn small ghost" href="../" aria-label="All games">←</a>`}
     <span class="title">🕵<span class="tx"> Odd One Out</span></span>
@@ -496,47 +501,36 @@ function menuHtml() {
 function lobbyHtml(v) {
   const isHost = S.mode === 'host' || S.mode === 'solo';
   const solo = S.mode === 'solo';
-  const url = S.room ? S.room.shareUrl() : '';
   const st = v.settings;
   const n = v.seats.length;
   const total = Math.max(n, st.total || n);
-  const humans = v.seats.filter((s) => !s.bot).length;
-  const bots = n - humans;
   const open = total - n;
-  const seatTile = (s, i) => `<div class="seat ${s.bot ? 'botseat' : ''}">${avatar(v, s.id)}
-      <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
-      ${s.id === v.hostId && !solo ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">BOT</span>' : ''}${!s.online ? '<span class="tag off">AWAY</span>' : ''}
-      ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="${s.bot ? 'Open this seat' : 'Remove player'}">${s.bot ? 'Open seat' : '✕'}</button>` : ''}</div>`;
-  const seats = v.seats.map(seatTile).join('') + Array.from({ length: open }, () => `<div class="seat openseat" ${isHost ? 'data-act="addBot"' : ''}><span class="emptyk">?</span>
-      <span class="nm muted">Waiting for a player…</span>${isHost ? '<button class="btn small" data-act="addBot">+ Bot</button>' : ''}</div>`).join('');
-  const stepper = (a, val, min, max, label, sub) => `<div class="row stepper-row"><span class="grow"><b>${label}</b><br><span class="muted small">${sub}</span></span>
-      <span class="stepper"><button class="btn small" data-act="${a}" data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="Fewer">−</button><b>${val}</b><button class="btn small" data-act="${a}" data-d="1" ${val >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
   const chip = (k) => {
     const c = CATS[k]; const on = st.cats.includes(k);
     return `<button class="setchip ${on ? 'on' : ''}" ${isHost ? `data-act="cat" data-v="${k}"` : 'disabled'} aria-pressed="${on}"><span class="si">${c.icon}</span><span><b>${esc(c.name)}</b><small>${c.pairs.length} word pairs</small></span></button>`;
   };
-  const seg = (key, vals, labels) => `<div class="seg">${vals.map((x, i) => `<button class="${String(st[key]) === String(x) ? 'on' : ''}" ${isHost ? `data-act="opt" data-key="${key}" data-val="${x}"` : 'disabled'}>${labels[i]}</button>`).join('')}</div>`;
-  const ready = n >= E.MIN_PLAYERS && st.cats.length;
-  const startBtn = `<button class="btn primary big" data-act="start" ${ready ? '' : 'disabled'}>${n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players (add a bot)` : !st.cats.length ? 'Pick a category' : `▶ Start with ${n} players`}</button>`;
-  return `<div class="screen lobby">
-    <div class="panel col">
-      ${isHost ? stepper('total', total, Math.max(E.MIN_PLAYERS, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
-        + stepper('bots', bots, 0, total - humans, 'Bots', open ? 'Open seats wait for friends to join' : "A friend who joins takes a bot's seat") : `<h3>Suspects (${n}/${total})</h3>`}
-      <div class="col" style="gap:8px">${seats}</div>
-      <div><div class="lbl">The imposter gets</div>${seg('mode', ['similar', 'none'], ['🎭 A similar word', '🤫 No word'])}
+  const seg = (key, vals, labels) => `<div class="seg">${vals.map((x, i) => `<button class="${String(st[key]) === String(x) ? 'on' : ''}" data-act="opt" data-key="${key}" data-val="${x}">${labels[i]}</button>`).join('')}</div>`;
+  const ok = n >= E.MIN_PLAYERS && st.cats.length;
+  const cats = st.cats.map((k) => CATS[k]?.name).filter(Boolean);
+  return sharedLobby({
+    v, isHost, solo,
+    summary: 'Everyone gets the same secret word except the imposter. Give one-word clues, then vote out who you think is odd.',
+    facts: [
+      ['The imposter gets', st.mode === 'none' ? 'No word' : 'A similar word'],
+      ['Clue rounds', String(st.rounds)],
+      ['Categories', cats.length > 2 ? `${cats.slice(0, 2).join(', ')} +${cats.length - 2}` : cats.join(', ')],
+    ],
+    settings: `<div><div class="lbl">The imposter gets</div>${seg('mode', ['similar', 'none'], ['🎭 A similar word', '🤫 No word'])}
         <p class="muted small" style="margin-top:6px">${st.mode === 'none' ? "The imposter knows they're the spy and has to bluff." : "Like Pulao instead of Biryani. Nobody knows who's odd, not even the imposter."}</p></div>
       <div><div class="lbl">Clue rounds</div>${seg('rounds', [1, 2], ['1 round', '2 rounds'])}</div>
-      <div><div class="lbl">Categories</div><div class="setgrid">${CAT_ORDER.map(chip).join('')}</div></div>
-      ${isHost ? startBtn + (open && n >= E.MIN_PLAYERS ? `<p class="muted small" style="text-align:center">${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.</p>` : '') : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
-    </div>
-    ${solo ? '' : `<div class="panel col" style="text-align:center">
-      <div class="lbl">Room code</div>
-      <div class="code-big">${esc(v.code)}</div>
-      <div class="qr">${url ? qrSvg(url) : ''}</div>
-      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
-      <p class="muted small">Friends scan the code or open the link. You can switch apps to share, and everyone reconnects when you come back.</p>
-    </div>`}
-  </div>`;
+      <div><div class="lbl">Categories</div><div class="setgrid">${CAT_ORDER.map(chip).join('')}</div></div>`,
+    players: { total, min: E.MIN_PLAYERS, max: E.MAX_PLAYERS, label: 'Suspects', avatar: (s) => avatar(v, s.id) },
+    start: {
+      ok,
+      label: n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players (add a bot)` : !st.cats.length ? 'Pick a category' : `▶ Start with ${n} players`,
+      note: open && n >= E.MIN_PLAYERS ? `${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.` : '',
+    },
+  });
 }
 
 // ---------- game ----------
@@ -827,10 +821,7 @@ function renderModal() {
     if (el.dataset.k === 'invite') return;
     el.dataset.k = 'invite';
     const url = S.room.shareUrl();
-    el.innerHTML = `<div class="modal-bg" data-act="closeModal"><div class="modal panel col" data-stop style="text-align:center">
-      <h3>Invite players</h3><div class="code-big">${esc(S.room.code)}</div><div class="qr">${qrSvg(url)}</div>
-      <div class="row" style="justify-content:center"><button class="btn primary" data-act="shareNative">Share</button><button class="btn" data-act="copy">Copy link</button></div>
-      <button class="btn ghost" data-act="closeModal">Close</button></div></div>`;
+    el.innerHTML = `<div class="modal-bg" data-act="closeModal"><div class="modal panel col lb-invite" data-stop style="text-align:center">${inviteBody({ code: S.room.code, qr: qrSvg(url) })}</div></div>`;
   }
 }
 
@@ -860,6 +851,7 @@ document.addEventListener('click', async (e) => {
     case 'removeSeat': e.stopPropagation(); act({ type: 'removeSeat', id: t.dataset.id }); break;
     case 'cat': act({ type: 'setting', key: 'cat', value: t.dataset.v }); break;
     case 'opt': act({ type: 'setting', key: t.dataset.key, value: t.dataset.val }); break;
+    case 'lobbyReady': act({ type: 'lobbyReady', on: t.dataset.v === '1' }); break;
     case 'start': act({ type: 'start' }); break;
     case 'again': act({ type: 'again' }); break;
     case 'toLobby': act({ type: 'lobby' }); break;

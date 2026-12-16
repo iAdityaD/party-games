@@ -75,7 +75,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- lobby ---------- */
 .lobby-wrap { max-width: 900px; margin: 0 auto; padding: 12px 16px 40px; }
-.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; }
+.topbar .grow { flex: 1; }
 .lobby-grid { display: grid; gap: 22px; grid-template-columns: 1fr 1fr; }
 @media (max-width: 720px) { .lobby-grid { grid-template-columns: 1fr; } }
 .invite-card { text-align: center; }
@@ -275,3 +276,46 @@ button, input, select { font: inherit; color: inherit; }
 }
 .overlay.over > * { transition: opacity .5s; }
 body.celebrating .overlay.over > * { opacity: 0; }
+
+/* ---------- lobby: same layout as every other game (shared/lobby.js) ---------- */
+#lobby .lobby-wrap { max-width: 620px; }
+.lb { display: flex; flex-direction: column; gap: 14px; }
+.lb .card { padding: 16px; }
+.lb-sum { margin: 0 0 10px; font-weight: 700; font-size: 1.05rem; line-height: 1.4; }
+.lb-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.lb-fact { display: inline-flex; flex-direction: column; padding: 4px 10px; border: 2px solid var(--ink); border-radius: 10px; background: #fffdf8; max-width: 100%; }
+.lb-fact small { font-size: .66rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.lb-fact b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-note { margin: 0; font-size: .85rem; }
+.lb-readybox { display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.lb-ready.lb-isready { background: var(--good); color: #fff; }
+.lb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lb-count { font-size: .75rem; font-weight: 900; padding: 1px 8px; border-radius: 999px; border: 2px solid var(--ink); background: #fff; }
+.lb-count:empty { display: none; }
+.lb-count.all { background: var(--good); color: #fff; }
+.lb-list { display: grid; gap: 8px; }
+.lb-seat { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 12px; background: #fffdf8; min-height: 46px; }
+.lb-seat .nm { flex: 1; min-width: 0; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-seat .nm .muted { color: var(--muted); font-weight: 600; }
+.lb-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.lb-tags .tag { margin-left: 0; }
+.tag.host { background: var(--sun); }
+.tag.off { background: #ddd; }
+.tag.lb-ok { background: var(--good); color: #fff; }
+.tag.lb-wait { background: #fff; color: var(--muted); border-style: dashed; }
+.lb-seat.isready { border-color: var(--good); }
+.lb-x { border: none; box-shadow: none; background: none; font-size: 1.1rem; }
+.lb-startbar { position: sticky; bottom: 0; padding: 10px 0 max(6px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--paper) 35%); display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.lb-settings .settings { margin-bottom: 12px; }
+.modal-bg { position: fixed; inset: 0; z-index: 60; background: rgba(34, 34, 59, .45); display: grid; place-items: center; padding: 16px; }
+.modal-bg[hidden] { display: none; }
+.modal { width: min(440px, 100%); max-height: 90vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.modal h3 { margin: 0; }
+.modal .code-big { font-size: 2.6rem; font-weight: 900; letter-spacing: .18em; }
+.modal .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.modal .lb-lbl { font-weight: 900; text-transform: uppercase; letter-spacing: .08em; font-size: .78rem; color: var(--muted); }
+.modal .muted { color: var(--muted); }
+.modal.rules { text-align: left; }
+.modal.rules ul { margin: 0; padding-left: 1.2em; line-height: 1.5; }
+.modal.rules li + li { margin-top: 6px; }
+@media (max-width: 380px) { .lb-seat { flex-wrap: wrap; } .lb-tags { order: 3; width: 100%; justify-content: flex-start; padding-left: 40px; } }

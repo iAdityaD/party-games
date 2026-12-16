@@ -3,6 +3,7 @@ import { HostGame } from './game.js';
 import { Board } from './board.js';
 import { celebrate as sharedCelebrate } from '../../shared/celebrate.js';
 import { SETS, SET_IDS } from './words.js';
+import { seatsHtml, inviteBody, readyCount } from '../../shared/lobby.js';
 const ALL_WORDS = [...new Set(SET_IDS.flatMap((id) => SETS[id].words))];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -227,14 +228,44 @@ document.addEventListener('click', (e) => {
   if (a.dataset.action === 'share') share();
   if (a.dataset.action === 'copy') copyLink();
   if (a.dataset.action === 'leave') leaveRoom(mode === 'practice');
+  if (a.dataset.action === 'invite') openModal('invite');
+  if (a.dataset.action === 'rules') openModal('rules');
 });
+// The invite and rules pop-ups use the shared lobby's data-act buttons.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  if (a.dataset.act === 'shareNative') share();
+  if (a.dataset.act === 'copy') copyLink();
+  if (a.dataset.act === 'closeModal') closeModal();
+  if (a.dataset.act === 'removeSeat') toHost({ t: 'kick', pid: a.dataset.id });
+});
+$('#drawModal').addEventListener('click', (e) => { if (e.target.id === 'drawModal') closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#drawModal').hidden) closeModal(); });
 
-function renderQR(code) {
-  const el = $('#qr');
-  if (el.dataset.code === code || typeof qrcode !== 'function') return;
+const RULES_HTML = `<ul>
+  <li>Players take turns to draw. The drawer picks one of three words, then has the draw time (a room setting) to draw it.</li>
+  <li>Everyone else types guesses in the chat. A right guess scores more the sooner it comes, with a bonus for the first to get it.</li>
+  <li>The drawer scores a share of every right guess, so draw clearly!</li>
+  <li>As time runs down, a few letters of the word fill in. A guess that is really close is marked, and letters you got right fill in for you only.</li>
+  <li>Once you've guessed, your chat is only seen by the drawer and others who got it.</li>
+  <li>The turn ends when everyone has guessed or time runs out. After every round (everyone draws once), the highest score wins.</li>
+  <li>The host picks the rounds, the draw time and the word sets, and can add their own words.</li>
+</ul>`;
+function openModal(kind) {
+  if (kind === 'invite' && !room) return;
+  const body = $('#drawModalBody');
+  body.classList.toggle('rules', kind === 'rules');
+  body.innerHTML = kind === 'invite'
+    ? inviteBody({ code: room.code, qr: qrSvgText(room.code) })
+    : `<h3>How to play</h3>${RULES_HTML}<button class="btn primary" data-act="closeModal">Got it</button>`;
+  $('#drawModal').hidden = false;
+}
+function closeModal() { $('#drawModal').hidden = true; }
+
+function qrSvgText(code) {
+  if (typeof qrcode !== 'function') return '';
   const q = qrcode(0, 'M'); q.addData(joinUrl(code)); q.make();
-  el.innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
-  el.dataset.code = code;
+  return q.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
 }
 
 // ---------- state rendering ----------
@@ -253,23 +284,51 @@ function playerChip(p, extra = '') {
   return `<span class="avatar" style="--c:${p.color}">${esc(p.name[0] || '?').toUpperCase()}</span><span class="pname">${esc(p.name)}${p.pid === pid ? ' <em>(you)</em>' : ''}</span>${extra}`;
 }
 
+// Same layout as every other game: players see a short summary, the I'm ready button and the
+// players; the host sees the settings, the players and the Start button.
 function renderLobby() {
   const s = view;
   const isHost = s.hostPid === pid;
-  $('#lobbyCode').textContent = s.code;
-  renderQR(s.code);
   const ps = [...s.players].sort((a, b) => a.order - b.order);
   const online = ps.filter((p) => p.online).length;
+  const seats = ps.map((p) => ({ id: p.pid, name: p.name, online: p.online, ready: p.ready, color: p.color }));
+  const lv = { seats, you: pid, hostId: s.hostPid };
   $('#lobbyCount').textContent = `${online}/8`;
-  $('#lobbyPlayers').innerHTML = ps.map((p) => `<li class="${p.online ? '' : 'away'}">${playerChip(p, `${p.pid === s.hostPid ? '<span class="tag">host</span>' : ''}${p.online ? '' : '<span class="tag dim">away</span>'}${isHost && p.pid !== pid ? `<button class="kick" data-kick="${p.pid}" aria-label="Remove ${esc(p.name)}">&times;</button>` : ''}`)}</li>`).join('');
-  $('#setRounds').value = s.settings.rounds; $('#setTime').value = s.settings.drawTime;
-  $('#setRounds').disabled = $('#setTime').disabled = !isHost;
-  renderSets(s, isHost);
-  $('#btnStart').hidden = !isHost;
-  $('#btnStart').disabled = online < 2;
-  $('#lobbyNote').textContent = isHost ? (online < 2 ? 'Waiting for at least one more player to join…' : `Ready when you are. ${online} players.`) : 'Waiting for the host to start the game…';
+  $('#lobbyPlayers').innerHTML = seatsHtml({ v: lv, isHost, total: seats.length, avatar: (p) => `<span class="avatar" style="--c:${esc(p.color)}">${esc(p.name[0] || '?').toUpperCase()}</span>` });
+  const rc = readyCount(seats.filter((p) => p.online), s.hostPid);
+  $('#lbCount').textContent = rc.of ? `${rc.ready} of ${rc.of} ready` : '';
+  $('#lbCount').classList.toggle('all', rc.of > 0 && rc.ready === rc.of);
+
+  // players: short summary, settings in a few words, and the ready button
+  $('#lbAbout').hidden = isHost;
+  $('#lbReadyBox').hidden = isHost;
+  if (!isHost) {
+    const sel = (s.settings.sets || []).filter((id) => SETS[id]).map((id) => SETS[id].name);
+    const custom = s.settings.customCount || 0;
+    const sets = s.settings.customOnly && custom >= 3 ? 'Host\'s own words' : (sel.length > 2 ? `${sel.slice(0, 2).join(', ')} +${sel.length - 2}` : sel.join(', ')) + (custom && !s.settings.customOnly ? ` + ${custom} custom` : '');
+    $('#lbFacts').innerHTML = [['Rounds', s.settings.rounds], ['Draw time', `${s.settings.drawTime} s`], ['Word sets', sets]]
+      .map(([k, v]) => `<span class="lb-fact"><small>${esc(k)}</small><b>${esc(v)}</b></span>`).join('');
+    const mine = ps.find((p) => p.pid === pid);
+    const rb = $('#btnReady');
+    rb.textContent = mine?.ready ? '✓ Ready' : "I'm ready";
+    rb.classList.toggle('lb-isready', !!mine?.ready);
+    rb.classList.toggle('primary', !mine?.ready);
+    rb.setAttribute('aria-pressed', String(!!mine?.ready));
+    $('#lbReadyNote').textContent = mine?.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The host starts the game.';
+  }
+
+  // host: settings and the Start button
+  $('#hostSettings').hidden = !isHost;
+  $('#startBar').hidden = !isHost;
+  if (isHost) {
+    $('#setRounds').value = s.settings.rounds; $('#setTime').value = s.settings.drawTime;
+    renderSets(s, isHost);
+    $('#btnStart').disabled = online < 2;
+    $('#btnStart').textContent = online < 2 ? 'Waiting for players…' : `Start game with ${online} players` + (rc.of && rc.ready < rc.of ? ` · ${rc.ready} of ${rc.of} ready` : '');
+    $('#lobbyNote').textContent = online < 2 ? 'Waiting for at least one more player to join…' : '';
+  }
 }
-$('#lobbyPlayers').addEventListener('click', (e) => { const b = e.target.closest('[data-kick]'); if (b) toHost({ t: 'kick', pid: b.dataset.kick }); });
+$('#btnReady').onclick = () => { const mine = view?.players.find((p) => p.pid === pid); toHost({ t: 'ready', on: !mine?.ready }); };
 $('#setRounds').onchange = $('#setTime').onchange = () => toHost({ t: 'settings', rounds: +$('#setRounds').value, drawTime: +$('#setTime').value });
 
 // ---------- word sets ----------

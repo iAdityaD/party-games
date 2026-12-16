@@ -3,6 +3,7 @@ import { boardSvg, pawnSvg, cardBox, arc, BEND } from './board.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 
 const GAME = 'snakes';
@@ -104,7 +105,7 @@ function makeView(cid) {
     you: cid,
     pass: !!S.pass,
     settings: hs.settings,
-    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
+    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, ready: !!s.ready, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
     game: g ? { ...g, turnLeft: E.TURN_MS - (Date.now() - g.turnStartedAt) } : null,
   };
 }
@@ -162,9 +163,13 @@ function hostAction(cid, a) {
       if (a.key === 'exact') hs.settings.exact = !!a.value;
       if (a.key === 'board' && E.BOARDS[a.value]) hs.settings.board = a.value;
       return changed();
+    case 'lobbyReady':
+      if (setReady(hs, cid, a.on)) return changed();
+      return;
     case 'start':
     case 'again':
       if (!isHost || hs.seats.length < 2) return;
+      clearReady(hs);
       hs.game = E.newGame(hs.seats, { board: hs.settings.board, exact: hs.settings.exact !== false, fast: hs.settings.anim === false });
       hs.phase = 'play';
       return changed();
@@ -421,7 +426,7 @@ function header(extra = '') {
     <button class="btn small helpbtn" data-act="rules" aria-label="How to play">?</button>
   </header>`;
 }
-const shareBtn = () => `<button class="btn small" data-act="share" aria-label="Invite players">Invite</button>`;
+const shareBtn = () => inviteButton();
 
 function render() {
   const v = S.view;
@@ -491,41 +496,23 @@ function menuHtml() {
 
 function lobbyHtml(v) {
   const isHost = S.mode === 'host';
-  const url = S.room ? S.room.shareUrl() : '';
   const n = v.seats.length;
   const total = Math.max(n, v.settings.total || n);
-  const humans = v.seats.filter((s) => !s.bot).length;
-  const bots = n - humans;
   const open = total - n;
-  const seats = v.seats.map((s, i) => `<div class="seat ${s.bot ? 'botseat' : ''}">${miniPawn(i, 32)}
-      <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
-      ${s.id === v.hostId ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">🤖 BOT</span>' : ''}${!s.online ? '<span class="tag off">OFFLINE</span>' : ''}
-      ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="${s.bot ? 'Open this seat for a player' : 'Remove player'}">${s.bot ? 'Open seat' : '✕'}</button>` : ''}</div>`).join('')
-    + Array.from({ length: open }, () => `<div class="seat openseat"><span class="emptyk">?</span>
-      <span class="nm muted">Waiting for a player…</span>
-      ${isHost ? '<button class="btn small" data-act="addBot">+ Bot</button>' : ''}</div>`).join('');
-  const stepper = (act, val, min, max, label, sub) => `<div class="row stepper-row"><span class="grow"><b>${label}</b><br><span class="muted" style="font-size:14px">${sub}</span></span>
-      <span class="stepper"><button class="btn small" data-act="${act}" data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="Fewer">−</button><b>${val}</b><button class="btn small" data-act="${act}" data-d="1" ${val >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
   const exact = v.settings.exact !== false;
-  return `<div class="screen lobby">
-    <div class="panel col">
-      ${isHost ? stepper('total', total, Math.max(2, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
-        + stepper('bots', bots, 0, total - humans, 'Bots', open ? 'Open seats wait for friends to join' : 'A friend who joins takes a bot\'s seat') : `<h3 style="margin:0">Players (${n}/${total})</h3>`}
-      <div class="col" style="gap:8px">${seats}</div>
-      ${boardBlock(v.settings.board || E.DEFAULT_BOARD, isHost)}
-      ${isHost ? exactBlock('exactSet', exact) + animBlock('animSet', v.settings.anim !== false) : `<p class="muted" style="margin:0;font-size:14px">Exact roll to win: <b>${exact ? 'On' : 'Off'}</b></p>`}
-      ${isHost ? `<button class="btn primary" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`}</button>
-        ${open && n >= 2 ? `<p class="muted" style="margin:0;font-size:13px;text-align:center">${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.</p>` : ''}`
-      : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
-    </div>
-    <div class="panel col" style="text-align:center">
-      <div class="muted" style="font-weight:700">Party code</div>
-      <div class="code-big">${esc(v.code)}</div>
-      <div class="qr">${url ? qrSvg(url) : ''}</div>
-      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
-      <p class="muted" style="margin:0;font-size:14px">Friends can scan the code or open the link. You can switch apps to share. Everyone reconnects when you come back.</p>
-    </div>
-  </div>`;
+  const board = E.BOARDS[v.settings.board] || E.BOARDS[E.DEFAULT_BOARD];
+  return sharedLobby({
+    v, isHost,
+    summary: 'Roll the die and race to the finish. Shortcuts carry you ahead, hazards drag you back.',
+    facts: [['Board', board.name], ['Exact roll to win', exact ? 'On' : 'Off']],
+    settings: boardBlock(v.settings.board || E.DEFAULT_BOARD, true) + exactBlock('exactSet', exact) + animBlock('animSet', v.settings.anim !== false),
+    players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => miniPawn(i, 32) },
+    start: {
+      ok: n >= 2,
+      label: n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`,
+      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.` : '',
+    },
+  });
 }
 
 // ---------- game screen ----------
@@ -1184,10 +1171,7 @@ function renderModal() {
       <button class="btn primary" data-act="closeModal">Got it</button></div>`;
   } else if (S.modal === 'invite' && S.room) {
     const url = S.room.shareUrl();
-    html = `<div class="modal panel col" style="text-align:center"><div class="muted" style="font-weight:700">Party code</div><div class="code-big">${esc(S.room.code)}</div>
-      <div class="qr">${qrSvg(url)}</div>
-      <div class="row" style="justify-content:center"><button class="btn primary" data-act="shareNative">Share</button><button class="btn" data-act="copy">Copy link</button></div>
-      <button class="btn ghost" data-act="closeModal">Close</button></div>`;
+    html = `<div class="modal panel col lb-invite" style="text-align:center">${inviteBody({ code: S.room.code, qr: qrSvg(url) })}</div>`;
   } else if (v?.game && v.phase === 'over' && v.game.winner) {
     const g = v.game;
     if (S.qLen) return; // shown once the last move has played out
@@ -1257,6 +1241,7 @@ document.addEventListener('click', async (e) => {
     case 'total': act({ type: 'total', d: Number(t.dataset.d) }); break;
     case 'bots': act({ type: 'bots', d: Number(t.dataset.d) }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
+    case 'lobbyReady': act({ type: 'lobbyReady', on: t.dataset.v === '1' }); break;
     case 'start': act({ type: 'start' }); break;
     case 'again': act({ type: 'again' }); break;
     case 'toLobby': act({ type: 'lobby' }); break;
