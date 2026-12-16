@@ -49,7 +49,7 @@ const DROP_NOTE_MS = 4000; // show the "you got disconnected" note after this
 // TTL can be read, so live party codes are never listed.
 const bucket = (t) => 'h' + Math.floor(t / 3600000);
 
-export const GAMES = ['lobby', 'cards', 'draw', 'emoji', 'ludo', 'odd', 'stat', 'snakes'];
+export const GAMES = ['lobby', 'cards', 'draw', 'emoji', 'ludo', 'odd', 'stat', 'snakes', 'tycoon'];
 const CODE_ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function makePartyCode() {
