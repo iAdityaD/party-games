@@ -26,8 +26,10 @@ export const START_LOCAL = 8;
 export const STAR_LOCAL = 3;
 
 /** Portals: one per color, at the same spot along every color's own path (fair for all).
- *  Landing exactly on your own portal jumps you about a third of a lap ahead. */
-export const PORTAL_IN = 10;
+ *  The portal is the corner square right beside the keep where the path turns into
+ *  the next arm (local square 0 of that arm): the risky stretch between the safe
+ *  squares. Landing exactly on your own portal jumps you about a third of a lap ahead. */
+export const PORTAL_IN = 13 - START_LOCAL;
 export const portalsDefault = (n) => n >= 5;
 export function portalOut(K) {
   const L = trackLen(K);
