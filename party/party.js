@@ -4,19 +4,8 @@
 import { Link, passKey, makePartyCode, normalizePartyCode, gameUrl, partyUrl } from '../shared/fire.js';
 import { getClientId } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { tallyWins, champion as champOf, topHtml, playersHtml, boardHtml, gamesHtml, modalHtml } from './view.js';
 
-const GAMES = [
-  { id: 'cards', name: 'Color Clash', em: '🃏', blurb: 'Match colors, empty your hand', bg: '#ff2bd6' },
-  { id: 'draw', name: 'Doodlebop', em: '✏️', blurb: 'Draw it, guess it', bg: '#2bb673' },
-  { id: 'emoji', name: 'Emoji Movie Guess', em: '🍿', blurb: 'Name the movie from emojis', bg: '#e63946' },
-  { id: 'ludo', name: 'Ludo Knights', em: '⚔️', blurb: 'Race your knights home', bg: '#8f1d16' },
-  { id: 'odd', name: 'Odd One Out', em: '🕵', blurb: 'Find the imposter', bg: '#2a2626' },
-  { id: 'stat', name: 'Stat Attack', em: '⚡', blurb: 'Pick your best stat, win the cards', bg: '#6e1420' },
-  { id: 'snakes', name: 'Dice Quest', em: '🎲', blurb: 'Race to the finish on 3 boards', bg: '#1f7a43' },
-  { id: 'tycoon', name: 'Tycoon Town', em: '🏙️', blurb: 'Buy streets, build, collect rent', bg: '#1e3a8a' },
-];
-const gameName = (id) => GAMES.find((g) => g.id === id)?.name || 'a game';
-const AV = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#f0a500', '#00a8a8', '#8f1d16'];
 const KEY_STORE = 'pg_party_key';
 const LAST_STORE = 'pg_party_last'; // the last party this device was in
 
@@ -34,7 +23,7 @@ const S = {
   code: normalizePartyCode(new URLSearchParams(location.search).get('code')),
   name: localStorage.getItem('pg_name') || '',
   link: null, meta: null, members: {}, requests: {}, results: [],
-  busy: false, err: '', showQr: false, status: { up: true, hostAway: false },
+  busy: false, err: '', modal: null, status: { up: true, hostAway: false },
 };
 
 function saveName(n) {
@@ -68,17 +57,14 @@ function shell(kind) {
   if ($('#app').dataset.kind === kind) return;
   $('#app').dataset.kind = kind;
   last.clear();
-  const top = `<div class="top"><a class="home" href="../">← All games</a><span id="status"></span></div>`;
   if (kind === 'lobby') {
-    $('#app').innerHTML = `${top}<h1>Party room</h1><p class="sub" id="sub"></p>
-      <section class="card" id="invite"></section>
-      <section class="card requests" id="reqs" hidden></section>
+    // Top to bottom: Invite and Log off, players (with join requests), tonight's scores, games.
+    $('#app').innerHTML = `<header id="top"></header>
       <section class="card" id="people"></section>
-      <section class="card" id="pick"></section>
       <section class="card" id="board"></section>
-      <div class="center" id="leave"></div>`;
+      <section class="card" id="pick"></section>`;
   } else {
-    $('#app').innerHTML = `${top}<h1>Party room</h1><p class="sub">Join once, play all night.</p><div id="body"></div>`;
+    $('#app').innerHTML = `<div class="top"><a class="home" href="../">← All games</a></div><h1>Party room</h1><p class="sub">Join once, play all night.</p><div id="body"></div>`;
   }
 }
 
@@ -105,23 +91,23 @@ function draw() {
       </section>`;
   } else if (S.screen === 'ask') {
     html = `<section class="card stack"><h2>Join party ${esc(S.code)}</h2>
-        <p class="muted">The host will get a message to let you in.</p>
+        <p class="muted">The admin will get a message to let you in.</p>
         ${nameField}
         <button class="btn go wide" data-act="ask" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Asking…' : 'Ask to join'}</button>${err}
       </section>`;
   } else if (S.screen === 'asking') {
     html = `<section class="card stack center"><div class="big-emoji"><span class="spin">⏳</span></div>
-        <h2>Waiting for the host to let you in…</h2><p class="muted">Party ${esc(S.code)}. Keep this page open. If a game is on, the host sees your request when it ends.</p>
+        <h2>Waiting for the admin to let you in…</h2><p class="muted">Party ${esc(S.code)}. Keep this page open. If a game is on, the admin sees your request when it ends.</p>
         <button class="btn tiny" data-act="cancelAsk">Cancel</button></section>`;
   } else if (S.screen === 'denied') {
-    html = `<section class="card stack center"><div class="big-emoji">🙅</div><h2>The host didn't let you in</h2>
+    html = `<section class="card stack center"><div class="big-emoji">🙅</div><h2>The admin didn't let you in</h2>
         <p class="muted">Check with them, then try again.</p><button class="btn" data-act="retry">Try again</button></section>`;
   } else if (S.screen === 'notfound') {
     html = `<section class="card stack center"><div class="big-emoji">🔍</div><h2>Party ${esc(S.code)} not found</h2>
-        <p class="muted">Check the code with your host. Parties close when everyone has left for 5 minutes, or 6 hours after they start.</p>
+        <p class="muted">Check the code with your admin. Parties close when everyone has left for 5 minutes, or 6 hours after they start.</p>
         <a class="btn" href="./">Start or join another party</a></section>`;
   } else if (S.screen === 'over') {
-    const champ = champion(), tally = tallyWins();
+    const champ = champOf(S.results), tally = tallyWins(S.results);
     html = `<section class="card stack center"><div class="big-emoji">🎉</div><h2>That's a wrap!</h2>
         <p class="muted">The party's 6 hours are up.</p>
         ${champ ? `<p class="champ">👑 Champion of the night: <span>${esc(champ.names.join(' & '))}</span></p>
@@ -129,73 +115,42 @@ function draw() {
         <a class="btn go" href="./">Start a new party</a></section>`;
   } else if (S.screen === 'removed') {
     html = `<section class="card stack center"><div class="big-emoji">👋</div><h2>You're no longer in this party</h2>
-        <p class="muted">The host removed you, or the party closed.</p><a class="btn" href="./">Start or join another party</a></section>`;
+        <p class="muted">The admin removed you, or the party closed.</p><a class="btn" href="./">Start or join another party</a></section>`;
   }
   put('body', html);
-  put('status', '');
 }
 
 function drawLobby() {
   shell('lobby');
   const L = S.link, meta = S.meta || {}, isHost = L?.role === 'host';
   const host = S.members[meta.host];
-  const st = S.status;
-  put('status', `<span class="status ${st.up && !st.hostAway ? '' : 'warn'}"><i></i>${!st.up ? 'Reconnecting…' : st.hostAway ? 'Host is away…' : isHost ? 'You are the host' : 'Connected'}</span>`);
-  put('sub', isHost ? 'Share the code, let your friends in, then pick a game.' : `Hosted by ${esc(host?.name || 'the host')}.`);
-
-  const url = partyUrl(S.code);
-  put('invite', `<div class="codebox"><div class="code-big">${esc(S.code)}</div>
-      ${S.showQr ? `<div class="qr">${qrSvg(url)}</div>` : ''}</div>
-    <div class="row" style="justify-content:center;margin-top:14px">
-      <button class="btn go" data-act="share">Share invite</button>
-      <button class="btn" data-act="copy">Copy link</button>
-      <button class="btn" data-act="qr">${S.showQr ? 'Hide QR' : 'Show QR'}</button></div>`);
-
-  const pending = Object.entries(S.requests).filter(([, r]) => r && r.ok === undefined);
-  const reqEl = $('#reqs');
-  reqEl.hidden = !(isHost && pending.length);
-  put('reqs', isHost && pending.length ? `<h2>🔔 Wants to join</h2>${pending.map(([uid, r]) => `<div class="req"><b>${esc(r.name || 'Player')}</b>
-      <button class="btn tiny green" data-act="yes" data-uid="${esc(uid)}">✅ Let in</button>
-      <button class="btn tiny" data-act="no" data-uid="${esc(uid)}">❌ No</button></div>`).join('')}` : '');
-
-  const people = Object.entries(S.members).sort((a, b) => (a[1].joined || 0) - (b[1].joined || 0));
-  const champ = champion();
-  put('people', `<h2>👥 In the party (${people.length})</h2><ul class="people">${people.map(([uid, m], i) => `<li class="person ${m.online ? '' : 'off'}">
-      <span class="av" style="background:${AV[i % AV.length]}">${esc((m.name || '?')[0].toUpperCase())}</span>
-      <span class="nm">${esc(m.name)}${uid === L.uid ? ' (you)' : ''}</span>
-      <span class="tag">${uid === meta.host ? '🏠' : ''}${champ && champ.names.includes(m.name) ? '👑' : ''}${m.online ? '' : ' away'}</span>
-      ${isHost && uid !== L.uid && m.online ? `<button class="btn tiny mkhost" data-act="mkhost" data-uid="${esc(uid)}" aria-label="Make ${esc(m.name)} the host">🏠 Make host</button>` : ''}
-      ${isHost && uid !== L.uid ? `<button class="kick" data-act="kick" data-uid="${esc(uid)}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</li>`).join('')}</ul>
-    ${isHost && people.length > 1 ? `<p class="muted small">If you leave or lose connection, the next player becomes host on their own after about 15 seconds.${L.owner() === L.uid ? ' When you come back, you get hosting back.' : ''}</p>` : ''}`);
-
+  const champ = champOf(S.results);
+  put('top', topHtml({ code: S.code, isHost, st: S.status }));
+  put('people', playersHtml({ members: S.members, requests: S.requests, me: L?.uid, hostUid: meta.host, isHost, champNames: champ?.names }));
+  put('board', boardHtml(S.results));
   const wait = waitingFor() === `${S.code}:${meta.round}` && meta.game !== 'lobby';
-  if (S.expired) {
-    put('pick', `<h2>⏰ The party is over</h2><p class="muted">The party's 6 hours are up. Here are the final scores. ${isHost ? 'The room closes in a minute.' : ''}</p><a class="btn go" href="./">Start a new party</a>`);
-  } else
-  put('pick', `<h2>🎮 ${isHost ? 'Pick a game' : 'Games'}</h2>
-    <div class="games">${GAMES.map((g) => `<button class="pick ${meta.game === g.id ? 'on' : ''}" style="background:${g.bg}" data-act="pick" data-g="${g.id}" ${isHost || wait ? '' : 'disabled'}>
-      <span class="em">${g.em}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></button>`).join('')}</div>
-    ${wait ? `<p class="waitnote">A game of ${esc(gameName(meta.game))} is on. You'll be in the next one. <button class="btn tiny" data-act="tryJoin">Try to join</button></p>`
-      : isHost ? '' : `<p class="waitnote">Waiting for ${esc(host?.name || 'the host')} to pick a game…</p>`}`);
-
-  put('leave', isHost ? '<button class="btn tiny" data-act="end">End party for everyone</button>' : '<button class="btn tiny" data-act="leave">Leave party</button>');
-  const tally = tallyWins();
-  put('board', `<h2>🏆 Tonight's scores</h2>${tally.length ? `${champ ? `<p class="champ">👑 Champion of the night: <span>${esc(champ.names.join(' & '))}</span></p>` : ''}
-    <ul class="board">${tally.map(([n, w], i) => `<li><span class="crown">${i === 0 || w === tally[0][1] ? '👑' : i + 1}</span><span class="n">${esc(n)}</span><span>${w} win${w === 1 ? '' : 's'}</span></li>`).join('')}</ul>
-    <ol class="history">${S.results.slice(-6).reverse().map((r) => `<li>${esc(gameName(r.g))}: ${esc(r.n)}</li>`).join('')}</ol>`
-    : '<p class="muted">Win a game to get on the board.</p>'}`);
+  put('pick', gamesHtml({ isHost, game: meta.game, wait, hostName: host?.name, expired: S.expired }));
+  drawModal(isHost);
 }
 
-function tallyWins() {
-  const t = new Map();
-  for (const r of S.results) for (const n of String(r.n || '').split(/\s*(?:,|&)\s*/)) if (n) t.set(n, (t.get(n) || 0) + 1);
-  return [...t.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+/** Pop-ups in the party's own style (never the browser's confirm boxes). */
+function drawModal(isHost = S.link?.role === 'host') {
+  const m = S.modal;
+  // A pop-up about a player closes if that player has gone, or if this device is no longer the admin.
+  if (m && (m.kind === 'mkhost' || m.kind === 'kick') && (!isHost || !S.members[m.uid])) S.modal = null;
+  const root = $('#modal');
+  if (!S.modal) { root.hidden = true; root.innerHTML = ''; last.delete('modalBody'); return; }
+  const k = S.modal;
+  const html = modalHtml(k.kind, { code: S.code, qr: k.kind === 'invite' ? qrSvg(partyUrl(S.code)) : '', isHost, name: S.members[k.uid]?.name });
+  if (root.hidden || last.get('modalBody') !== html) {
+    root.innerHTML = `<div class="mcard" role="dialog" aria-modal="true">${html}</div>`;
+    last.set('modalBody', html);
+    root.hidden = false;
+    root.querySelector('.pill.go, .pill.danger, .pill')?.focus({ preventScroll: true });
+  }
 }
-function champion() {
-  const t = tallyWins();
-  if (!t.length) return null;
-  return { names: t.filter(([, w]) => w === t[0][1]).map(([n]) => n), wins: t[0][1] };
-}
+function openModal(kind, uid) { S.modal = { kind, uid }; drawModal(); }
+function closeModal() { S.modal = null; drawModal(); }
 
 // ---------- party link ----------
 function newLink() {
@@ -212,14 +167,14 @@ function newLink() {
       },
       results: (list) => { S.results = list; render(); },
       role: (role, old) => {
-        if (role === 'host' && old === 'client') toast(S.link?.owner() === S.link?.uid ? 'Welcome back! You are the host again.' : 'You are the host now.', 4000);
-        else if (role === 'client' && old === 'host') toast(S.handing ? `${S.members[S.meta?.host]?.name || 'They'} is the host now.` : 'Someone else is hosting now.', 4000);
-        else if (role === old && role === 'client') toast(`${S.members[S.meta?.host]?.name || 'Someone'} is the host now.`, 3500);
+        if (role === 'host' && old === 'client') toast(S.link?.owner() === S.link?.uid ? 'Welcome back! You are the admin again.' : 'You are the admin now.', 4000);
+        else if (role === 'client' && old === 'host') toast(S.handing ? `${S.members[S.meta?.host]?.name || 'They'} is the admin now.` : 'Someone else is the admin now.', 4000);
+        else if (role === old && role === 'client') toast(`${S.members[S.meta?.host]?.name || 'Someone'} is the admin now.`, 3500);
         S.handing = false;
         render();
       },
       status: (st) => { S.status = st; render(); },
-      gone: () => { const over = S.link && S.link.timeLeft() <= 0; S.link?.close(); S.link = null; S.screen = over ? 'over' : 'removed'; render(); },
+      gone: () => { S.modal = null; drawModal(false); const over = S.link && S.link.timeLeft() <= 0; S.link?.close(); S.link = null; S.screen = over ? 'over' : 'removed'; render(); },
       expired: () => { if (!S.expired) { S.expired = true; render(); } },
     },
   });
@@ -338,22 +293,27 @@ document.addEventListener('click', async (e) => {
     case 'retry': S.screen = 'ask'; S.err = ''; render(); break;
     case 'share': shareLink(partyUrl(S.code), 'Join my party').then((r) => { if (r === 'copied') toast('Link copied'); }); break;
     case 'copy': if (await copyText(partyUrl(S.code))) toast('Link copied'); break;
-    case 'qr': S.showQr = !S.showQr; render(); break;
+    case 'invite': openModal('invite'); break;
+    case 'logoff': openModal('logoff'); break;
+    case 'closeModal': closeModal(); break;
     case 'yes': case 'no': {
       const uid = t.dataset.uid;
       L?.answer(uid, S.requests[uid] || {}, t.dataset.act === 'yes');
       break;
     }
-    case 'mkhost': {
-      const m = S.members[t.dataset.uid];
-      if (!m || !L || !confirm(`Make ${m.name} the host? They will pick the games and let people in.`)) break;
+    case 'mkhost': case 'kick': openModal(t.dataset.act, t.dataset.uid); break;
+    case 'doMkhost': {
+      const uid = S.modal?.uid, m = S.members[uid];
+      closeModal();
+      if (!m || !L) break;
       S.handing = true;
-      if (!(await L.giveHost(t.dataset.uid))) { S.handing = false; toast(`Couldn't hand over. Is ${m.name} still here?`); }
+      if (!(await L.giveHost(uid))) { S.handing = false; toast(`Couldn't make ${m.name} the admin. Are they still here?`); }
       break;
     }
-    case 'kick': {
-      const m = S.members[t.dataset.uid];
-      if (m && confirm(`Remove ${m.name} from the party?`)) L?.kick(t.dataset.uid);
+    case 'doKick': {
+      const uid = S.modal?.uid;
+      closeModal();
+      if (uid && S.members[uid]) L?.kick(uid);
       break;
     }
     case 'pick': {
@@ -362,22 +322,25 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'tryJoin': try { sessionStorage.removeItem('pg_wait'); } catch {} follow(); break;
-    case 'leave': if (confirm('Leave this party?')) { L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../'); } break;
-    case 'end':
-      if (confirm('End the party for everyone? Tonight\'s scores will be cleared.')) {
-        await L?.end(); L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../');
-      }
+    case 'doLogoff': closeModal(); L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../'); break;
+    case 'doEnd':
+      closeModal();
+      if (L?.role === 'host') await L.end();
+      L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../');
       break;
     case 'resume': S.code = S.mine.code; S.mine = null; openCode(); break;
     default:
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.modal) { closeModal(); return; }
   if (e.key !== 'Enter') return;
   if (e.target.id === 'code') $('[data-act="goCode"]')?.click();
   else if (e.target.id === 'pass' || (e.target.id === 'name' && S.screen === 'start')) create();
   else if (e.target.id === 'name' && S.screen === 'ask') ask();
 });
+
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
 // ---------- boot ----------
 if (S.code) openCode();
