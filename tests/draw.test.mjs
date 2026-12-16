@@ -35,4 +35,21 @@ g.onMessage('b', { t: 'hello', name: 'Bob', color: '#3bb273' });
 assert.equal(g.view('b').hint, '________');
 assert.ok(sent.some(([to, m]) => to === 'a' && m.t === 'state' && m.s.hint === 'ele__ant'));
 g.stop();
+
+// In the lobby, players mark themselves ready; the host has no mark, and starting clears them.
+const r = new HostGame({ myPid: 'h', code: 'R', sendTo: () => {} });
+r.onMessage('h', { t: 'hello', name: 'Host', color: '#ff6b35' });
+r.onMessage('a', { t: 'hello', name: 'Ann', color: '#3a86ff' });
+r.onMessage('a', { t: 'ready', on: true });
+r.onMessage('h', { t: 'ready', on: true });
+assert.equal(r.view('a').players.find((p) => p.pid === 'a').ready, true);
+assert.equal(r.view('a').players.find((p) => p.pid === 'h').ready, false);
+r.onMessage('a', { t: 'ready', on: false });
+assert.equal(r.view('a').players.find((p) => p.pid === 'a').ready, false);
+r.onMessage('a', { t: 'ready', on: true });
+r.onMessage('h', { t: 'start' });
+assert.ok(r.s.players.every((p) => !p.ready));
+r.onMessage('a', { t: 'ready', on: true }); // not in the lobby any more
+assert.ok(r.s.players.every((p) => !p.ready));
+r.stop();
 console.log('draw tests passed');

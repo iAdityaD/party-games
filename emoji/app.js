@@ -2,6 +2,7 @@ import { SETS, SET_ORDER } from './puzzles.js';
 import { check, blanks, revealOrder, letterSlots } from './match.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 
 const GAME = 'emoji';
@@ -161,7 +162,7 @@ function makeView(cid) {
   const g = hs.game;
   const v = {
     code: hs.code, phase: hs.phase, hostId: S.myId, you: cid, settings: hs.settings,
-    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, online: isOnline(s.id), score: g?.scores[s.id] || 0 })),
+    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, ready: !!s.ready, online: isOnline(s.id), score: g?.scores[s.id] || 0 })),
   };
   if (g) {
     v.gid = g.gid;
@@ -223,12 +224,16 @@ function hostAction(cid, a) {
       if (!isHost || a.id === S.myId) return;
       hs.seats = hs.seats.filter((s) => s.id !== a.id);
       return changed();
+    case 'lobbyReady':
+      if (setReady(hs, cid, a.on)) return changed();
+      return;
     case 'start':
     case 'again': {
       if (!isHost) return;
       if (!hs.settings.sets.length) { toast('Pick at least one movie set'); return; }
       const queue = buildQueue(hs.settings);
       if (!queue.length) { toast('No puzzles match these settings'); return; }
+      clearReady(hs);
       hs.game = { gid: Math.random().toString(36).slice(2, 8), queue, i: 0, scores: Object.fromEntries(hs.seats.map((s) => [s.id, 0])), history: [], round: null };
       startRound();
       return changed();
@@ -466,7 +471,7 @@ function renderStatus() {
 }
 
 function header() {
-  const invite = S.room ? `<button class="btn small" data-act="share" aria-label="Invite players">Invite</button>` : '';
+  const invite = S.room ? inviteButton() : '';
   return `<header class="bar">
     ${S.mode ? `<button class="btn small ghost" data-act="leave" aria-label="Leave">✕</button>` : `<a class="btn small ghost" href="../" aria-label="All games">←</a>`}
     <span class="title">🍿<span class="tx"> Emoji Movie Guess</span></span>
@@ -561,26 +566,21 @@ function settingsHtml(v, canEdit) {
 function lobbyHtml(v) {
   const isHost = S.mode === 'host' || S.mode === 'solo';
   const solo = S.mode === 'solo';
-  const url = S.room ? S.room.shareUrl() : '';
-  const seats = v.seats.map((s, i) => `<div class="seat"><span class="av" style="background:${avColor(i)}">${esc((s.name[0] || '?').toUpperCase())}</span>
-      <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
-      ${s.id === v.hostId && !solo ? '<span class="tag host">HOST</span>' : ''}${!s.online ? '<span class="tag off">OFFLINE</span>' : ''}
-      ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="Remove">✕</button>` : ''}</div>`).join('');
-  const startBtn = `<button class="btn primary big" data-act="start" ${v.settings.sets.length ? '' : 'disabled'}>${v.settings.sets.length ? (solo ? '▶ Start' : '▶ Start game') : 'Pick a movie set'}</button>`;
-  return `<div class="screen lobby">
-    ${solo ? '' : `<div class="panel col" style="text-align:center">
-      <div class="muted" style="font-weight:700">Room code</div>
-      <div class="code-big">${esc(v.code)}</div>
-      <div class="qr">${url ? qrSvg(url) : ''}</div>
-      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
-      <p class="muted small">Friends scan the code or open the link. You can switch apps to share, and everyone reconnects when you come back.</p>
-    </div>`}
-    <div class="panel col">
-      ${solo ? '<h3 style="margin:0">Solo game</h3>' : `<h3 style="margin:0">Players (${v.seats.length}/${MAX_PLAYERS})</h3><div class="col" style="gap:8px">${seats}</div>`}
-      ${settingsHtml(v, isHost)}
-      ${isHost ? startBtn : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
-    </div>
-  </div>`;
+  const st = v.settings;
+  const sets = st.sets.map((k) => SETS[k]?.name).filter(Boolean);
+  return sharedLobby({
+    v, isHost, solo,
+    summary: 'Each round shows a movie as emojis. Type the title before time runs out. Faster right answers score more.',
+    facts: [
+      ['Movie sets', sets.length > 2 ? `${sets.slice(0, 2).join(', ')} +${sets.length - 2}` : sets.join(', ')],
+      ['Puzzles', { mix: 'Mix', title: 'Titles', story: 'Stories' }[st.style] || 'Mix'],
+      ['Rounds', String(st.rounds)],
+      ['Seconds each', String(st.time)],
+    ],
+    settings: settingsHtml(v, true),
+    players: { total: MAX_PLAYERS, steppers: false, openSeats: false, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${esc((s.name[0] || '?').toUpperCase())}</span>` },
+    start: { ok: !!st.sets.length, label: st.sets.length ? (solo ? '▶ Start' : '▶ Start game') : 'Pick a movie set' },
+  });
 }
 
 function cellsHtml(cells, solvedLook) {
@@ -716,10 +716,7 @@ function renderModal() {
       <button class="btn primary" data-act="closeModal">Got it</button></div></div>`;
   } else if (S.modal === 'invite' && S.room) {
     const url = S.room.shareUrl();
-    el.innerHTML = `<div class="modal-bg" data-act="closeModal"><div class="modal panel col" data-stop style="text-align:center">
-      <h3 style="margin:0">Invite players</h3><div class="code-big">${esc(S.room.code)}</div><div class="qr">${qrSvg(url)}</div>
-      <div class="row" style="justify-content:center"><button class="btn primary" data-act="shareNative">Share</button><button class="btn" data-act="copy">Copy link</button></div>
-      <button class="btn ghost" data-act="closeModal">Close</button></div></div>`;
+    el.innerHTML = `<div class="modal-bg" data-act="closeModal"><div class="modal panel col lb-invite" data-stop style="text-align:center">${inviteBody({ code: S.room.code, qr: qrSvg(url) })}</div></div>`;
   }
 }
 
@@ -744,6 +741,7 @@ document.addEventListener('click', async (e) => {
     case 'set': act({ type: 'setting', key: 'set', value: t.dataset.set }); break;
     case 'opt': act({ type: 'setting', key: t.dataset.key, value: t.dataset.val }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
+    case 'lobbyReady': act({ type: 'lobbyReady', on: t.dataset.v === '1' }); break;
     case 'start': act({ type: 'start' }); break;
     case 'again': act({ type: 'again' }); break;
     case 'toLobby': act({ type: 'lobby' }); break;

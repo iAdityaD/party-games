@@ -1,6 +1,7 @@
 import * as E from './engine.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 
 const GAME = 'cards';
@@ -83,7 +84,7 @@ function makeView(cid) {
     hostId: S.myId,
     you: cid,
     settings: hs.settings,
-    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
+    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, ready: !!s.ready, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
     game: hs.game ? E.viewFor(hs.game, cid) : null,
   };
 }
@@ -133,9 +134,13 @@ function hostAction(cid, a) {
       if (!isHost || hs.phase !== 'lobby') return;
       if (a.key === 'stacking') hs.settings.stacking = !!a.value;
       return changed();
+    case 'lobbyReady':
+      if (setReady(hs, cid, a.on)) return changed();
+      return;
     case 'start':
     case 'again': {
       if (!isHost || hs.seats.length < 2) return;
+      clearReady(hs);
       hs.game = E.newGame(hs.seats, hs.settings);
       hs.phase = 'play';
       S.catchTried = -1;
@@ -414,7 +419,7 @@ function render() {
   renderModal();
   animateGame(screen === 'game' ? v : null);
 }
-const shareBtn = () => `<button class="btn small" data-act="share" aria-label="Invite players">Invite</button>`;
+const shareBtn = () => inviteButton();
 
 function menuHtml() {
   const params = new URLSearchParams(location.search);
@@ -452,39 +457,21 @@ function menuHtml() {
 
 function lobbyHtml(v) {
   const isHost = S.mode === 'host';
-  const url = S.room ? S.room.shareUrl() : '';
   const n = v.seats.length;
   const total = Math.max(n, v.settings.total || n);
-  const humans = v.seats.filter((s) => !s.bot).length;
-  const bots = n - humans;
   const open = total - n;
-  const seats = v.seats.map((s, i) => `<div class="seat ${s.bot ? 'botseat' : ''}" ${isHost && s.bot ? `data-act="removeSeat" data-id="${esc(s.id)}"` : ''}><span class="av" style="background:${avColor(i)}">${s.bot ? '🤖' : esc(s.name[0] || '?').toUpperCase()}</span>
-      <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
-      ${s.id === v.hostId ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">BOT</span>' : ''}${!s.online ? '<span class="tag off">OFFLINE</span>' : ''}
-      ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="${s.bot ? 'Open this seat for a player' : 'Remove player'}">${s.bot ? 'Open seat' : '✕'}</button>` : ''}</div>`).join('')
-    + Array.from({ length: open }, () => `<div class="seat openseat" ${isHost ? 'data-act="addBot"' : ''}><span class="emptyk">?</span>
-      <span class="nm muted">Waiting for a player…</span>
-      ${isHost ? '<button class="btn small" data-act="addBot">+ Bot</button>' : ''}</div>`).join('');
-  const stepper = (act, val, min, max, label, sub) => `<div class="row stepper-row"><span class="grow"><b>${label}</b><br><span class="muted" style="font-size:14px">${sub}</span></span>
-      <span class="stepper"><button class="btn small" data-act="${act}" data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="Fewer">−</button><b>${val}</b><button class="btn small" data-act="${act}" data-d="1" ${val >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
-  return `<div class="screen lobby">
-    <div class="panel col">
-      ${isHost ? stepper('total', total, Math.max(2, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
-        + stepper('bots', bots, 0, total - humans, 'Bots', open ? 'Open seats wait for friends to join' : 'A friend who joins takes a bot\'s seat') : `<h3 style="margin:0">Players (${n}/${total})</h3>`}
-      <div class="col" style="gap:8px">${seats}</div>
-      ${isHost ? `<label class="switch"><span><b>Stacking</b><br><span class="muted" style="font-size:14px">+2 on +2, +4 on +4 passes it on</span></span><input type="checkbox" data-act="stacking" ${v.settings.stacking ? 'checked' : ''}></label>
-        <button class="btn primary" data-act="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`}</button>
-        ${open && n >= 2 ? `<p class="muted" style="margin:0;font-size:13px;text-align:center">${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.</p>` : ''}`
-      : `<p class="muted" style="text-align:center;margin:6px 0">Waiting for the host to start…</p>`}
-    </div>
-    <div class="panel col" style="text-align:center">
-      <div class="muted" style="font-weight:700">Room code</div>
-      <div class="code-big">${esc(v.code)}</div>
-      <div class="qr">${url ? qrSvg(url) : ''}</div>
-      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
-      <p class="muted" style="margin:0;font-size:14px">Friends can scan the code or open the link. You can switch apps to share. The room stays open, and everyone reconnects when you come back.</p>
-    </div>
-  </div>`;
+  return sharedLobby({
+    v, isHost,
+    summary: 'Play a card that matches the top card by color or symbol. Skips, +2s and wilds slow everyone down. First to empty their hand wins.',
+    facts: [['Stacking', v.settings.stacking ? 'On' : 'Off']],
+    settings: `<label class="switch"><span><b>Stacking</b><br><span class="muted" style="font-size:14px">+2 on +2, +4 on +4 passes it on</span></span><input type="checkbox" data-act="stacking" ${v.settings.stacking ? 'checked' : ''}></label>`,
+    players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${s.bot ? '🤖' : esc(s.name[0] || '?').toUpperCase()}</span>` },
+    start: {
+      ok: n >= 2,
+      label: n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`,
+      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.` : '',
+    },
+  });
 }
 
 function hashRot(id, span = 22) {
@@ -745,10 +732,7 @@ function renderModal() {
       <button class="btn ghost" data-act="cancelWild">Cancel</button></div>`;
   } else if (S.modal === 'invite' && S.room) {
     const url = S.room.shareUrl();
-    html = `<div class="modal panel col" style="text-align:center"><div class="muted" style="font-weight:700">Room code</div><div class="code-big">${esc(S.room.code)}</div>
-      <div class="qr">${qrSvg(url)}</div>
-      <div class="row" style="justify-content:center"><button class="btn primary" data-act="shareNative">Share</button><button class="btn" data-act="copy">Copy link</button></div>
-      <button class="btn ghost" data-act="closeModal">Close</button></div>`;
+    html = `<div class="modal panel col lb-invite" style="text-align:center">${inviteBody({ code: S.room.code, qr: qrSvg(url) })}</div>`;
   } else if (v?.game && v.phase === 'over') {
     const w = v.game.players.find((p) => p.id === v.game.winner);
     const mine = v.game.winner === v.you;
@@ -824,6 +808,7 @@ document.addEventListener('click', async (e) => {
     case 'rules': S.modal = 'rules'; renderModal(); break;
     case 'addBot': act({ type: 'addBot' }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
+    case 'lobbyReady': act({ type: 'lobbyReady', on: t.dataset.v === '1' }); break;
     case 'start': act({ type: 'start' }); break;
     case 'again': act({ type: 'again' }); break;
     case 'toLobby': act({ type: 'lobby' }); break;

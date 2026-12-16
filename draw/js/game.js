@@ -129,6 +129,15 @@ export class HostGame {
           this.syncAll();
         }
         return;
+      case 'ready': {
+        // A player marks themselves ready in the lobby (the host starts the game, so the host has no mark).
+        const p = this.player(pid);
+        if (this.s.phase !== 'lobby' || !p || isHost) return;
+        if (!!p.ready === !!m.on) return;
+        if (m.on) p.ready = true; else delete p.ready;
+        this.syncAll();
+        return;
+      }
       case 'start': if (isHost) this._start(); return;
       case 'again': if (isHost) this._toLobby(); return;
       case 'skip': if (isHost && (this.s.phase === 'drawing' || this.s.phase === 'choosing')) this._endTurn('skipped'); return;
@@ -254,7 +263,7 @@ export class HostGame {
     if (this.s.phase !== 'lobby' && this.s.phase !== 'over') return;
     this.s.players = this.s.players.filter((p) => p.online);
     if (this.s.players.length < 2) { this._system('You need at least 2 players to start.', this.myPid); return; }
-    for (const p of this.s.players) p.score = 0;
+    for (const p of this.s.players) { p.score = 0; delete p.ready; }
     this.s.round = 1;
     this.s.drawn = [];
     this.s.lastTurn = null;
@@ -406,7 +415,7 @@ export class HostGame {
       phase: s.phase,
       // Custom words stay with the host so nobody sees them in advance.
       settings: pid === this.myPid ? s.settings : { ...s.settings, custom: [], customCount: (s.settings.custom || []).length },
-      players: s.players.map(({ pid: id, name, color, score, online, order }) => ({ pid: id, name, color, score, online, order })),
+      players: s.players.map(({ pid: id, name, color, score, online, order, ready }) => ({ pid: id, name, color, score, online, order, ready: !!ready })),
       round: s.round,
       drawerPid: s.drawerPid,
       drawn: s.drawn,

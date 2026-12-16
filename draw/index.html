@@ -51,30 +51,33 @@
     </div>
   </section>
 
-  <!-- LOBBY -->
+  <!-- LOBBY: the same layout as every other game (see shared/lobby.js) -->
   <section id="lobby" class="screen">
     <div class="lobby-wrap">
       <header class="topbar">
         <button class="btn small ghost" data-action="leave">Leave</button>
         <div class="status-pill" data-status></div>
+        <span class="grow"></span>
+        <button class="btn small invitebtn" data-action="invite" aria-label="Invite players">+ Invite</button>
+        <button class="btn small helpbtn" data-action="rules" aria-label="How to play">?</button>
       </header>
 
-      <div class="lobby-grid">
-        <div class="card invite-card">
-          <div class="label">Room code</div>
-          <div id="lobbyCode" class="room-code">----</div>
-          <div id="qr" class="qr" aria-label="QR code with the join link"></div>
-          <div class="share-row">
-            <button class="btn primary" data-action="share">Share invite</button>
-            <button class="btn" data-action="copy">Copy link</button>
-          </div>
-          <p class="hint-text">Friends scan the code or open the link. Sharing opens on top of this page, so you stay in the room.</p>
+      <div class="lb">
+        <!-- players see a short summary and the I'm ready button -->
+        <div id="lbAbout" class="card lb-about">
+          <p class="lb-sum">Take turns drawing a secret word while everyone else types guesses. Faster right guesses score more, and the drawer scores too.</p>
+          <div id="lbFacts" class="lb-facts"></div>
+          <p class="hint-text lb-note">Full rules: tap <b>?</b> at the top.</p>
+        </div>
+        <div id="lbReadyBox" class="lb-readybox">
+          <button id="btnReady" class="btn primary big lb-ready">I'm ready</button>
+          <p id="lbReadyNote" class="hint-text lb-note"></p>
         </div>
 
-        <div class="card">
-          <div class="label">Players <span id="lobbyCount"></span></div>
-          <ul id="lobbyPlayers" class="lobby-players"></ul>
-          <div id="hostSettings" class="settings">
+        <!-- the host sees the game settings -->
+        <div id="hostSettings" class="card lb-settings">
+          <div class="label">Game settings</div>
+          <div class="settings">
             <label>Rounds
               <select id="setRounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>
             </label>
@@ -91,12 +94,24 @@
               <label class="check"><input type="checkbox" id="customOnly"> Use only my words</label>
             </details>
           </div>
-          <button id="btnStart" class="btn primary big">Start game</button>
-          <p id="lobbyNote" class="hint-text"></p>
+        </div>
+
+        <!-- everyone sees the players at the bottom -->
+        <div class="card lb-players">
+          <div class="lb-head"><div class="label">Players <span id="lobbyCount"></span></div><span id="lbCount" class="lb-count"></span></div>
+          <div id="lobbyPlayers"></div>
+        </div>
+
+        <div id="startBar" class="lb-startbar">
+          <button id="btnStart" class="btn primary big lb-start">Start game</button>
+          <p id="lobbyNote" class="hint-text lb-note"></p>
         </div>
       </div>
     </div>
   </section>
+
+  <!-- invite and rules pop-ups -->
+  <div id="drawModal" class="modal-bg" hidden><div class="modal card" id="drawModalBody"></div></div>
 
   <!-- GAME / PRACTICE -->
   <section id="game" class="screen">
