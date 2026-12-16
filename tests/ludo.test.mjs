@@ -137,3 +137,49 @@ console.log('ludo rules ok');
   assert.equal(g.players[0].pieces[0], 5);
   console.log('guards ok');
 }
+
+// Colors: players pick their own, each color only once.
+{
+  assert.deepEqual(E.pickColors([{}, {}, {}]), [0, 1, 2], 'no picks: colors in order');
+  assert.deepEqual(E.pickColors([{ color: 2 }, {}, { color: 0 }]), [2, 1, 0], 'picks kept, the rest fill the gaps');
+  assert.deepEqual(E.pickColors([{ color: 3 }, { color: 3 }, { color: 9 }, { color: -1 }]), [3, 0, 1, 2], 'repeats and bad values get free colors');
+  const g = E.newGame([{ id: 'a', name: 'A', color: 2 }, { id: 'b', name: 'B', color: 5 }, { id: 'c', name: 'C' }]);
+  assert.deepEqual(g.players.map((p) => p.color), [2, 5, 0]);
+  assert.deepEqual(g.players.map((p) => p.arm), [0, 1, 3], 'seats around the board do not depend on color');
+  const many = E.newGame(Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i, name: 'P' + i, color: 7 - i })));
+  assert.equal(new Set(many.players.map((p) => p.color)).size, 8);
+}
+
+// Board turn: every player sees their own castle at the bottom left, and the
+// next player in turn order sits next clockwise.
+{
+  const { makeGeom } = await import('../ludo/board.js');
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+    const seats = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, name: 'P' + i }));
+    const g = E.newGame(seats);
+    const plain = makeGeom(g);
+    for (let i = 0; i < n; i++) {
+      const me = g.players[i];
+      const G = makeGeom(g, me.arm);
+      const b = G.baseCenter(me.arm);
+      const ang = Math.atan2(b.y, b.x);
+      assert.ok(Math.abs(ang - (3 * Math.PI) / 4) < 1e-9, `n=${n} player ${i}: castle at bottom left`);
+      assert.ok(b.x < 0 && b.y > 0);
+      assert.ok(Math.abs(G.ext - plain.ext) < 1e-9, 'turning keeps the board size');
+      // the next player's castle is the next one clockwise (screen y points down)
+      const nx = g.players[(i + 1) % n];
+      const nb = G.baseCenter(nx.arm);
+      let d = Math.atan2(nb.y, nb.x) - ang;
+      while (d <= 0) d += 2 * Math.PI;
+      const step = (2 * Math.PI * (((nx.arm - me.arm) % g.K + g.K) % g.K)) / g.K;
+      assert.ok(Math.abs(d - step) < 1e-9, 'turn order still runs clockwise');
+      // a knight on its start square stays beside its own castle
+      const s = G.pieceXY(i, 0, 0);
+      assert.ok(Math.hypot(s.x - b.x, s.y - b.y) < G.Rb, 'start square next to the castle');
+    }
+  }
+  // spectators get the plain layout
+  const g = E.newGame([{ id: 'a' }, { id: 'b' }]);
+  assert.equal(makeGeom(g, null).phi, 0);
+  console.log('ludo colors and board turn ok');
+}

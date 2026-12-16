@@ -9,9 +9,12 @@ const GAME = 'ludo';
 const SAVE_KEY = 'pg_ludo_host';
 const NAME_KEY = 'pg_name';
 const PASS_KEY = 'pg_pass_names';
+const PASS_COLORS_KEY = 'pg_ludo_pass_colors';
+const COLOR_KEY = 'pg_ludo_color';
 const BOT_NAMES = ['Percy', 'Gwen', 'Lance', 'Mira', 'Bors', 'Elaine', 'Rowan', 'Isolde', 'Kay', 'Tristan'];
 const RULES_HTML = `<ul>
   <li>Each player has a squad of knights waiting in their castle. Get all of them to the keep in the middle to win.</li>
+  <li>Your castle is always at the <b>bottom left</b> of your own screen. Pick your knight color before the game starts: in a room, tap a color under <b>Your color</b>.</li>
   <li>Tap the die to roll. Roll a <b>6</b> to bring a knight out of the castle onto your colored start square.</li>
   <li>Knights march clockwise around the board, then turn up their own colored path to the keep. You need the exact number to reach the keep.</li>
   <li>Land on an enemy knight to <b>defeat it</b>: it goes back to its castle. Squares with a <b>shield</b> are safe, so nobody can be defeated there.</li>
@@ -56,6 +59,8 @@ const S = {
   passNames: loadPassNames(),
   passBots: 0,
   passYou: null,
+  passColors: loadPassColors(),
+  myColor: loadMyColor(),
 };
 
 // ---------- utilities ----------
@@ -76,7 +81,22 @@ const miniKnight = (ci, size = 30) => `<svg class="mk" viewBox="0 -2 40 42" widt
 
 // ---------- host-side state ----------
 function freshHostState(code) {
-  return { code, phase: 'lobby', seats: [{ id: S.myId, name: S.name }], settings: { pieces: 0, total: 4, anim: true }, game: null, hostId: S.myId };
+  return { code, phase: 'lobby', seats: [{ id: S.myId, name: S.name, color: S.myColor }], settings: { pieces: 0, total: 4, anim: true }, game: null, hostId: S.myId };
+}
+/** The color this player picked last time, or -1 if they never picked one. */
+function loadMyColor() {
+  const v = localStorage.getItem(COLOR_KEY);
+  return v == null ? -1 : E.validColor(Number(v));
+}
+function loadPassColors() {
+  try { const a = JSON.parse(localStorage.getItem(PASS_COLORS_KEY)); if (Array.isArray(a)) return a.slice(0, 8).map((x) => E.validColor(x)); } catch {}
+  return [];
+}
+/** Give every seat a distinct color, keeping the ones people picked. */
+function fixSeatColors(hs) {
+  if (!hs?.seats) return;
+  const cs = E.pickColors(hs.seats);
+  hs.seats.forEach((s, i) => { s.color = cs[i]; });
 }
 function loadPassNames() {
   try { const a = JSON.parse(localStorage.getItem(PASS_KEY)); if (Array.isArray(a) && a.length >= 2) return a.slice(0, 8).map((x) => String(x || '').slice(0, 16)); } catch {}
@@ -105,7 +125,7 @@ function makeView(cid) {
     you: cid,
     pass: !!S.pass,
     settings: hs.settings,
-    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, online: s.bot ? true : isOnline(s.id) })),
+    seats: hs.seats.map((s) => ({ id: s.id, name: s.name, bot: !!s.bot, color: s.color, online: s.bot ? true : isOnline(s.id) })),
     game: g ? { ...g, turnLeft: E.TURN_MS - (Date.now() - g.turnStartedAt) } : null,
   };
 }
@@ -115,6 +135,7 @@ function persist() {
 }
 function changed() {
   S.lastChange = Date.now();
+  if (S.hs?.phase === 'lobby') fixSeatColors(S.hs);
   persist();
   S.room?.broadcast();
   S.view = makeView(viewerId());
@@ -147,6 +168,20 @@ function hostAction(cid, a) {
       while (hs.seats.filter((x) => x.bot).length > want) { const i = hs.seats.map((x) => x.bot).lastIndexOf(true); hs.seats.splice(i, 1); }
       return changed();
     }
+    case 'color': {
+      // Each person picks their own color in the lobby. A color a bot holds is
+      // swapped with the bot; one another person holds stays theirs.
+      if (hs.phase !== 'lobby') return;
+      const seat = hs.seats.find((s) => s.id === cid && !s.bot);
+      const c = E.validColor(Number(a.c));
+      if (!seat || c < 0 || seat.color === c) return;
+      fixSeatColors(hs);
+      const other = hs.seats.find((s) => s !== seat && s.color === c);
+      if (other && !other.bot) { if (cid === S.myId || S.pass) toast(`${other.name} has ${E.COLOR_NAMES[c]}`); return; }
+      if (other) other.color = seat.color;
+      seat.color = c;
+      return changed();
+    }
     case 'removeSeat':
       if (!isHost || hs.phase !== 'lobby' || a.id === S.myId) return;
       hs.seats = hs.seats.filter((s) => s.id !== a.id);
@@ -160,6 +195,7 @@ function hostAction(cid, a) {
     case 'start':
     case 'again':
       if (!isHost || hs.seats.length < 2) return;
+      fixSeatColors(hs);
       hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0, fast: hs.settings.anim === false, portals: hs.settings.portals ?? null });
       hs.phase = 'play';
       return changed();
@@ -314,6 +350,7 @@ function startSolo(bots, pieces, anim = true, portals = null) {
   S.hs.settings.pieces = pieces;
   S.hs.settings.anim = anim;
   S.hs.settings.portals = portals;
+  S.hs.seats[0].color = S.myColor;
   for (let i = 0; i < bots; i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
   hostAction(S.myId, { type: 'start' });
   keepAwake(true);
@@ -325,7 +362,7 @@ function startPass() {
   S.mode = 'solo';
   S.pass = true;
   S.hs = freshHostState('SOLO');
-  S.hs.seats = names.map((name, i) => ({ id: 'pp' + i, name }));
+  S.hs.seats = names.map((name, i) => ({ id: 'pp' + i, name, color: S.passColors[i] ?? -1 }));
   S.passYou = 'pp0';
   S.hs.settings.pieces = S.soloPieces;
   S.hs.settings.anim = S.soloAnim;
@@ -333,6 +370,19 @@ function startPass() {
   for (let i = 0; i < Math.min(S.passBots, E.MAX_PLAYERS - names.length); i++) S.hs.seats.push({ id: 'bot' + i, name: botName(), bot: true });
   hostAction(S.myId, { type: 'start' });
   keepAwake(true);
+}
+/** The colors pass and play players will get, in seat order. */
+function passColorsNow() {
+  return E.pickColors(S.passNames.map((_, i) => ({ color: S.passColors[i] ?? -1 })));
+}
+function cyclePassColor(i) {
+  const now = passColorsNow();
+  const taken = new Set(now.filter((_, k) => k !== i));
+  let c = now[i];
+  do c = (c + 1) % E.COLORS.length; while (taken.has(c));
+  S.passColors = now;
+  S.passColors[i] = c;
+  localStorage.setItem(PASS_COLORS_KEY, JSON.stringify(S.passColors));
 }
 function setPassCount(n) {
   n = Math.max(2, Math.min(E.MAX_PLAYERS, n));
@@ -345,10 +395,10 @@ function passPanel() {
   const n = S.passNames.length, total = n + S.passBots;
   return `<div class="panel col" data-mode="pass">
         <h3 style="margin:0">Pass and play</h3>
-        <p class="muted" style="margin:0">Everyone shares this phone or tablet. Pass it to whoever's turn it is.</p>
+        <p class="muted" style="margin:0">Everyone shares this phone or tablet. Pass it to whoever's turn it is. Tap a knight to change that player's color.</p>
         <div class="optblock"><div class="optlab"><b>Players</b><span class="muted">People on this device</span></div>
           <div class="chips">${[2, 3, 4, 5, 6, 7, 8].map((k) => `<button class="chipbtn ${k === n ? 'on' : ''}" data-act="passCount" data-v="${k}">${k}</button>`).join('')}</div></div>
-        <div class="passnames">${S.passNames.map((nm, i) => `<label class="pname">${miniKnight(i, 28)}<input class="field" data-pass-name="${i}" maxlength="16" placeholder="Player ${i + 1}" value="${esc(nm)}" autocomplete="off" aria-label="Player ${i + 1} name"></label>`).join('')}</div>
+        <div class="passnames">${S.passNames.map((nm, i) => `<label class="pname"><button type="button" class="kbtn" data-act="passColor" data-v="${i}" aria-label="Change ${esc(nm || `Player ${i + 1}`)}'s color, now ${E.COLOR_NAMES[passColorsNow()[i]]}">${miniKnight(passColorsNow()[i], 28)}</button><input class="field" data-pass-name="${i}" maxlength="16" placeholder="Player ${i + 1}" value="${esc(nm)}" autocomplete="off" aria-label="Player ${i + 1} name"></label>`).join('')}</div>
         ${n < E.MAX_PLAYERS ? `<div class="optblock"><div class="optlab"><b>Bots</b><span class="muted">Optional extra knights</span></div>
           <div class="chips">${Array.from({ length: E.MAX_PLAYERS - n + 1 }, (_, k) => `<button class="chipbtn ${k === S.passBots ? 'on' : ''}" data-act="passBots" data-v="${k}">${k}</button>`).join('')}</div></div>` : ''}
         <div class="optblock"><div class="optlab"><b>Knights each</b></div>${piecesChips(S.soloPieces, total, 'soloPieces')}</div>
@@ -363,7 +413,7 @@ const roomHandlers = {
   getView: (cid) => makeView(cid),
   exportState: () => S.hs,
   onJoin, onLeave, canJoin,
-  onState: (view) => { S.view = view; render(); },
+  onState: (view) => { S.view = view; askMyColor(view); render(); },
   onStatus: (st) => { S.status = st; renderStatus(); },
   onReject: (reason) => { toast(reason, 4000); leaveRoom(); },
   onPromote: (state, o) => {
@@ -385,6 +435,16 @@ const roomHandlers = {
   onRole: () => renderStatus(),
 };
 
+/** Joining a room: ask once for the color this player picked last time, if nobody else has it. */
+function askMyColor(v) {
+  if (!v || v.phase !== 'lobby' || S.colorAsked === v.code) return;
+  const mine = v.seats.find((s) => s.id === v.you && !s.bot);
+  if (!mine) return;
+  S.colorAsked = v.code;
+  if (S.myColor < 0 || mine.color === S.myColor) return;
+  if (v.seats.some((s) => s !== mine && !s.bot && s.color === S.myColor)) return;
+  S.room?.send({ type: 'color', c: S.myColor });
+}
 async function createRoom() {
   if (!requireName() || S.busy) return;
   S.busy = true; render();
@@ -517,12 +577,21 @@ function menuHtml() {
         <div class="optblock"><div class="optlab"><b>Knights each</b></div>${piecesChips(S.soloPieces, S.soloTotal, 'soloPieces')}</div>
         <div class="optblock"><div class="optlab"><b>Animations</b><span class="muted">Off makes every move almost instant</span></div><div class="chips"><button class="chipbtn wide ${S.soloAnim ? 'on' : ''}" data-act="soloAnim" data-v="1">✨ On</button><button class="chipbtn wide ${!S.soloAnim ? 'on' : ''}" data-act="soloAnim" data-v="0">⚡ Off</button></div></div>
         ${portalChips(S.soloPortals, S.soloTotal, 'soloPortals')}
+        <div class="optblock"><div class="optlab"><b>Your color</b><span class="muted">Your castle is always at the bottom left</span></div>${colorChips(Math.max(0, S.myColor), 'soloColor')}</div>
         <button class="btn violet" data-act="solo">Play vs bots</button>
       </div>
       ${passPanel()}
     </div>
     <details class="panel rules"><summary>How to play</summary>${RULES_HTML}</details>
   </div>`;
+}
+/** One button per knight color. taken: color -> name of the person holding it. */
+function colorChips(val, act, taken = {}) {
+  return `<div class="chips colorchips" role="group" aria-label="Knight color">${E.COLORS.map((_, c) => {
+    const who = taken[c];
+    const label = E.COLOR_NAMES[c] + (c === val ? ' (yours)' : who ? ` (${who})` : '');
+    return `<button class="chipbtn ckn ${c === val ? 'on' : ''} ${who ? 'taken' : ''}" data-act="${act}" data-v="${c}" aria-label="${esc(label)}" aria-pressed="${c === val}" title="${esc(label)}" ${who ? 'disabled' : ''}>${miniKnight(c, 30)}</button>`;
+  }).join('')}</div>`;
 }
 function piecesChips(val, players, act) {
   const opts = [[0, `Auto · ${E.defaultPieces(players)}`], [1, '1'], [2, '2'], [3, '3'], [4, '4']];
@@ -537,7 +606,7 @@ function lobbyHtml(v) {
   const humans = v.seats.filter((s) => !s.bot).length;
   const bots = n - humans;
   const open = total - n;
-  const seats = v.seats.map((s, i) => `<div class="seat ${s.bot ? 'botseat' : ''}" ${isHost && s.bot ? `data-act="removeSeat" data-id="${esc(s.id)}"` : ''}>${miniKnight(i, 34)}
+  const seats = v.seats.map((s, i) => `<div class="seat ${s.bot ? 'botseat' : ''}" ${isHost && s.bot ? `data-act="removeSeat" data-id="${esc(s.id)}"` : ''}>${miniKnight(E.validColor(s.color) >= 0 ? s.color : i, 34)}
       <span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span>
       ${s.id === v.hostId ? '<span class="tag host">HOST</span>' : ''}${s.bot ? '<span class="tag">🤖 BOT</span>' : ''}${!s.online ? '<span class="tag off">OFFLINE</span>' : ''}
       ${isHost && s.id !== v.you ? `<button class="btn small ghost" data-act="removeSeat" data-id="${esc(s.id)}" aria-label="${s.bot ? 'Open this seat for a player' : 'Remove player'}">${s.bot ? 'Open seat' : '✕'}</button>` : ''}</div>`).join('')
@@ -547,8 +616,13 @@ function lobbyHtml(v) {
   const stepper = (act, val, min, max, label, sub) => `<div class="row stepper-row"><span class="grow"><b>${label}</b><br><span class="muted" style="font-size:14px">${sub}</span></span>
       <span class="stepper"><button class="btn small" data-act="${act}" data-d="-1" ${val <= min ? 'disabled' : ''} aria-label="Fewer">−</button><b>${val}</b><button class="btn small" data-act="${act}" data-d="1" ${val >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
   const pcs = v.settings.pieces || E.defaultPieces(Math.max(2, n));
+  const mine = v.seats.find((s) => s.id === v.you && !s.bot);
+  const taken = {};
+  for (const s of v.seats) if (s !== mine && !s.bot && E.validColor(s.color) >= 0) taken[s.color] = s.name;
+  const picker = mine ? `<div class="optblock"><div class="optlab"><b>Your color</b><span class="muted">Pick any free color. Your castle is always at the bottom left of your screen.</span></div>${colorChips(mine.color, 'pickColor', taken)}</div>` : '';
   return `<div class="screen lobby">
     <div class="panel col">
+      ${picker}
       ${isHost ? stepper('total', total, Math.max(2, humans), E.MAX_PLAYERS, 'Total players', `${humans} joined · ${bots} bot${bots === 1 ? '' : 's'} · ${open} open`)
         + stepper('bots', bots, 0, total - humans, 'Bots', open ? `Open seats wait for friends to join` : 'A friend who joins takes a bot\'s seat') : `<h3 style="margin:0">Players (${n}/${total})</h3>`}
       <div class="col" style="gap:8px">${seats}</div>
@@ -579,7 +653,10 @@ function renderGame(v) {
   if (!g) return;
   const myIdx = g.players.findIndex((p) => p.id === v.you);
   if (!S.board || S.board.gid !== g.gid || !document.getElementById('boardwrap')) {
-    const G = makeGeom(g);
+    // Turn the board so your own castle is at the bottom left. In pass and play
+    // the board stays put, turned for the first player on the list.
+    const viewIdx = S.pass ? g.players.findIndex((p) => !p.bot) : myIdx;
+    const G = makeGeom(g, viewIdx >= 0 ? g.players[viewIdx].arm : null);
     $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + `<div class="screen game">
       <div class="players" id="hudPlayers"></div>
       <div class="boardwrap" id="boardwrap">${boardSvg(g, G, myIdx)}<div class="lay" id="lkUnder"></div><div class="lay" id="lkPieces"></div><div class="lay" id="lkFx"></div></div>
@@ -1330,6 +1407,9 @@ document.addEventListener('click', async (e) => {
     case 'animToggle': { const on = !!S.view?.game?.fast; act({ type: 'setting', key: 'anim', value: on }); toast(on ? 'Animations on' : 'Animations off: fast moves'); break; }
     case 'animSet': act({ type: 'setting', key: 'anim', value: t.dataset.v === '1' }); break;
     case 'soloAnim': S.soloAnim = t.dataset.v === '1'; render(); break;
+    case 'soloColor': S.myColor = E.validColor(Number(t.dataset.v)) >= 0 ? Number(t.dataset.v) : 0; localStorage.setItem(COLOR_KEY, S.myColor); render(); break;
+    case 'pickColor': S.myColor = Number(t.dataset.v); localStorage.setItem(COLOR_KEY, S.myColor); act({ type: 'color', c: S.myColor }); break;
+    case 'passColor': cyclePassColor(Number(t.dataset.v)); render(); break;
     case 'pieces': act({ type: 'setting', key: 'pieces', value: Number(t.dataset.v) }); break;
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;

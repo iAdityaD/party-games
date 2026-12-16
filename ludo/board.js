@@ -1,19 +1,25 @@
 // Board geometry and SVG drawing for Ludo Knights.
 // Coordinates are in board units; one square is S units wide.
-import { COLORS, START_LOCAL, STAR_LOCAL, trackLen, finishPos, PORTAL_IN, portalOut } from './engine.js';
+import { COLORS, START_LOCAL, STAR_LOCAL, trackLen, finishPos, PORTAL_IN, portalOut, viewTurn } from './engine.js';
 
 export const S = 10;
 const TAU = Math.PI * 2;
 const r0For = (K) => (K === 4 ? 1.5 : K === 6 ? 2.7 : 3.7) * S;
 const rbFor = (K) => (K === 4 ? 2.25 : K === 6 ? 1.85 : 1.5) * S;
 
-export function makeGeom(g) {
+/**
+ * Board geometry. viewArm turns the whole board so that arm's base sits at the
+ * bottom left (each player sees their own castle there). The track still runs
+ * clockwise, so turn order and every rule stay the same.
+ */
+export function makeGeom(g, viewArm = null) {
   const K = g.K;
+  const phi = viewTurn(K, viewArm);
   const r0 = r0For(K);
   const rb = rbFor(K);
   const Rb = (1.68 * S + rb) / Math.sin(Math.PI / K);
   const L = trackLen(K);
-  const theta = (a) => -Math.PI / 2 + (TAU * a) / K;
+  const theta = (a) => -Math.PI / 2 + (TAU * a) / K + phi;
   const cell = (a, row, lat) => {
     const t = theta(a), r = r0 + (row + 0.5) * S;
     return { x: Math.cos(t) * r - Math.sin(t) * lat * S, y: Math.sin(t) * r + Math.cos(t) * lat * S, rot: (t * 180) / Math.PI + 90 };
@@ -62,7 +68,7 @@ export function makeGeom(g) {
     const c = cell(a, 5, 1); ext = Math.max(ext, Math.hypot(c.x, c.y) + S * 0.75);
     const b = baseCenter(a); ext = Math.max(ext, Math.hypot(b.x, b.y) + rb + S * 0.35);
   }
-  return { K, r0, rb, Rb, L, theta, cell, track, baseCenter, baseSlot, finishSpot, pieceXY, squareKey, armOwner, ext };
+  return { K, phi, r0, rb, Rb, L, theta, cell, track, baseCenter, baseSlot, finishSpot, pieceXY, squareKey, armOwner, ext };
 }
 
 export function shade(hex, f) {

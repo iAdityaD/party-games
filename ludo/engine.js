@@ -51,12 +51,47 @@ export function absOf(g, pi, pos) {
   return (13 * g.players[pi].arm + START_LOCAL + pos) % L;
 }
 
+/** A valid color index (0..7), or -1. */
+export const validColor = (c) => (Number.isInteger(c) && c >= 0 && c < COLORS.length ? c : -1);
+
+/**
+ * One distinct color per seat. A seat keeps the color it picked when it is
+ * valid and nobody earlier in the list already has it; the rest get the first
+ * free colors in order.
+ */
+export function pickColors(seats) {
+  const used = new Set();
+  const out = seats.map((s) => {
+    const c = validColor(s?.color);
+    if (c >= 0 && !used.has(c)) { used.add(c); return c; }
+    return -1;
+  });
+  return out.map((c) => {
+    if (c >= 0) return c;
+    let k = 0;
+    while (used.has(k)) k++;
+    used.add(k);
+    return k;
+  });
+}
+
+/**
+ * Turn for the board so that the viewer's base sits at the bottom left,
+ * in radians (added to every arm angle). null viewer: the plain layout.
+ */
+export function viewTurn(K, arm) {
+  if (arm == null || arm < 0) return 0;
+  const baseAngle = -Math.PI / 2 + (2 * Math.PI * arm) / K + Math.PI / K;
+  return (3 * Math.PI) / 4 - baseAngle;
+}
+
 export function newGame(seats, settings = {}) {
   const n = seats.length;
   const K = armsFor(n);
   const pc = Math.max(1, Math.min(4, settings.pieces || defaultPieces(n)));
+  const colors = pickColors(seats);
   const players = seats.map((s, i) => ({
-    id: s.id, name: s.name, bot: !!s.bot, color: i,
+    id: s.id, name: s.name, bot: !!s.bot, color: colors[i],
     arm: Math.round((i * K) / n) % K,
     pieces: Array(pc).fill(-1),
   }));
