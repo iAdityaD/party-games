@@ -164,3 +164,12 @@ svg.board .keep-ico { dominant-baseline: middle; }
 .autobtn.on b { color: #0d1a00; }
 .autobtn:active { transform: translateY(2px); }
 .tag.auto { background: #3fd17a33; color: #7dffa8; }
+
+/* knight color picker (lobby, solo) and the tappable knights in pass and play */
+.colorchips { gap: 6px; }
+.chipbtn.ckn { min-width: 46px; padding: 0 6px; display: grid; place-items: center; }
+.chipbtn.ckn .mk { pointer-events: none; }
+.chipbtn.ckn.taken { opacity: .35; filter: grayscale(.6); cursor: not-allowed; }
+.kbtn { appearance: none; background: none; border: 0; padding: 2px; margin: 0; cursor: pointer; border-radius: 50%; line-height: 0; }
+.kbtn:focus-visible { outline: 3px solid #ffd75a; outline-offset: 2px; }
+.kbtn .mk { pointer-events: none; }
