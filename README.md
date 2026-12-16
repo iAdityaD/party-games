@@ -17,7 +17,8 @@ Online play happens in a **party room** (`/party/`):
 
 1. The host taps *Start a party* and types the group passcode. They get a 6-character party code, a Share button, a link and a QR code.
 2. Friends open the link and tap *Ask to join*. The host taps ✅ or ❌ for each one. Nobody gets in without the host's tap, and the host can remove anyone.
-3. The host picks a game and everyone's screen switches to it. When the host goes back to the party, everyone comes back. Tonight's scores count wins across all the games and crown a champion of the night.
+3. The party lobby lists, top to bottom: **+ Invite** (the code and QR code in a pop-up) and **Log off** (with a warning first), the players with a colour-coded status, tonight's scores, and the games with a Play button each. The host (called the admin in the party room) sees join requests in the players list with a **Let in** button, and 🤵 Admin and 🦵 Kick beside each player.
+4. The host picks a game and everyone's screen switches to it. When the host goes back to the party, everyone comes back. Tonight's scores count wins across all the games and crown a champion of the night.
 
 Every game's lobby has the same layout (`shared/lobby.js`). The **+ Invite** button at the top opens the party code, QR code and share buttons, and **?** opens the full rules. Players see a short summary of the game, an *I'm ready* button and the players list at the bottom. The host sees the game settings, the players list with who is ready, and the Start button.
 
@@ -46,4 +47,4 @@ The web config is in `shared/firebase-config.js`. The SDK is bundled in `shared/
 
 ## Develop
 
-No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching, `node tests/ludo.test.mjs` to test the Ludo rules, `node tests/odd.test.mjs` to test Odd One Out, `node tests/draw.test.mjs` to test Doodle Draw chat and near-miss letters, `node tests/stat.test.mjs` to test the Stat Attack rules, deck balance and bots, `node tests/snakes.test.mjs` to test the Dice Quest rules, `node tests/tycoon.test.mjs` to test the Tycoon Town rules and bots, and `node tests/lobby.test.mjs` to test the shared lobby that every game uses.
+No build step is needed. Serve the folder with any static server, for example `python3 -m http.server`, and open http://localhost:8000. Run `node tests/engine.test.mjs` to test the card rules, `node tests/emoji.test.mjs` to test the emoji puzzles and answer matching, `node tests/ludo.test.mjs` to test the Ludo rules, `node tests/odd.test.mjs` to test Odd One Out, `node tests/draw.test.mjs` to test Doodle Draw chat and near-miss letters, `node tests/stat.test.mjs` to test the Stat Attack rules, deck balance and bots, `node tests/snakes.test.mjs` to test the Dice Quest rules, `node tests/tycoon.test.mjs` to test the Tycoon Town rules and bots, `node tests/lobby.test.mjs` to test the shared lobby that every game uses, and `node tests/party.test.mjs` to test the party room lobby.
