@@ -303,4 +303,19 @@ function simulate(n, settings = {}, maxActions = 40000) {
   assert.equal(v.decks, undefined);
   assert.equal(v.deckSize.surprise, 16);
 }
+
+// ---------- message pacing: each line of event text gets time to be read ----------
+{
+  const g = game(2);
+  // A quick build (420ms) and a mortgage right after: the first line must stay up for HOLD_MS.
+  const ev = { steps: [{ t: 'build', pi: 0, sp: 1, h: 1 }, { t: 'mort', pi: 0, sp: 3, m: true }] };
+  assert.ok(E.animMs(g, ev) >= 120 + 2 * E.HOLD_MS, 'two text lines need two holds');
+  // Purchases and builds keep their money move quiet; rent and taxes get their own line.
+  assert.equal(E.stepHasText({ t: 'cash', why: 'Build' }), false);
+  assert.equal(E.stepHasText({ t: 'cash', why: 'Bought Kite Street' }), false);
+  assert.equal(E.stepHasText({ t: 'cash', why: 'Rent: Kite Street' }), true);
+  assert.equal(E.stepHasText({ t: 'cash', why: 'Income Tax' }), true);
+  g.settings.fast = true;
+  assert.ok(E.animMs(g, ev) >= 120 + 2 * E.HOLD_FAST_MS);
+}
 console.log('tycoon tests passed');
