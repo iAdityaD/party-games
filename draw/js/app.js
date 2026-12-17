@@ -4,6 +4,7 @@ import { Board } from './board.js';
 import { celebrate as sharedCelebrate } from '../../shared/celebrate.js';
 import { SETS, SET_IDS } from './words.js';
 import { seatsHtml, inviteBody, readyCount } from '../../shared/lobby.js';
+import { askLeave } from '../../shared/ui.js';
 const ALL_WORDS = [...new Set(SET_IDS.flatMap((id) => SETS[id].words))];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -142,7 +143,9 @@ async function joinRoom(code) {
   if (!readName()) return;
   code = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length < 4 || code.length > 8) { toast('Check the party code.'); return; }
-  busy(true, 'Joining ' + code + '…');
+  busy(true);
+  $('#connCode').textContent = code;
+  show('connecting');
   room = new Room(); wireRoom(room); mode = 'client';
   try {
     await room.join(code, pid, me.name);
@@ -153,12 +156,12 @@ async function joinRoom(code) {
     console.error(e);
     toast(e.type === 'peer-unavailable' || e.type === 'timeout' ? `Room ${code} was not found. Check the code with your host.` : 'Could not connect. Check your internet and try again.', 4000);
     room.destroy(); room = null; mode = null;
+    show('home');
   } finally { busy(false); }
 }
 
 function leaveRoom(silent) {
   if (room && room.exitToParty && mode !== 'practice') { room.exitToParty(); return; } // online games live in a party
-  if (!silent && mode !== 'practice' && !confirm('Leave this room?')) return;
   if (game) game.stop();
   if (room) room.destroy();
   game = null; room = null; view = null; mode = null; lastTurnNo = -1;
@@ -186,7 +189,7 @@ function readName() {
 let busyEl;
 function busy(on, text) {
   $$('#home button').forEach((b) => { b.disabled = on; });
-  if (on) { busyEl = document.createElement('div'); busyEl.className = 'toast'; busyEl.textContent = text; $('#toasts').append(busyEl); } else if (busyEl) { busyEl.remove(); busyEl = null; }
+  if (on && text) { busyEl = document.createElement('div'); busyEl.className = 'toast'; busyEl.textContent = text; $('#toasts').append(busyEl); } else if (busyEl) { busyEl.remove(); busyEl = null; }
 }
 function setupHome() {
   $('#nameInput').value = me.name;
@@ -221,13 +224,18 @@ async function share() {
 async function copyLink() {
   if (!room) return;
   const url = joinUrl(room.code);
-  try { await navigator.clipboard.writeText(url); toast('Invite link copied.'); } catch { prompt('Copy this link:', url); }
+  try { await navigator.clipboard.writeText(url); toast('Invite link copied.'); } catch { openModal('invite'); toast('Copy the link or show the QR code.'); }
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-action]'); if (!a) return;
   if (a.dataset.action === 'share') share();
   if (a.dataset.action === 'copy') copyLink();
-  if (a.dataset.action === 'leave') leaveRoom(mode === 'practice');
+  if (a.dataset.action === 'leave') {
+    // Leaving a round that is going: ask first, in the game's own pop-up.
+    const live = room && mode !== 'practice' && view && view.phase !== 'lobby' && view.phase !== 'over';
+    if (live) askLeave().then((yes) => { if (yes) leaveRoom(false); });
+    else leaveRoom(mode === 'practice');
+  }
   if (a.dataset.action === 'invite') openModal('invite');
   if (a.dataset.action === 'rules') openModal('rules');
 });
@@ -321,15 +329,20 @@ function renderLobby() {
   $('#hostSettings').hidden = !isHost;
   $('#startBar').hidden = !isHost;
   if (isHost) {
-    $('#setRounds').value = s.settings.rounds; $('#setTime').value = s.settings.drawTime;
+    const chips = (vals, cur, key, fmt) => vals.map((n) => `<button type="button" class="chip${n === cur ? ' on' : ''}" data-key="${key}" data-v="${n}" aria-pressed="${n === cur}">${fmt(n)}</button>`).join('');
+    $('#setRounds').innerHTML = chips([1, 2, 3, 4, 5, 6], s.settings.rounds, 'rounds', (n) => n);
+    $('#setTime').innerHTML = chips([45, 60, 80, 100, 120], s.settings.drawTime, 'drawTime', (n) => n + ' s');
     renderSets(s, isHost);
     $('#btnStart').disabled = online < 2;
-    $('#btnStart').textContent = online < 2 ? 'Waiting for players…' : `Start game with ${online} players` + (rc.of && rc.ready < rc.of ? ` · ${rc.ready} of ${rc.of} ready` : '');
-    $('#lobbyNote').textContent = online < 2 ? 'Waiting for at least one more player to join…' : '';
+    $('#btnStart').textContent = online < 2 ? 'Waiting for players…' : `▶ Start with ${online} players`;
+    $('#lobbyNote').textContent = online < 2 ? 'Waiting for at least one more player to join…' : rc.of && rc.ready < rc.of ? `${rc.ready} of ${rc.of} ready` : '';
   }
 }
 $('#btnReady').onclick = () => { const mine = view?.players.find((p) => p.pid === pid); toHost({ t: 'ready', on: !mine?.ready }); };
-$('#setRounds').onchange = $('#setTime').onchange = () => toHost({ t: 'settings', rounds: +$('#setRounds').value, drawTime: +$('#setTime').value });
+$('#hostSettings .settings').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-key]'); if (!b || !view || view.hostPid !== pid) return;
+  toHost({ t: 'settings', [b.dataset.key]: +b.dataset.v });
+});
 
 // ---------- word sets ----------
 function parseCustom(text) { return text.split(/[\n,]+/).map((w) => w.trim()).filter(Boolean); }
@@ -344,7 +357,8 @@ function renderSets(s, isHost) {
   $('#customBox').hidden = !isHost;
   const ta = $('#customWords');
   if (isHost && document.activeElement !== ta && !ta.dataset.dirty) ta.value = (s.settings.custom || []).join('\n');
-  $('#customOnly').checked = !!s.settings.customOnly;
+  $('#customOnly').classList.toggle('on', !!s.settings.customOnly);
+  $('#customOnly').setAttribute('aria-pressed', String(!!s.settings.customOnly));
 }
 $('#setChips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-set]'); if (!b || !view || view.hostPid !== pid) return;
@@ -360,7 +374,7 @@ $('#customWords').addEventListener('input', (e) => {
   clearTimeout(customT);
   customT = setTimeout(() => { toHost({ t: 'settings', custom: parseCustom(e.target.value) }); delete e.target.dataset.dirty; }, 400);
 });
-$('#customOnly').onchange = (e) => toHost({ t: 'settings', customOnly: e.target.checked });
+$('#customOnly').onclick = () => toHost({ t: 'settings', customOnly: !view?.settings.customOnly });
 $('#btnStart').onclick = () => toHost({ t: 'start' });
 
 function renderGame(prev) {

@@ -5,6 +5,7 @@ import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
+import { toast, askLeave, connectingHtml, paint } from '../shared/ui.js';
 
 const GAME = 'snakes';
 const NAME_KEY = 'pg_name';
@@ -63,13 +64,6 @@ function loadPassNames() {
 }
 
 // ---------- utilities ----------
-function toast(text, ms = 2200) {
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = text;
-  document.getElementById('toasts').appendChild(el);
-  setTimeout(() => el.remove(), ms);
-}
 function setUrlRoom(code) {
   const u = new URL(location.href);
   if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
@@ -371,7 +365,7 @@ async function joinRoom(code) {
   code = normalizeCode(code);
   if (!code) { toast('Enter a party code'); return; }
   if (!requireName() || S.busy) return;
-  S.busy = true; S.joinError = ''; render();
+  S.busy = true; S.joining = code; S.joinError = ''; render();
   try {
     leaveRoom(false);
     const room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
@@ -383,7 +377,7 @@ async function joinRoom(code) {
   } catch (e) {
     S.joinError = e.message || String(e);
     toast(S.joinError, 4000);
-  } finally { S.busy = false; render(); }
+  } finally { S.busy = false; S.joining = null; render(); }
 }
 
 function leaveRoom(goMenu = true) {
@@ -432,15 +426,15 @@ function render() {
   const v = S.view;
   let screen = 'menu';
   if (S.mode && v) screen = v.phase === 'lobby' ? 'lobby' : 'game';
-  else if (S.mode) screen = 'connecting';
+  else if (S.mode || S.joining) screen = 'connecting';
   if (screen === 'game') {
     renderGame(v);
   } else {
     S.board = null;
     if (screen === 'lobby') document.body.dataset.board = v.settings.board || E.DEFAULT_BOARD; else delete document.body.dataset.board;
-    if (screen === 'menu') $app.innerHTML = header() + menuHtml();
-    else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen" style="justify-content:center;text-align:center"><p class="muted">Connecting to the party…</p></div>`;
-    else $app.innerHTML = header(shareBtn()) + lobbyHtml(v);
+    if (screen === 'menu') paint($app, header() + menuHtml());
+    else if (screen === 'connecting') paint($app, header() + connectingHtml(S.joining || S.room?.code));
+    else paint($app, header(shareBtn()) + lobbyHtml(v));
   }
   S.screen = screen;
   renderStatus();
@@ -509,8 +503,8 @@ function lobbyHtml(v) {
     players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => miniPawn(i, 32) },
     start: {
       ok: n >= 2,
-      label: n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`,
-      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.` : '',
+      label: n < 2 ? 'Add a player or a bot' : `▶ Start with ${n} players`,
+      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's stay' : ' stays'} empty` : '',
     },
   });
 }
@@ -1219,7 +1213,7 @@ document.addEventListener('click', async (e) => {
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
-    case 'leave': if ((S.mode !== 'solo' || S.pass) && S.view?.phase === 'play' && !window.confirm('Leave this game?')) return; leaveRoom(); break;
+    case 'leave': if ((S.mode !== 'solo' || S.pass) && S.view?.phase === 'play' && !(await askLeave())) return; leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Dice Quest with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;

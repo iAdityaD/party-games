@@ -39,11 +39,11 @@ export const inviteButton = () => `<button class="btn small invitebtn" data-act=
 
 /** What the Invite button opens: the party code, its QR code (qr is ready-made SVG) and share buttons. */
 export function inviteBody({ code, qr = '', closeAct = 'closeModal' }) {
-  return `<h3 style="margin:0">Invite players</h3>
+  return `<h3 class="lb-h">Invite players</h3>
     <div class="muted lb-lbl">Party code</div>
     <div class="code-big">${esc(code)}</div>
     ${qr ? `<div class="qr">${qr}</div>` : ''}
-    <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
+    <div class="row lb-share"><button class="btn primary" data-act="shareNative">Share invite</button><button class="btn" data-act="copy">Copy link</button></div>
     <p class="muted lb-note">Friends scan the code or open the link. You can switch apps to share, and everyone reconnects when you come back.</p>
     <button class="btn ghost" data-act="${closeAct}">Close</button>`;
 }
@@ -106,7 +106,7 @@ export function lobbyHtml(o) {
     : '';
   const readyLine = !solo && rc.of ? `<span class="lb-count ${rc.ready === rc.of ? 'all' : ''}">${rc.ready} of ${rc.of} ready</span>` : '';
   const playersPanel = `<section class="panel col lb-players" aria-label="${esc(label)}">
-      <div class="row lb-head"><h3 class="grow" style="margin:0">${esc(label)} <span class="muted">${n}/${total}</span></h3>${readyLine}</div>
+      <div class="row lb-head"><h3 class="grow lb-h">${esc(label)} <span class="muted">${n}/${total}</span></h3>${readyLine}</div>
       ${steppers}
       ${seatsHtml({ v, isHost, solo, total, avatar: p.avatar, openSeats: p.openSeats })}
     </section>`;
@@ -114,14 +114,15 @@ export function lobbyHtml(o) {
 
   if (isHost) {
     const st = o.start || {};
-    const waitingOn = !solo && rc.of && rc.ready < rc.of ? ` · ${rc.ready} of ${rc.of} ready` : '';
+    const waiting = !solo && rc.of && rc.ready < rc.of ? `${rc.ready} of ${rc.of} ready` : '';
+    const note = [st.ok ? waiting : '', st.note || ''].filter(Boolean).join(' · ');
     return `<div class="screen lobby lb lb-host">
-      <section class="panel col lb-settings"><h3 style="margin:0">Game settings</h3>${o.settings || ''}</section>
+      <section class="panel col lb-settings"><h3 class="lb-h">Game settings</h3>${o.settings || ''}</section>
       ${mine}
       ${playersPanel}
       <div class="lb-startbar">
-        <button class="btn primary lb-start" data-act="start" ${st.ok ? '' : 'disabled'}>${st.label || 'Start game'}${st.ok ? waitingOn : ''}</button>
-        ${st.note ? `<p class="muted lb-note" style="text-align:center;margin:0">${st.note}</p>` : ''}
+        <button class="btn primary lb-start" data-act="start" ${st.ok ? '' : 'disabled'}>${st.label || 'Start game'}</button>
+        ${note ? `<p class="muted lb-note lb-center">${note}</p>` : ''}
       </div>
     </div>`;
   }
@@ -130,13 +131,13 @@ export function lobbyHtml(o) {
   const facts = (o.facts || []).filter((f) => f && f[1] !== '' && f[1] != null);
   const ready = me && !me.bot ? `<div class="lb-readybox">
       <button class="btn ${me.ready ? 'lb-isready' : 'primary'} lb-ready" data-act="lobbyReady" data-v="${me.ready ? 0 : 1}" aria-pressed="${!!me.ready}">${me.ready ? '✓ Ready' : "I'm ready"}</button>
-      <p class="muted lb-note" style="margin:0;text-align:center">${me.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The host starts the game.'}</p>
-    </div>` : `<p class="muted lb-note" style="text-align:center;margin:0">You're watching this game. The host starts it.</p>`;
+      <p class="muted lb-note lb-center">${me.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The host starts the game.'}</p>
+    </div>` : `<p class="muted lb-note lb-center">You're watching this game. The host starts it.</p>`;
   return `<div class="screen lobby lb">
     <section class="panel col lb-about">
       <p class="lb-sum">${o.summary || ''}</p>
       ${facts.length ? `<div class="lb-facts">${facts.map(([k, val]) => `<span class="lb-fact"><small>${esc(k)}</small><b>${esc(val)}</b></span>`).join('')}</div>` : ''}
-      <p class="muted lb-note" style="margin:0">Full rules: tap <b>?</b> at the top.</p>
+      <p class="muted lb-note lb-flat">Full rules: tap <b>?</b> at the top.</p>
     </section>
     ${mine}
     ${ready}

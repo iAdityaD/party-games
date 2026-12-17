@@ -35,7 +35,7 @@ export function topHtml({ code, isHost, st }) {
   const tip = !st.up ? 'Reconnecting…' : st.hostAway ? 'Admin is away…' : 'Connected';
   return `<div class="ptop">
     <a class="pill ghost" href="../" aria-label="All games">←</a>
-    <div class="ptitle"><b>Party ${esc(code)}</b><span class="dot ${warn ? 'warn' : ''}" title="${tip}" aria-label="${tip}"></span>${warn ? `<small>${tip}</small>` : ''}</div>
+    <div class="ptitle"><b><span class="pfx">Party </span>${esc(code)}</b><span class="dot ${warn ? 'warn' : ''}" title="${tip}" aria-label="${tip}"></span>${warn ? `<small>${tip}</small>` : ''}</div>
     <button class="pill go" data-act="invite" aria-label="Invite friends">＋ Invite</button>
     <button class="pill" data-act="logoff" aria-label="${isHost ? 'Log off or end the party' : 'Log off'}">⏻ Log off</button>
   </div>`;
@@ -58,8 +58,7 @@ export function playersHtml(o) {
   const champ = new Set(o.champNames || []);
   const reqRows = pending.map(([uid, r]) => `<li class="prow asking">
       <span class="av q">?</span>
-      <span class="nm">${esc(r.name || 'Player')}</span>
-      ${statusTag('asking')}
+      <span class="who"><span class="nm">${esc(r.name || 'Player')}</span>${statusTag('asking')}</span>
       <span class="acts">
         <button class="ib in" data-act="yes" data-uid="${esc(uid)}" aria-label="Let ${esc(r.name || 'Player')} in"><i>✅</i><small>Let in</small></button>
         <button class="ib no" data-act="no" data-uid="${esc(uid)}" aria-label="Don't let ${esc(r.name || 'Player')} in"><i>✖</i><small>No</small></button>
@@ -73,8 +72,7 @@ export function playersHtml(o) {
       </span>` : '';
     return `<li class="prow ${m.online ? '' : 'off'} ${me ? 'me' : ''}">
       <span class="av" style="background:${AV[i % AV.length]}">${esc((m.name || '?')[0].toUpperCase())}</span>
-      <span class="nm">${esc(m.name)}${champ.has(m.name) ? ' 👑' : ''}${me ? ' <small>(you)</small>' : ''}</span>
-      ${statusTag(kind)}
+      <span class="who"><span class="nm">${esc(m.name)}${champ.has(m.name) ? ' 👑' : ''}${me ? ' <small>(you)</small>' : ''}</span>${statusTag(kind)}</span>
       ${acts}</li>`;
   }).join('');
   const count = people.length;

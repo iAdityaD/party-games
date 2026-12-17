@@ -3,6 +3,7 @@ import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
+import { toast, askLeave, connectingHtml, paint } from '../shared/ui.js';
 
 const GAME = 'cards';
 const SAVE_KEY = 'pg_cards_host';
@@ -48,13 +49,6 @@ const S = {
 };
 
 // ---------- utilities ----------
-function toast(text, ms = 2200) {
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = text;
-  document.getElementById('toasts').appendChild(el);
-  setTimeout(() => el.remove(), ms);
-}
 function setUrlRoom(code) {
   const u = new URL(location.href);
   if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
@@ -342,7 +336,7 @@ async function joinRoom(code) {
   code = normalizeCode(code);
   if (!code) { toast('Enter a room code'); return; }
   if (!requireName() || S.busy) return;
-  S.busy = true; S.joinError = ''; render();
+  S.busy = true; S.joining = code; S.joinError = ''; render();
   try {
     leaveRoom(false);
     const room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
@@ -354,7 +348,7 @@ async function joinRoom(code) {
   } catch (e) {
     S.joinError = e.message || String(e);
     toast(S.joinError, 4000);
-  } finally { S.busy = false; render(); }
+  } finally { S.busy = false; S.joining = null; render(); }
 }
 
 function loadSave() {
@@ -408,10 +402,10 @@ function render() {
   const v = S.view;
   let screen = 'menu';
   if (S.mode && v) screen = v.phase === 'lobby' ? 'lobby' : 'game';
-  else if (S.mode) screen = 'connecting';
-  if (screen === 'menu') $app.innerHTML = header() + menuHtml();
-  else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen" style="justify-content:center;text-align:center"><p class="muted">Connecting to room…</p></div>`;
-  else if (screen === 'lobby') $app.innerHTML = header(shareBtn()) + lobbyHtml(v);
+  else if (S.mode || S.joining) screen = 'connecting';
+  if (screen === 'menu') paint($app, header() + menuHtml());
+  else if (screen === 'connecting') paint($app, header() + connectingHtml(S.joining || S.room?.code));
+  else if (screen === 'lobby') paint($app, header(shareBtn()) + lobbyHtml(v));
   else $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + gameHtml(v);
   S.screen = screen;
   layoutHand();
@@ -464,12 +458,13 @@ function lobbyHtml(v) {
     v, isHost,
     summary: 'Play a card that matches the top card by color or symbol. Skips, +2s and wilds slow everyone down. First to empty their hand wins.',
     facts: [['Stacking', v.settings.stacking ? 'On' : 'Off']],
-    settings: `<label class="switch"><span><b>Stacking</b><br><span class="muted" style="font-size:14px">+2 on +2, +4 on +4 passes it on</span></span><input type="checkbox" data-act="stacking" ${v.settings.stacking ? 'checked' : ''}></label>`,
+    settings: `<div class="optblock"><div class="optlab"><b>Stacking</b><span class="muted">+2 on +2, +4 on +4 passes it on</span></div>
+      <div class="chips" role="group" aria-label="Stacking"><button class="chipbtn wide ${v.settings.stacking ? 'on' : ''}" data-act="stacking" data-v="1" aria-pressed="${!!v.settings.stacking}">On</button><button class="chipbtn wide ${!v.settings.stacking ? 'on' : ''}" data-act="stacking" data-v="0" aria-pressed="${!v.settings.stacking}">Off</button></div></div>`,
     players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${s.bot ? '🤖' : esc(s.name[0] || '?').toUpperCase()}</span>` },
     start: {
       ok: n >= 2,
-      label: n < 2 ? 'Waiting for players… (or add a bot)' : `Start game with ${n} players`,
-      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's' : ''} will be left out if you start now.` : '',
+      label: n < 2 ? 'Add a player or a bot' : `▶ Start with ${n} players`,
+      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's stay' : ' stays'} empty` : '',
     },
   });
 }
@@ -800,7 +795,7 @@ document.addEventListener('click', async (e) => {
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
-    case 'leave': if (S.mode !== 'solo' && S.view?.phase === 'play' && !confirmLeave()) return; leaveRoom(); break;
+    case 'leave': if (S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return; leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Color Clash with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
@@ -817,10 +812,8 @@ document.addEventListener('click', async (e) => {
     case 'clash': act({ type: 'clash' }); break;
     case 'pickColor': { const id = S.pendingWild; S.pendingWild = null; renderModal(); act({ type: 'play', cardId: id, color: t.dataset.color }); break; }
     case 'cancelWild': S.pendingWild = null; renderModal(); break;
+    case 'stacking': act({ type: 'setting', key: 'stacking', value: t.dataset.v === '1' }); break;
   }
-});
-document.addEventListener('change', (e) => {
-  if (e.target.matches('[data-act="stacking"]')) act({ type: 'setting', key: 'stacking', value: e.target.checked });
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
@@ -828,7 +821,6 @@ document.addEventListener('keydown', (e) => {
   if (e.target.id === 'name') { S.name = e.target.value.trim(); localStorage.setItem(NAME_KEY, S.name); }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'name') { S.name = e.target.value.trim().slice(0, 16); localStorage.setItem(NAME_KEY, S.name); } });
-function confirmLeave() { return window.confirm('Leave this game?'); }
 
 // Host: warn before closing the tab mid-game.
 window.addEventListener('beforeunload', (e) => {

@@ -51,6 +51,11 @@
     </div>
   </section>
 
+  <!-- JOINING: shown while the page joins its party, instead of the home screen -->
+  <section id="connecting" class="screen" role="status">
+    <div class="pg-connecting"><div class="pg-spin" aria-hidden="true"></div><p class="pg-conn-t">Joining the party <b id="connCode"></b>…</p></div>
+  </section>
+
   <!-- LOBBY: the same layout as every other game (see shared/lobby.js) -->
   <section id="lobby" class="screen">
     <div class="lobby-wrap">
@@ -78,12 +83,8 @@
         <div id="hostSettings" class="card lb-settings">
           <div class="label">Game settings</div>
           <div class="settings">
-            <label>Rounds
-              <select id="setRounds"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select>
-            </label>
-            <label>Draw time
-              <select id="setTime"><option value="45">45 s</option><option value="60">60 s</option><option value="80" selected>80 s</option><option value="100">100 s</option><option value="120">120 s</option></select>
-            </label>
+            <div class="opt"><span class="opt-l">Rounds</span><div id="setRounds" class="set-chips" role="group" aria-label="Rounds"></div></div>
+            <div class="opt"><span class="opt-l">Draw time</span><div id="setTime" class="set-chips" role="group" aria-label="Draw time"></div></div>
           </div>
           <div class="sets-block">
             <div class="label">Word sets <span id="setsSummary" class="sets-summary"></span></div>
@@ -91,7 +92,7 @@
             <details id="customBox" class="custom-box">
               <summary>Add your own words</summary>
               <textarea id="customWords" rows="3" maxlength="6000" placeholder="One per line or separated by commas, e.g. our school, Ravi's bike, Goa trip"></textarea>
-              <label class="check"><input type="checkbox" id="customOnly"> Use only my words</label>
+              <button type="button" class="chip" id="customOnly" aria-pressed="false">Use only my words</button>
             </details>
           </div>
         </div>

@@ -10,10 +10,8 @@ body { min-height: 100dvh; background:
 #app { max-width: 980px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
 body.ingame #app { max-width: none; height: 100dvh; min-height: 0; overflow: hidden; }
 body.ingame { overflow: hidden; }
-header.bar { display: flex; align-items: center; gap: 6px; padding: max(8px, env(safe-area-inset-top)) 10px 4px; min-height: 48px; }
 header.bar .title { font-family: var(--display); color: var(--gold); text-shadow: 0 2px 0 #0008; white-space: nowrap; font-size: 17px; }
 header.bar .title b { font-weight: 400; color: #fff; }
-.iconbtn { width: 38px; height: 38px; padding: 0 !important; font-size: 17px; }
 .screen { flex: 1; display: flex; flex-direction: column; padding: 8px 14px 18px; gap: 14px; }
 .panel { background: linear-gradient(180deg, #19344f, #132a40); border: 2px solid var(--line); box-shadow: 0 10px 24px #0008; }
 .panel h3, .modal h3, details.rules summary { font-family: var(--display); font-weight: 400; color: var(--gold); letter-spacing: .02em; }

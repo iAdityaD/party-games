@@ -4,6 +4,7 @@ import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
+import { toast, askLeave, connectingHtml } from '../shared/ui.js';
 
 const GAME = 'emoji';
 const SAVE_KEY = 'pg_emoji_host';
@@ -44,13 +45,6 @@ const S = {
 };
 
 // ---------- utilities ----------
-function toast(text, ms = 2200) {
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = text;
-  document.getElementById('toasts').appendChild(el);
-  setTimeout(() => el.remove(), ms);
-}
 function setUrlRoom(code) {
   const u = new URL(location.href);
   if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
@@ -420,7 +414,7 @@ async function joinRoom(code) {
   code = normalizeCode(code);
   if (!code) { toast('Enter a room code'); return; }
   if (!requireName() || S.busy) return;
-  S.busy = true; S.joinError = ''; render();
+  S.busy = true; S.joining = code; S.joinError = ''; render();
   try {
     leaveRoom(false);
     const room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
@@ -432,7 +426,7 @@ async function joinRoom(code) {
   } catch (e) {
     S.joinError = e.message || String(e);
     toast(S.joinError, 4000);
-  } finally { S.busy = false; render(); }
+  } finally { S.busy = false; S.joining = null; render(); }
 }
 
 function loadSave() {
@@ -487,7 +481,7 @@ function render() {
   const v = S.view;
   let screen = 'menu';
   if (S.mode && v) screen = v.phase === 'lobby' ? 'lobby' : v.phase === 'over' ? 'over' : 'game';
-  else if (S.mode) screen = 'connecting';
+  else if (S.mode || S.joining) screen = 'connecting';
   if (screen === 'game') {
     renderGame(v);
   } else {
@@ -495,7 +489,7 @@ function render() {
     if (key !== shownScreen || screen === 'menu') {
       const keepName = document.getElementById('name')?.value;
       if (screen === 'menu') $app.innerHTML = header() + menuHtml();
-      else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen center"><p class="muted">Connecting to room…</p></div>`;
+      else if (screen === 'connecting') $app.innerHTML = header() + connectingHtml(S.joining || S.room?.code);
       else if (screen === 'lobby') $app.innerHTML = header() + lobbyHtml(v);
       else $app.innerHTML = header() + overHtml(v);
       if (keepName !== undefined && document.getElementById('name')) document.getElementById('name').value = keepName;
@@ -731,7 +725,7 @@ document.addEventListener('click', async (e) => {
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
     case 'leave':
-      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !confirm('Leave this game?')) return;
+      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return;
       leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Emoji Movie Guess with me'); if (r === 'copied') toast('Link copied'); break; }
