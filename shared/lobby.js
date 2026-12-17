@@ -27,10 +27,19 @@ export function setReady(hs, cid, on) {
 export function clearReady(hs) {
   for (const s of hs?.seats || []) delete s.ready;
 }
-/** Ready count among the people who aren't the host (the host starts the game, and bots are always ready). */
+/**
+ * Ready count among the people who aren't the host (the host starts the game, and bots are always ready).
+ * Players who are away (online === false) don't count, so one dropped phone can't hold up the room.
+ */
 export function readyCount(seats, hostId) {
-  const people = (seats || []).filter((s) => !s.bot && s.id !== hostId);
+  const people = (seats || []).filter((s) => !s.bot && s.id !== hostId && s.online !== false);
   return { ready: people.filter((s) => s.ready).length, of: people.length };
+}
+
+/** Host side: can the game start? Everyone here (online(id) says who is) has tapped I'm ready. */
+export function allReady(hs, online = () => true) {
+  const rc = readyCount((hs?.seats || []).map((s) => ({ ...s, online: s.bot || online(s.id) })), hs?.hostId);
+  return rc.ready >= rc.of;
 }
 
 // ---------- pieces ----------
@@ -114,14 +123,18 @@ export function lobbyHtml(o) {
 
   if (isHost) {
     const st = o.start || {};
-    const waiting = !solo && rc.of && rc.ready < rc.of ? `${rc.ready} of ${rc.of} ready` : '';
-    const note = [st.ok ? waiting : '', st.note || ''].filter(Boolean).join(' · ');
+    // The Start button only lights up once every player here has tapped I'm ready.
+    const notReady = !solo && rc.of && rc.ready < rc.of;
+    const ok = st.ok && !notReady;
+    const label = st.ok && notReady ? `Waiting · ${rc.ready}/${rc.of} ready` : st.label || 'Start game';
+    const count = st.ok && !solo && !notReady ? `${n} player${n === 1 ? '' : 's'}` : '';
+    const note = notReady && st.ok ? 'Starts when everyone is ready' : [count, st.note || ''].filter(Boolean).join(' · ');
     return `<div class="screen lobby lb lb-host">
       <section class="panel col lb-settings"><h3 class="lb-h">Game settings</h3>${o.settings || ''}</section>
       ${mine}
       ${playersPanel}
       <div class="lb-startbar">
-        <button class="btn primary lb-start" data-act="start" ${st.ok ? '' : 'disabled'}>${st.label || 'Start game'}</button>
+        <button class="btn primary lb-start" data-act="start" ${ok ? '' : 'disabled'}>${label}</button>
         ${note ? `<p class="muted lb-note lb-center">${note}</p>` : ''}
       </div>
     </div>`;
@@ -131,7 +144,7 @@ export function lobbyHtml(o) {
   const facts = (o.facts || []).filter((f) => f && f[1] !== '' && f[1] != null);
   const ready = me && !me.bot ? `<div class="lb-readybox">
       <button class="btn ${me.ready ? 'lb-isready' : 'primary'} lb-ready" data-act="lobbyReady" data-v="${me.ready ? 0 : 1}" aria-pressed="${!!me.ready}">${me.ready ? '✓ Ready' : "I'm ready"}</button>
-      <p class="muted lb-note lb-center">${me.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The host starts the game.'}</p>
+      <p class="muted lb-note lb-center">${me.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The game can start once everyone is ready.'}</p>
     </div>` : `<p class="muted lb-note lb-center">You're watching this game. The host starts it.</p>`;
   return `<div class="screen lobby lb">
     <section class="panel col lb-about">

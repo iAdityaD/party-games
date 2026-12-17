@@ -4,7 +4,7 @@ import { botAction, botDelay } from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode, readOnce } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
-import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 import { toast, askLeave, connectingHtml } from '../shared/ui.js';
 
@@ -198,6 +198,7 @@ function hostAction(cid, a) {
     case 'start':
     case 'again': {
       if (!isHost) return;
+      if (a.type === 'start' && S.mode === 'host' && !allReady(hs, isOnline)) { toast('Wait until everyone taps I\'m ready'); return; }
       if (hs.seats.length < E.MIN_PLAYERS) { toast(`You need at least ${E.MIN_PLAYERS} players. Add a bot!`); return; }
       clearReady(hs);
       hs.game = E.newGame(hs.seats, hs.settings, Date.now());
@@ -596,8 +597,8 @@ function lobbyHtml(v) {
     players: { total, min: E.MIN_PLAYERS, max: E.MAX_PLAYERS, avatar: (s) => avatar(v, s.id) },
     start: {
       ok: n >= E.MIN_PLAYERS,
-      label: n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players (add a bot)` : `▶ Start with ${n} players`,
-      note: n >= E.MIN_PLAYERS ? `${plan.perPlayer} cards each` : '',
+      label: n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players` : '▶ Start game',
+      note: n >= E.MIN_PLAYERS ? `${plan.perPlayer} cards each` : 'Add a bot or wait for a friend',
     },
   });
 }

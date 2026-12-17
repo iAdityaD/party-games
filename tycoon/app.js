@@ -3,7 +3,7 @@ import * as B from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
-import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 import { toast, connectingHtml, paint } from '../shared/ui.js';
 
@@ -167,6 +167,7 @@ function hostAction(cid, a) {
     case 'start':
     case 'again':
       if (!isHost || hs.seats.length < 2) return;
+      if (a.type === 'start' && S.mode === 'host' && !allReady(hs, isOnline)) { toast('Wait until everyone taps I\'m ready'); return; }
       clearReady(hs);
       hs.game = E.newGame(hs.seats, { limit: hs.settings.limit, pot: hs.settings.pot, fast: hs.settings.anim === false });
       hs.phase = 'play';
@@ -528,8 +529,8 @@ function lobbyHtml(v) {
     players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => disc(i, 32) },
     start: {
       ok: n >= 2,
-      label: n < 2 ? 'Add a player or a bot' : `▶ Start with ${n} players`,
-      note: open && n >= 2 ? `${open} open seat${open > 1 ? 's stay' : ' stays'} empty` : '',
+      label: n < 2 ? 'Need 2 players' : '▶ Start game',
+      note: n < 2 ? 'Add a bot or wait for a friend' : open ? `${open} open seat${open > 1 ? 's stay' : ' stays'} empty` : '',
     },
   });
 }

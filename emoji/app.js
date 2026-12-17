@@ -2,7 +2,7 @@ import { SETS, SET_ORDER } from './puzzles.js';
 import { check, blanks, revealOrder, letterSlots } from './match.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
-import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
 import { toast, askLeave, connectingHtml } from '../shared/ui.js';
 
@@ -224,6 +224,7 @@ function hostAction(cid, a) {
     case 'start':
     case 'again': {
       if (!isHost) return;
+      if (a.type === 'start' && S.mode === 'host' && !allReady(hs, isOnline)) { toast('Wait until everyone taps I\'m ready'); return; }
       if (!hs.settings.sets.length) { toast('Pick at least one movie set'); return; }
       const queue = buildQueue(hs.settings);
       if (!queue.length) { toast('No puzzles match these settings'); return; }
@@ -573,7 +574,7 @@ function lobbyHtml(v) {
     ],
     settings: settingsHtml(v, true),
     players: { total: MAX_PLAYERS, steppers: false, openSeats: false, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${esc((s.name[0] || '?').toUpperCase())}</span>` },
-    start: { ok: !!st.sets.length, label: st.sets.length ? (solo ? '▶ Start' : '▶ Start game') : 'Pick a movie set' },
+    start: { ok: !!st.sets.length, label: st.sets.length ? '▶ Start game' : 'Pick a movie set' },
   });
 }
 

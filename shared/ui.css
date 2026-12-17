@@ -122,7 +122,7 @@ html[data-play=pass] [data-mode]:not([data-mode~=pass]) { display: none !importa
 .lb-fact small { font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .lb-fact b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-readybox { display: flex; flex-direction: column; gap: 6px; }
-.lb-ready, .lb-start { width: 100%; padding: 15px 18px; font-size: 18px; }
+.lb-ready, .lb-start { width: 100%; padding: 15px 18px; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lb-ready.lb-isready { background: color-mix(in srgb, var(--ok) 22%, var(--panel)); border-color: var(--ok); color: var(--ok); }
 .lb-head { gap: 8px; flex-wrap: wrap; }
 .lb-head h3 .muted { font-size: 14px; font-weight: 700; }

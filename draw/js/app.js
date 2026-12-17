@@ -322,7 +322,7 @@ function renderLobby() {
     rb.classList.toggle('lb-isready', !!mine?.ready);
     rb.classList.toggle('primary', !mine?.ready);
     rb.setAttribute('aria-pressed', String(!!mine?.ready));
-    $('#lbReadyNote').textContent = mine?.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The host starts the game.';
+    $('#lbReadyNote').textContent = mine?.ready ? 'Tap again if you need a moment. The host starts the game.' : 'Tap when you are set. The game can start once everyone is ready.';
   }
 
   // host: settings and the Start button
@@ -333,9 +333,11 @@ function renderLobby() {
     $('#setRounds').innerHTML = chips([1, 2, 3, 4, 5, 6], s.settings.rounds, 'rounds', (n) => n);
     $('#setTime').innerHTML = chips([45, 60, 80, 100, 120], s.settings.drawTime, 'drawTime', (n) => n + ' s');
     renderSets(s, isHost);
-    $('#btnStart').disabled = online < 2;
-    $('#btnStart').textContent = online < 2 ? 'Waiting for players…' : `▶ Start with ${online} players`;
-    $('#lobbyNote').textContent = online < 2 ? 'Waiting for at least one more player to join…' : rc.of && rc.ready < rc.of ? `${rc.ready} of ${rc.of} ready` : '';
+    // Start only lights up once every player here has tapped I'm ready.
+    const notReady = rc.of && rc.ready < rc.of;
+    $('#btnStart').disabled = online < 2 || notReady;
+    $('#btnStart').textContent = online < 2 ? 'Need 2 players' : notReady ? `Waiting · ${rc.ready}/${rc.of} ready` : '▶ Start game';
+    $('#lobbyNote').textContent = online < 2 ? 'Waiting for at least one more player to join…' : notReady ? 'Starts when everyone is ready' : `${online} players`;
   }
 }
 $('#btnReady').onclick = () => { const mine = view?.players.find((p) => p.pid === pid); toHost({ t: 'ready', on: !mine?.ready }); };
