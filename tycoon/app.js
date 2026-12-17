@@ -14,19 +14,37 @@ const BOT_NAMES = ['Ziggy', 'Pip', 'Coco', 'Rex', 'Lulu', 'Milo', 'Nova', 'Bingo
 const GAME_ACTS = new Set(['roll', 'payJail', 'useCard', 'buy', 'auction', 'bid', 'pass', 'build', 'sell', 'mortgage', 'unmortgage', 'trade', 'tradeReply', 'tradeCancel', 'endTurn', 'bankrupt']);
 const money = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 
-const RULES = `<ul>
-  <li>Everyone starts with <b>₹1,500</b>. Roll two dice and move. Pass <b>Start</b> to collect <b>₹200</b>.</li>
-  <li>Land on an unowned property and you can <b>buy</b> it. Let it go and it is <b>auctioned</b>: anyone can bid, and the highest bid when the timer runs out wins.</li>
-  <li>Land on someone else's property and you pay <b>rent</b>. Own a whole colour set and the bare rent doubles. Stations charge ₹25 to ₹200 for 1 to 4 owned. Utilities charge 4 times the dice, or 10 times with both.</li>
-  <li>With a full set you can <b>build</b> houses, up to four, then a hotel. Build evenly across the set. The bank has 32 houses and 12 hotels.</li>
-  <li>Short of cash? <b>Sell</b> buildings for half what they cost or <b>mortgage</b> property for half its price. Mortgaged property earns no rent. Lifting a mortgage costs the loan plus 10%.</li>
-  <li><b>Doubles</b> roll again. Three doubles in a row sends you to the <b>Lockup</b>. Get out by rolling doubles, paying ₹50 or using a Get Out card. After three tries you pay ₹50 and move.</li>
-  <li><b>Surprise</b> and <b>Town Fund</b> cards can pay you, charge you or send you across town.</li>
-  <li><b>Trade</b> on your turn: swap property, cash and Get Out cards with any player. Taking over a mortgaged property costs 10% interest.</li>
-  <li>If you owe more than you can raise, you go <b>bankrupt</b> and everything you own goes to whoever you owe. The last player standing wins. With a time limit, the richest player wins when time runs out.</li>
-  <li>You have <b>30 seconds</b> to act on your turn (60 to settle a debt). If time runs out, the game plays for you. Tap <b>🤖 Auto</b> to let a bot play your turns.</li>
-  <li><b>Chill Zone pot</b> (a room setting): taxes and card fees go into a pot, and whoever lands on Chill Zone takes it all.</li>
-</ul>`;
+const RULES = `<div class="help">
+<h4>The goal</h4>
+<p>Buy property around the town, charge rent when other players land on it, and drive everyone else out of money. The last player left wins. With a time limit, the richest player wins when time runs out.</p>
+<h4>On your turn you can</h4>
+<ul>
+  <li><b>🎲 Roll</b> the two dice and move that many squares. Pass <b>Start</b> to collect <b>₹200</b>.</li>
+  <li><b>Buy</b> the property you land on if nobody owns it, or <b>🔨 Auction</b> it to let everyone bid.</li>
+  <li><b>🏗️ Manage</b> your property: build houses and hotels, sell them back, or mortgage and lift mortgages.</li>
+  <li><b>🤝 Trade</b> property, cash and Get Out cards with another player (up to 3 offers a turn).</li>
+  <li><b>✅ End turn</b> when you are done. You have <b>30 seconds</b> to act (60 to settle a debt), then the game plays for you.</li>
+  <li><b>🤖 Auto</b> lets a bot play your turns. Tap it again to take back control.</li>
+</ul>
+<h4>Words you will see</h4>
+<dl class="gloss">
+  <dt>💰 Rent</dt><dd>What you pay when you land on someone else's property. Own every street of one colour (a <b>full set</b>) and bare rent doubles. Houses and hotels raise it a lot.</dd>
+  <dt>🏠 Houses and 🏨 Hotels</dt><dd>With a full set you can build up to 4 houses on each street, then swap them for a hotel. Build evenly: no street can get 2 houses ahead of another in its set. The bank only has 32 houses and 12 hotels.</dd>
+  <dt>🏦 Mortgage</dt><dd>A loan from the bank. Mortgage a property (with no buildings on it) to get <b>half its price</b> in cash right away. While it is mortgaged it <b>earns no rent</b>. To <b>lift</b> the mortgage later you pay the loan back plus 10%. Use it when you are short of cash.</dd>
+  <dt>🔨 Auction</dt><dd>If the player who landed on a property doesn't buy it, everyone can bid. The highest bid when the timer runs out wins.</dd>
+  <dt>🚉 Stations</dt><dd>Rent is ₹25, ₹50, ₹100 or ₹200 for owning 1, 2, 3 or 4 stations.</dd>
+  <dt>⚡ Utilities</dt><dd>Rent is 4 times the dice roll, or 10 times if you own both.</dd>
+  <dt>🎲 Doubles</dt><dd>Both dice show the same number. You roll again. Three doubles in a row sends you to the Lockup.</dd>
+  <dt>🔒 Lockup</dt><dd>The town jail. You still collect rent there. To get out, roll doubles, pay ${money(50)} or use a Get Out card. After three tries you pay ${money(50)} and move.</dd>
+  <dt>🚓 Go to Lockup</dt><dd>Landing on this corner sends you straight to the Lockup without passing Start.</dd>
+  <dt>🎟️ Get Out card</dt><dd>A card that frees you from the Lockup. Keep it for later or trade it.</dd>
+  <dt>❓ Surprise and 💰 Town Fund</dt><dd>Card squares. The card may pay you, charge you or send you across town.</dd>
+  <dt>🌴 Chill Zone</dt><dd>A free resting corner. With the <b>Chill Zone pot</b> setting on, taxes and card fees go into a pot, and whoever lands here takes it all.</dd>
+  <dt>💸 Debt</dt><dd>When you owe more cash than you have, sell buildings (for half what they cost) or mortgage property to raise the rest.</dd>
+  <dt>💥 Bankrupt</dt><dd>If you can't raise enough, you are out and everything you own goes to whoever you owed.</dd>
+</dl>
+<p class="muted" style="margin:0;font-size:14px">Tip: tap any square on the board to see its price and rent.</p>
+</div>`;
 
 const $app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -587,7 +605,7 @@ function renderGame(v) {
         <div class="side">
           <div class="players" id="hudPlayers"></div>
           <div class="tray" id="tray">
-            <div class="banner" id="banner" aria-live="polite"></div>
+            <div class="trayhead"><div class="banner" id="banner" aria-live="polite"></div><span class="autoslot" id="autoslot"></span></div>
             <div class="timerbar"><i></i></div>
             <div class="acts" id="acts"></div>
           </div>
@@ -622,6 +640,7 @@ function buildBoard(g) {
   const toks = [...layer.children].map((el) => ({ el, inner: el.firstElementChild, x: 0, y: 0, sc: 1 }));
   S.bd = { gid: g.gid, g, toks, cells: [...document.querySelectorAll('#board .cell')], pos: [], size: 20 };
   S.disp = freshDisp(g);
+  S.animAt = 0;
   measure();
   layoutTokens(false);
   updateCells();
@@ -741,6 +760,13 @@ function settle() {
 }
 
 // ---------- HUD ----------
+/** The banner is a flex row, so its text sits in one span: otherwise "<b>Pip</b> moves" loses its space. */
+function setBanner(html) {
+  const bn = document.getElementById('banner');
+  if (!bn || bn._h === html) return;
+  bn._h = html;
+  bn.innerHTML = html ? `<span>${html}</span>` : '';
+}
 const nameOf = (g, pi, v) => (pi === E.BANK ? 'the bank' : pi === E.POT ? 'the pot' : isMe(g.players[pi].id, v) ? 'You' : esc(g.players[pi].name));
 function myIndex(v) { return v.game.players.findIndex((p) => p.id === v.you); }
 
@@ -821,18 +847,16 @@ function updateHud(v) {
     const badges = (d.jail[i] && !d.out[i] ? '<i title="In the Lockup">🔒</i>' : '') + (p.cards.length ? `<i title="Get Out cards">🎟️${p.cards.length > 1 ? p.cards.length : ''}</i>` : '');
     const tag = d.out[i] ? '<span class="tag off">OUT</span>' : p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : '';
     return `<button class="pchip ${isT ? 'turn' : ''} ${d.out[i] ? 'out' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" data-act="pinfo" data-pi="${i}" data-pchip="${i}" style="--pc:${colorOf(p.color)}">
-      <span class="pk" ${acting ? 'data-timer' : ''}>${disc(p.color, 26)}</span>
+      <span class="pk" ${acting ? 'data-timer' : ''}>${disc(p.color, 30)}</span>
       <span class="pt"><span class="pn">${esc(isMe(p.id, v) ? 'You' : p.name)}</span><span class="pm"><b>${d.out[i] ? 'Bankrupt' : money(d.cash[i])}</b>${!d.out[i] ? `<small>🏘️${props}</small>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}</span></span>
       ${tag}
     </button>`;
   }).join('');
-  if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; hp.style.setProperty('--cols', Math.min(4, g.players.length)); hp.closest('.stage')?.style.setProperty('--prow', g.players.length > 4 ? 2 : 1); }
+  if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; hp.style.setProperty('--cols', Math.min(4, g.players.length)); hp.classList.toggle('many', g.players.length > 4); hp.closest('.stage')?.style.setProperty('--prow', g.players.length > 4 ? 2 : 1); }
   const tray = document.getElementById('tray');
   const shownColor = colorOf(g.players[busy && S.animWho != null ? S.animWho : ai >= 0 ? ai : g.turn].color);
   if (tray._pc !== shownColor) { tray._pc = shownColor; tray.style.setProperty('--pc', shownColor); }
-  const bn = document.getElementById('banner');
-  const bt = bannerText(v);
-  if (bn._h !== bt) { bn._h = bt; bn.innerHTML = bt; }
+  setBanner(bannerText(v));
   const ab = document.getElementById('animbtn');
   if (ab) { ab.textContent = g.settings.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.settings.fast ? 'off' : 'on'); }
   renderActs(v);
@@ -871,7 +895,7 @@ function renderActs(v) {
     h = `${btn('manage', `🏗️ Raise ${money(dbt.amt - p.cash)}`, 'main')}${btn('bankrupt', canRaise ? '🏳️ Give up' : '🏳️ Declare bankruptcy', 'sub danger')}`;
   } else if (myTurn && g.phase === 'roll') {
     const jail = p.jail > 0;
-    h = `${btn('roll', jail ? '🎲 Try for doubles' : '🎲 Roll', 'main roll')}${jail ? btn('payJail', `Pay ${money(E.JAIL_FINE)}`, 'sub', p.cash < E.JAIL_FINE ? 'disabled' : '') + (p.cards.length ? btn('useCard', '🎟️ Use card', 'sub') : '') : ''}${side}`;
+    h = `${btn('roll', jail ? '🎲 Roll for doubles' : '🎲 Roll', jail ? 'main roll wide' : 'main roll')}${jail ? btn('payJail', `Pay ${money(E.JAIL_FINE)}`, 'sub', p.cash < E.JAIL_FINE ? 'disabled' : '') + (p.cards.length ? btn('useCard', '🎟️ Use card', 'sub') : '') : ''}${side}`;
   } else if (myTurn && g.phase === 'buy') {
     const s = E.SPACES[g.offer];
     h = `<div class="offer" style="--gc:${E.GROUPS[s.group].color}" data-act="deed" data-sp="${g.offer}"><i class="oband"></i><span class="oic">${s.icon}</span><span class="onm"><b>${esc(s.name)}</b><small>${esc(E.GROUPS[s.group].name)} · rent from ${money(s.type === 'street' ? s.rent[0] : s.type === 'station' ? 25 : 4)}${s.type === 'utility' ? '× dice' : ''}</small></span></div>
@@ -881,7 +905,11 @@ function renderActs(v) {
   } else {
     h = me >= 0 && !p?.out ? `<button class="autobtn ${p?.auto ? 'on' : ''}" data-act="autoplay" aria-pressed="${!!p?.auto}">🤖 Auto <b>${p?.auto ? 'On' : 'Off'}</b></button>` : '<span class="muted watch">Watching</span>';
   }
-  if (live && g.phase !== 'auction' && g.phase !== 'trade' && !busy && (myTurn || (g.phase === 'debt' && g.debts[0]?.pi === me))) h += `<button class="autobtn mini ${p.auto ? 'on' : ''}" data-act="autoplay" aria-pressed="${!!p.auto}" aria-label="Auto play">🤖</button>`;
+  // The small Auto switch sits beside the message, never in the button row, so it can't wrap onto a line of its own.
+  const slot = document.getElementById('autoslot');
+  const mini = live && g.phase !== 'auction' && g.phase !== 'trade' && !busy && (myTurn || (g.phase === 'debt' && g.debts[0]?.pi === me))
+    ? `<button class="autobtn mini ${p.auto ? 'on' : ''}" data-act="autoplay" aria-pressed="${!!p.auto}" aria-label="Auto play: let a bot play your turns" title="Auto play">🤖 Auto</button>` : '';
+  if (slot && slot._h !== mini) { slot._h = mini; slot.innerHTML = mini; }
   if (el._h === h) return;
   el._h = h;
   el.innerHTML = h;
@@ -1086,15 +1114,29 @@ async function animateEvent(ev) {
     if (S.view && S.bd) updateHud(S.view);
   }
   if (S.bd) await layoutTokens(true);
+  if (S.bd) await holdText();
+}
+
+/** How long each event line stays up before the next one replaces it. */
+const holdMs = () => (fast() ? E.HOLD_FAST_MS : E.HOLD_MS);
+async function holdText() {
+  if (S.animAt) await wait(Math.max(0, S.animAt + holdMs() - Date.now()));
+}
+async function showEventText(txt) {
+  await holdText();
+  S.animText = txt;
+  S.animAt = Date.now();
+  setBanner(txt);
 }
 
 function stepText(st) {
   const g = S.bd.g, v = S.view;
   const n = (pi) => nameOf(g, pi, v);
+  const vb = (pi, other, you) => (pi >= 0 && isMe(g.players[pi]?.id, v) ? you : other); // "You move", "Pip moves"
   switch (st.t) {
     case 'dice': return `<b>${n(st.pi)}</b> rolled ${st.d[0]} + ${st.d[1]}${st.d[0] === st.d[1] && !st.side ? ' · <b>doubles!</b>' : ''}`;
-    case 'move': return `<b>${n(st.pi)}</b> ${st.n < 0 ? 'goes back to' : 'moves to'} ${esc(E.SPACES[st.to].name)}`;
-    case 'tele': return `<b>${n(st.pi)}</b> ${st.to === E.JAIL ? 'is sent to the Lockup!' : 'heads to ' + esc(E.SPACES[st.to].name)}`;
+    case 'move': return `<b>${n(st.pi)}</b> ${st.n < 0 ? vb(st.pi, 'goes', 'go') + ' back to' : vb(st.pi, 'moves', 'move') + ' to'} ${esc(E.SPACES[st.to].name)}`;
+    case 'tele': return `<b>${n(st.pi)}</b> ${st.to === E.JAIL ? vb(st.pi, 'is', 'are') + ' sent to the Lockup!' : vb(st.pi, 'heads', 'head') + ' to ' + esc(E.SPACES[st.to].name)}`;
     case 'buy': return `<b>${n(st.pi)}</b> bought ${esc(E.SPACES[st.sp].name)}`;
     case 'sold': return `<b>${n(st.pi)}</b> won ${esc(E.SPACES[st.sp].name)} for ${money(st.amt)}`;
     case 'auction': return `${esc(E.SPACES[st.sp].name)} goes to <b>auction</b>`;
@@ -1105,9 +1147,14 @@ function stepText(st) {
     case 'mort': return `<b>${n(st.pi)}</b> ${st.m ? 'mortgaged' : 'lifted the mortgage on'} ${esc(E.SPACES[st.sp].name)}`;
     case 'bankrupt': return `<b>${n(st.pi)}</b> went bankrupt!`;
     case 'trade': return st.ok ? `<b>${n(st.from)}</b> and <b>${n(st.to)}</b> made a deal` : `<b>${n(st.to)}</b> turned down the trade`;
-    case 'free': return `<b>${n(st.pi)}</b> is out of the Lockup`;
-    case 'win': return `<b>${n(st.pi)}</b> ${g.overReason === 'time' ? 'is the richest tycoon!' : 'owns the town!'}`;
-    case 'cash': return st.why && st.why.startsWith('Rent') ? `<b>${n(st.from)}</b> pays ${n(st.to)} ${money(st.amt)} rent` : S.animText;
+    case 'free': return `<b>${n(st.pi)}</b> ${vb(st.pi, 'is', 'are')} out of the Lockup`;
+    case 'win': return `<b>${n(st.pi)}</b> ${g.overReason === 'time' ? vb(st.pi, 'is', 'are') + ' the richest tycoon!' : vb(st.pi, 'owns', 'own') + ' the town!'}`;
+    case 'cash':
+      if (!E.stepHasText(st)) return S.animText;
+      if (st.why.startsWith('Rent')) return `<b>${n(st.from)}</b> ${vb(st.from, 'pays', 'pay')} ${n(st.to)} ${money(st.amt)} rent`;
+      if (st.why === 'Start') return `<b>${n(st.to)}</b> passed Start: +${money(st.amt)}`;
+      if (st.why === 'Chill Zone pot') return `<b>${n(st.to)}</b> ${vb(st.to, 'takes', 'take')} the Chill Zone pot: ${money(st.amt)}`;
+      return `<b>${n(st.from)}</b> ${vb(st.from, 'pays', 'pay')} ${money(st.amt)} ${st.to === E.BANK ? '' : `to ${n(st.to)} `}· ${esc(st.why)}`;
     default: return S.animText;
   }
 }
@@ -1116,7 +1163,7 @@ async function animStep(st) {
   const b = S.bd, d = S.disp;
   const t = st.pi != null && st.pi >= 0 ? b.toks[st.pi] : null;
   const txt = stepText(st);
-  if (txt && txt !== S.animText) { S.animText = txt; const bn = document.getElementById('banner'); if (bn) { bn._h = txt; bn.innerHTML = txt; } }
+  if (txt && txt !== S.animText) await showEventText(txt);
   const pc = st.pi >= 0 ? colorOf(b.g.players[st.pi]?.color ?? 0) : '#fff';
   switch (st.t) {
     case 'dice':
@@ -1361,6 +1408,7 @@ function manageHtml(v) {
   return `<div class="modal panel col sheet manage"><div class="row"><h3 style="margin:0" class="grow">Your property</h3><b class="mcash">${money(p.cash)}</b></div>
     ${debt ? `<div class="mdebt">You owe <b>${money(debt.amt)}</b> to ${nameOf(g, debt.to, v)}. ${p.cash >= debt.amt ? 'You have enough: it pays as soon as you close this.' : `Raise <b>${money(debt.amt - p.cash)}</b> more by selling or mortgaging.`}</div>` : ''}
     ${!can ? '<p class="muted" style="margin:0">You can build, sell and mortgage on your turn.</p>' : ''}
+    <p class="mhint"><b>Mortgage</b> = borrow half a property's price from the bank. It earns no rent until you <b>lift</b> it (pay back +10%). <button class="linkbtn" data-act="rules">What do the words mean?</button></p>
     ${rows || '<p class="muted" style="margin:0">You don\'t own any property yet.</p>'}
     <p class="muted" style="margin:0;font-size:13px">Bank: 🏠 ${E.housesLeft(g)} houses · 🏨 ${E.hotelsLeft(g)} hotels left</p>
     <button class="btn primary" data-act="closeModal">Done</button></div>`;

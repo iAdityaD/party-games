@@ -193,24 +193,45 @@ export function tradable(g, pi, i) {
 
 // ---------- events and log ----------
 
+/** Each line of event text stays on screen at least this long, so people can read it. */
+export const HOLD_MS = 1300;
+export const HOLD_FAST_MS = 650;
+const TEXT_STEPS = new Set(['dice', 'move', 'tele', 'buy', 'sold', 'auction', 'nosale', 'card', 'build', 'sell', 'mort', 'bankrupt', 'trade', 'free', 'win']);
+/** Does this step put a new line of text in the message bar? (The client's stepText mirrors this.) */
+// Money moves that already have their own line (a buy, a build, a card...) stay quiet.
+const QUIET_CASH = /^(Bought |Build$|Sold building$|Mortgage$|Lift mortgage$|Mortgage interest$|Auction$|Trade$|Bankrupt$|Card$|Repairs$|Birthday$)/;
+export function stepHasText(s) {
+  return TEXT_STEPS.has(s.t) || (s.t === 'cash' && !!s.why && !QUIET_CASH.test(s.why));
+}
+
 /** How long clients need to animate an event (the host paces bots and timers with it). */
 export function animMs(g, ev) {
   const f = g.settings.fast;
+  const hold = f ? HOLD_FAST_MS : HOLD_MS;
   let ms = 120;
   let cash = 0;
+  let seg = -1; // time since the current line of text went up, -1 before the first one
   for (const s of ev.steps || []) {
-    if (s.t === 'dice') ms += f ? 350 : 900;
-    else if (s.t === 'move') ms += f ? 320 : Math.abs(s.n) * STEP_MS + 180;
-    else if (s.t === 'tele') ms += f ? 320 : 950;
-    else if (s.t === 'cash') { if (cash++ < 3) ms += f ? 180 : 650; }
-    else if (s.t === 'buy' || s.t === 'sold') ms += f ? 350 : 1100;
-    else if (s.t === 'card') ms += f ? 1800 : CARD_MS;
-    else if (s.t === 'bankrupt') ms += f ? 600 : 1600;
-    else if (s.t === 'trade') ms += f ? 500 : 1400;
-    else if (s.t === 'win') ms += 1500;
-    else if (s.t === 'build' || s.t === 'sell' || s.t === 'mort') ms += f ? 150 : 420;
-    else ms += f ? 200 : 650; // jail, free, note, auction, nosale
+    if (stepHasText(s)) {
+      if (seg >= 0 && seg < hold) ms += hold - seg;
+      seg = 0;
+    }
+    let d;
+    if (s.t === 'dice') d = f ? 350 : 900;
+    else if (s.t === 'move') d = f ? 320 : Math.abs(s.n) * STEP_MS + 180;
+    else if (s.t === 'tele') d = f ? 320 : 950;
+    else if (s.t === 'cash') d = cash++ < 3 ? (f ? 180 : 650) : 0;
+    else if (s.t === 'buy' || s.t === 'sold') d = f ? 350 : 1100;
+    else if (s.t === 'card') d = f ? 1800 : CARD_MS;
+    else if (s.t === 'bankrupt') d = f ? 600 : 1600;
+    else if (s.t === 'trade') d = f ? 500 : 1400;
+    else if (s.t === 'win') d = 1500;
+    else if (s.t === 'build' || s.t === 'sell' || s.t === 'mort') d = f ? 150 : 420;
+    else d = f ? 200 : 650; // jail, free, note, auction, nosale
+    ms += d;
+    if (seg >= 0) seg += d;
   }
+  if (seg >= 0 && seg < hold) ms += hold - seg;
   return ms;
 }
 
