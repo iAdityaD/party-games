@@ -451,7 +451,7 @@ export class Link {
       el = document.createElement('div');
       el.id = 'pg-expiry';
       el.setAttribute('role', 'status');
-      el.style.cssText = 'position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#1b1530;color:#fff;font:800 14px/1.2 system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 4px 14px #0006;pointer-events:none;white-space:nowrap';
+      el.style.cssText = 'position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#1b1530;color:#fff;border:1px solid #ffffff22;font-family:inherit;font-weight:800;font-size:14px;line-height:1.2;padding:8px 14px;border-radius:999px;box-shadow:0 4px 14px #0006;pointer-events:none;white-space:nowrap';
       document.body.appendChild(el);
     }
     const mins = Math.max(0, Math.ceil(left / 60000));
@@ -496,8 +496,8 @@ export class Link {
       el = document.createElement('div');
       el.id = 'pg-drop';
       el.setAttribute('role', 'alert');
-      el.style.cssText = 'position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:10000;width:min(92vw,440px);box-sizing:border-box;background:#1b1530;color:#fff;font:700 15px/1.35 system-ui,sans-serif;padding:12px 14px;border-radius:16px;box-shadow:0 6px 20px #0008;display:flex;gap:12px;align-items:center';
-      el.innerHTML = '<span style="font-size:24px">📡</span><span style="flex:1"><b style="display:block;font-size:16px">You got disconnected</b>Trying to reconnect… If you\'re stuck, tap Refresh to get back into the game.</span><button type="button" style="font:900 15px system-ui,sans-serif;border:0;border-radius:999px;padding:10px 16px;background:#ff5a36;color:#fff;cursor:pointer">Refresh</button>';
+      el.style.cssText = 'position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:10000;width:min(92vw,440px);box-sizing:border-box;background:#1b1530;color:#fff;font-family:inherit;font-weight:700;font-size:15px;line-height:1.35;padding:12px 14px;border-radius:16px;box-shadow:0 6px 20px #0008;display:flex;gap:12px;align-items:center';
+      el.innerHTML = '<span style="font-size:24px">📡</span><span style="flex:1"><b style="display:block;font-size:16px">You got disconnected</b>Trying to reconnect… If you\'re stuck, tap Refresh to get back into the game.</span><button type="button" style="font-family:inherit;font-weight:900;font-size:15px;border:0;border-radius:999px;padding:10px 16px;background:#ff5a36;color:#fff;cursor:pointer">Refresh</button>';
       el.querySelector('button').onclick = () => location.reload();
       document.body.appendChild(el);
     }

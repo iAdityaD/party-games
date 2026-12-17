@@ -102,6 +102,8 @@ export class HostGame {
 
   player(pid) { return this.s.players.find((p) => p.pid === pid); }
   online() { return this.s.players.filter((p) => p.online); }
+  /** Every player here (not the host) has tapped I'm ready. */
+  allReady() { return this.s.players.every((p) => p.pid === this.myPid || !p.online || p.ready); }
 
   // ---------- messages ----------
   onMessage(pid, m) {
@@ -138,7 +140,7 @@ export class HostGame {
         this.syncAll();
         return;
       }
-      case 'start': if (isHost) this._start(); return;
+      case 'start': if (isHost && this.allReady()) this._start(); return;
       case 'again': if (isHost) this._toLobby(); return;
       case 'skip': if (isHost && (this.s.phase === 'drawing' || this.s.phase === 'choosing')) this._endTurn('skipped'); return;
       case 'kick':

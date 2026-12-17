@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setReady, clearReady, readyCount, lobbyHtml, inviteBody, inviteButton } from '../shared/lobby.js';
+import { setReady, clearReady, readyCount, allReady, lobbyHtml, inviteBody, inviteButton } from '../shared/lobby.js';
 
 // Ready marks: lobby only, own seat, people only.
 const hs = { phase: 'lobby', seats: [{ id: 'h', name: 'Host' }, { id: 'a', name: 'Ann' }, { id: 'b1', name: 'Bot', bot: true }] };
@@ -57,3 +57,18 @@ const lobby = drawHtml.slice(drawHtml.indexOf('<section id="lobby"'), drawHtml.i
 assert.ok(lobby.includes('data-action="invite"') && lobby.includes('data-action="rules"') && lobby.includes('id="btnReady"'));
 assert.ok(!lobby.includes('id="qr"') && !lobby.includes('id="lobbyCode"'));
 console.log('lobby tests passed');
+
+// Start stays off until every player here has tapped I'm ready; away players don't hold it up.
+const startBtn = (html) => html.match(/<button[^>]*data-act="start"[^>]*>/)[0];
+assert.ok(startBtn(host).includes('disabled'), 'Start is off while Ann is not ready');
+assert.ok(host.includes('0/1 ready'));
+const readyV = { ...v, you: 'h', seats: v.seats.map((s) => (s.id === 'a' ? { ...s, ready: true } : s)) };
+assert.ok(!startBtn(lobbyHtml({ ...common, v: readyV, isHost: true, start: { ok: true, label: 'Start' } })).includes('disabled'));
+const awayV = { ...v, you: 'h', seats: v.seats.map((s) => (s.id === 'a' ? { ...s, online: false } : s)) };
+assert.ok(!startBtn(lobbyHtml({ ...common, v: awayV, isHost: true, start: { ok: true, label: 'Start' } })).includes('disabled'));
+const hs2 = { hostId: 'h', seats: [{ id: 'h' }, { id: 'a' }, { id: 'b', bot: true }] };
+assert.equal(allReady(hs2), false);
+assert.equal(allReady(hs2, (id) => id !== 'a'), true); // Ann is away
+hs2.seats[1].ready = true;
+assert.equal(allReady(hs2), true);
+console.log('ready gate tests passed');

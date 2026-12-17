@@ -6,10 +6,8 @@ body { min-height: 100dvh; background:
   radial-gradient(circle at 70% 80%, #00000014 0 3px, transparent 4px) 0 0 / 62px 62px,
   linear-gradient(180deg, #143d26, #0b2416); }
 #app { max-width: 980px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
-header.bar { display: flex; align-items: center; gap: 6px; padding: max(10px, env(safe-area-inset-top)) 10px 6px; }
 header.bar .title { font-family: var(--display); color: var(--gold); text-shadow: 0 2px 0 #0008; white-space: nowrap; font-size: 17px; }
 .screen { flex: 1; display: flex; flex-direction: column; padding: 8px 14px 18px; gap: 14px; }
-.helpbtn { width: 38px; height: 38px; padding: 0; font-size: 18px; }
 #mutebtn, #animbtn { width: 38px; height: 38px; padding: 0; }
 .panel { background: linear-gradient(180deg, #1d5236, #163f2a); border: 2px solid #2f6b47; box-shadow: 0 10px 24px #0008; }
 .panel h3, .modal h3, details.rules summary { font-family: var(--display); font-weight: 400; color: var(--gold); letter-spacing: .02em; }
@@ -146,12 +144,7 @@ svg.board .blabel { font-family: var(--display); }
   .tray { grid-column: 2; grid-row: 2; align-self: start; }
   .pchip .pn { font-size: 14px; }
 }
-@media (max-width: 440px) {
-  #status .pill { font-size: 0; gap: 0; padding: 6px; }
-  header.bar { gap: 4px; }
-  header.bar .title { font-size: 14px; }
-  .helpbtn, #mutebtn, #animbtn { width: 34px; height: 34px; }
-}
+@media (max-width: 440px) { header.bar .title { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .hp, .diebtn.can .diehalo, .diebtn.can .tap, .diebtn.wait .diehop { animation: none !important; } }
 
 /* ---------- board themes ---------- */
