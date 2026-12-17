@@ -46,6 +46,7 @@ details.rules summary { cursor: pointer; font-weight: 800; }
 .seg button.on { background: var(--gold); color: #2a1a00; }
 .seg button:disabled { cursor: default; }
 .row2 { display: flex; gap: 14px; flex-wrap: wrap; }
+.rnote { margin-top: 6px; font-size: .8rem; color: var(--muted); }
 .btn.big { padding: 15px; font-size: 18px; }
 
 /* Game */

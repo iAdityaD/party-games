@@ -53,4 +53,12 @@ for (const k of SET_ORDER) { const seen = new Set(); for (const p of SETS[k].lis
 // Extra clue sets must name real titles.
 import { EXTRA } from '../emoji/clues.js';
 for (const [k, m] of Object.entries(EXTRA)) for (const t of Object.keys(m)) assert.ok(SETS[k].list.some((p) => p.t === t), `clues.js: unknown ${k} title ${t}`);
+// A 50-round game on the default sets never runs out of movies.
+{ const used = new Set(); let n = 0;
+  for (const k of ['hollywood', 'hindi', 'telugu']) for (const p of SETS[k].list) {
+    const names = [p.t, ...p.a].map((x) => x.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    if (names.some((x) => used.has(x))) continue;
+    names.forEach((x) => used.add(x)); n++;
+  }
+  assert.ok(n >= 50, `only ${n} distinct movies in the default sets`); }
 console.log('emoji tests passed');

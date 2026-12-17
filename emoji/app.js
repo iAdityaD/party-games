@@ -15,6 +15,7 @@ const MAX_PLAYERS = 8;
 const REVEAL_MS = 6000;
 const MAIN_SETS = ['hollywood', 'hindi', 'telugu'];
 const EXTRA_SETS = ['anime'];
+const ROUND_OPTIONS = [5, 10, 15, 20, 30, 40, 50];
 const AV_COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#e0a400', '#7c5cff', '#ff4d9d', '#00b3c7', '#9a6b3f'];
 const RULES_HTML = `<ul>
   <li>Everyone sees the same emojis. Type the movie's (or anime's) name and press <b>Guess</b>.</li>
@@ -207,7 +208,7 @@ function hostAction(cid, a) {
       const st = hs.settings;
       if (a.key === 'set' && SETS[a.value]) {
         st.sets = st.sets.includes(a.value) ? st.sets.filter((x) => x !== a.value) : SET_ORDER.filter((k) => k === a.value || st.sets.includes(k));
-      } else if (a.key === 'rounds' && [5, 10, 15, 20].includes(+a.value)) st.rounds = +a.value;
+      } else if (a.key === 'rounds' && ROUND_OPTIONS.includes(+a.value)) st.rounds = +a.value;
       else if (a.key === 'time' && [30, 45, 60, 90].includes(+a.value)) st.time = +a.value;
       else if (a.key === 'style' && ['mix', 'title', 'story'].includes(a.value)) st.style = a.value;
       else return;
@@ -553,9 +554,20 @@ function settingsHtml(v, canEdit) {
       <div class="lbl sub">More languages</div><div class="setgrid">${SET_ORDER.filter((k) => !MAIN_SETS.includes(k) && !EXTRA_SETS.includes(k)).map(chip).join('')}</div>
       <div class="lbl sub">Anime</div><div class="setgrid">${EXTRA_SETS.map(chip).join('')}</div></div>
     <div><div class="lbl">Puzzles</div>${opt('style', ['mix', 'title', 'story'], ['🎲 Mix', '🎬 Titles', '📖 Stories'])}</div>
-    <div class="row2"><div><div class="lbl">Rounds</div>${opt('rounds', [5, 10, 15, 20], ['5', '10', '15', '20'])}</div>
+    <div class="row2"><div><div class="lbl">Rounds</div>${opt('rounds', ROUND_OPTIONS, ROUND_OPTIONS.map(String))}${roundsNote(st)}</div>
     <div><div class="lbl">Seconds each</div>${opt('time', [30, 45, 60, 90], ['30', '45', '60', '90'])}</div></div>
   </div>`;
+}
+
+/** Rounds as the lobby shows them, with a note when the chosen sets have fewer movies than that. */
+function moviesFit(st) { return st.sets.length ? buildQueue({ ...st, rounds: Infinity }).length : 0; }
+function roundsFact(st) {
+  const have = moviesFit(st);
+  return have && have < st.rounds ? `${have} (only ${have} movies fit)` : String(st.rounds);
+}
+function roundsNote(st) {
+  const have = moviesFit(st);
+  return have && have < st.rounds ? `<div class="rnote">Only ${have} movies fit these settings, so the game plays ${have} rounds.</div>` : '';
 }
 
 function lobbyHtml(v) {
@@ -569,7 +581,7 @@ function lobbyHtml(v) {
     facts: [
       ['Movie sets', sets.length > 2 ? `${sets.slice(0, 2).join(', ')} +${sets.length - 2}` : sets.join(', ')],
       ['Puzzles', { mix: 'Mix', title: 'Titles', story: 'Stories' }[st.style] || 'Mix'],
-      ['Rounds', String(st.rounds)],
+      ['Rounds', roundsFact(st)],
       ['Seconds each', String(st.time)],
     ],
     settings: settingsHtml(v, true),
