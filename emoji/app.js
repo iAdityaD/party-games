@@ -554,16 +554,20 @@ function settingsHtml(v, canEdit) {
       <div class="lbl sub">More languages</div><div class="setgrid">${SET_ORDER.filter((k) => !MAIN_SETS.includes(k) && !EXTRA_SETS.includes(k)).map(chip).join('')}</div>
       <div class="lbl sub">Anime</div><div class="setgrid">${EXTRA_SETS.map(chip).join('')}</div></div>
     <div><div class="lbl">Puzzles</div>${opt('style', ['mix', 'title', 'story'], ['🎲 Mix', '🎬 Titles', '📖 Stories'])}</div>
-    <div class="row2"><div><div class="lbl">Rounds</div>${opt('rounds', ROUND_OPTIONS, ROUND_OPTIONS.map(String))}</div>
+    <div class="row2"><div><div class="lbl">Rounds</div>${opt('rounds', ROUND_OPTIONS, ROUND_OPTIONS.map(String))}${roundsNote(st)}</div>
     <div><div class="lbl">Seconds each</div>${opt('time', [30, 45, 60, 90], ['30', '45', '60', '90'])}</div></div>
   </div>`;
 }
 
 /** Rounds as the lobby shows them, with a note when the chosen sets have fewer movies than that. */
+function moviesFit(st) { return st.sets.length ? buildQueue({ ...st, rounds: Infinity }).length : 0; }
 function roundsFact(st) {
-  if (!st.sets.length) return String(st.rounds);
-  const have = buildQueue({ ...st, rounds: Infinity }).length;
-  return have < st.rounds ? `${have} (only ${have} movies fit)` : String(st.rounds);
+  const have = moviesFit(st);
+  return have && have < st.rounds ? `${have} (only ${have} movies fit)` : String(st.rounds);
+}
+function roundsNote(st) {
+  const have = moviesFit(st);
+  return have && have < st.rounds ? `<div class="rnote">Only ${have} movies fit these settings, so the game plays ${have} rounds.</div>` : '';
 }
 
 function lobbyHtml(v) {
