@@ -27,6 +27,8 @@ jobs:
           node-version: 22
       - name: Test game rules
         run: node tests/engine.test.mjs && node tests/ludo.test.mjs && node tests/odd.test.mjs && node tests/stat.test.mjs && node tests/snakes.test.mjs && node tests/tycoon.test.mjs && node tests/draw.test.mjs && node tests/lobby.test.mjs && node tests/party.test.mjs
+      - name: Stamp scripts and styles so a deploy never mixes old and new files
+        run: node .github/stamp-assets.mjs "${GITHUB_SHA}"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

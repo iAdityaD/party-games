@@ -92,9 +92,9 @@ button, input, select { font: inherit; color: inherit; }
 .tag + .tag { margin-left: 4px; }
 .kick { margin-left: auto; border: none; background: none; font-size: 1.3rem; cursor: pointer; color: var(--muted); }
 .tag + .kick { margin-left: 4px; }
-.settings { display: flex; gap: 12px; margin-bottom: 16px; }
-.settings label { flex: 1; font-weight: 800; font-size: .9rem; }
-.settings select { display: block; width: 100%; margin-top: 4px; padding: .5em; border: var(--line); border-radius: 10px; background: #fffdf8; }
+.settings { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.opt { display: flex; flex-direction: column; gap: 6px; }
+.opt-l { font-weight: 800; font-size: .9rem; }
 .avatar { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff; border: 2px solid var(--ink); display: inline-grid; place-items: center; font-weight: 900; font-size: .9rem; text-shadow: 0 1px 0 rgba(0,0,0,.35); }
 .pname { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pname em { font-style: normal; color: var(--muted); font-weight: 600; font-size: .85em; }
@@ -240,7 +240,7 @@ button, input, select { font: inherit; color: inherit; }
 .custom-box { margin-top: 10px; }
 .custom-box summary { cursor: pointer; font-weight: 800; font-size: .9rem; }
 .custom-box textarea { display: block; width: 100%; margin-top: 8px; border: 2px solid var(--ink); border-radius: 10px; padding: .5em .6em; font: inherit; resize: vertical; background: #fffdf8; }
-.check { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; margin-top: 6px; }
+.custom-box #customOnly { margin-top: 8px; }
 .letters i.punct { border-bottom: none; width: auto; }
 
 /* winner celebration */
@@ -319,3 +319,22 @@ body.celebrating .overlay.over > * { opacity: 0; }
 .modal.rules ul { margin: 0; padding-left: 1.2em; line-height: 1.5; }
 .modal.rules li + li { margin-top: 6px; }
 @media (max-width: 380px) { .lb-seat { flex-wrap: wrap; } .lb-tags { order: 3; width: 100%; justify-content: flex-start; padding-left: 40px; } }
+
+/* in-page yes/no pop-up (shared/ui.js) in Doodlebop's paper style */
+.dlg-bg { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgba(34, 34, 59, .45); }
+.dlg-bg .dlg { background: var(--card); border: var(--line); border-radius: var(--r); box-shadow: 6px 6px 0 var(--ink); padding: 20px; width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.dlg-bg .dlg h3 { margin: 0; }
+.dlg-ic { font-size: 40px; line-height: 1; }
+.dlg-tx { margin: 0; color: var(--muted); line-height: 1.4; }
+.dlg-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.dlg-btns .btn { width: 100%; }
+.dlg-btns .btn.danger { background: #e63946; color: #fff; }
+.pg-connecting { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 70vh; text-align: center; }
+.pg-conn-t { margin: 0; font-weight: 800; color: var(--muted); }
+.pg-conn-t b { color: var(--ink); letter-spacing: .12em; }
+.pg-spin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid rgba(34, 34, 59, .15); border-top-color: var(--accent); animation: pgspin .8s linear infinite; }
+@keyframes pgspin { to { transform: rotate(360deg); } }
+.custom-box > summary { list-style: none; display: flex; align-items: center; gap: 8px; }
+.custom-box > summary::-webkit-details-marker { display: none; }
+.custom-box > summary::before { content: "+"; width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; font-weight: 900; line-height: 1; transition: transform .2s; }
+.custom-box[open] > summary::before { transform: rotate(45deg); }

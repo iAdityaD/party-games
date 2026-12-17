@@ -4,8 +4,9 @@ import { botAction, botDelay } from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
 import { Room, getClientId, normalizeCode, readOnce } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
-import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady } from '../shared/lobby.js';
+import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
+import { toast, askLeave, connectingHtml } from '../shared/ui.js';
 
 const GAME = 'stat';
 const SAVE_KEY = 'pg_stat_host';
@@ -60,13 +61,6 @@ const S = {
   ulta: null, // 'gid:round' when you switched Ulta on for your pick this round
 };
 
-function toast(text, ms = 2600) {
-  const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = text;
-  document.getElementById('toasts').appendChild(el);
-  setTimeout(() => el.remove(), ms);
-}
 function setUrlRoom(code) {
   const u = new URL(location.href);
   if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
@@ -204,6 +198,7 @@ function hostAction(cid, a) {
     case 'start':
     case 'again': {
       if (!isHost) return;
+      if (a.type === 'start' && S.mode === 'host' && !allReady(hs, isOnline)) { toast('Wait until everyone taps I\'m ready'); return; }
       if (hs.seats.length < E.MIN_PLAYERS) { toast(`You need at least ${E.MIN_PLAYERS} players. Add a bot!`); return; }
       clearReady(hs);
       hs.game = E.newGame(hs.seats, hs.settings, Date.now());
@@ -371,7 +366,7 @@ async function joinRoom(code) {
   code = normalizeCode(code);
   if (!code) { toast('Enter a room code'); return; }
   if (!requireName() || S.busy) return;
-  S.busy = true; S.joinError = ''; render();
+  S.busy = true; S.joining = code; S.joinError = ''; render();
   try {
     leaveRoom(false);
     const room = await Room.join({ game: GAME, code, name: S.name, handlers: roomHandlers });
@@ -383,7 +378,7 @@ async function joinRoom(code) {
   } catch (e) {
     S.joinError = e.message || String(e);
     toast(S.joinError, 4000);
-  } finally { S.busy = false; render(); }
+  } finally { S.busy = false; S.joining = null; render(); }
 }
 
 function leaveRoom(goMenu = true) {
@@ -498,7 +493,7 @@ function render() {
   const v = S.view;
   let screen = 'menu';
   if (S.mode && v) screen = v.phase === 'lobby' ? 'lobby' : v.phase === 'over' ? 'over' : 'game';
-  else if (S.mode) screen = 'connecting';
+  else if (S.mode || S.joining) screen = 'connecting';
   document.body.dataset.screen = screen;
   const deck = v?.game?.deck || v?.settings?.deck || S.menuDeck;
   document.body.className = 'th-' + themeOf(deck);
@@ -508,7 +503,7 @@ function render() {
     if (key !== shown || screen === 'menu') {
       const keepName = document.getElementById('name')?.value;
       if (screen === 'menu') $app.innerHTML = header() + menuHtml();
-      else if (screen === 'connecting') $app.innerHTML = header() + `<div class="screen center"><p class="muted">Connecting to room…</p></div>`;
+      else if (screen === 'connecting') $app.innerHTML = header() + connectingHtml(S.joining || S.room?.code);
       else if (screen === 'lobby') $app.innerHTML = header() + lobbyHtml(v);
       else $app.innerHTML = header() + overHtml(v);
       if (keepName !== undefined && document.getElementById('name')) document.getElementById('name').value = keepName;
@@ -602,7 +597,8 @@ function lobbyHtml(v) {
     players: { total, min: E.MIN_PLAYERS, max: E.MAX_PLAYERS, avatar: (s) => avatar(v, s.id) },
     start: {
       ok: n >= E.MIN_PLAYERS,
-      label: n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players (add a bot)` : `▶ Deal ${plan.perPlayer} cards each`,
+      label: n < E.MIN_PLAYERS ? `Need ${E.MIN_PLAYERS} players` : '▶ Start game',
+      note: n >= E.MIN_PLAYERS ? `${plan.perPlayer} cards each` : 'Add a bot or wait for a friend',
     },
   });
 }
@@ -1081,7 +1077,7 @@ document.addEventListener('click', async (e) => {
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
     case 'leave':
-      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !confirm('Leave this game?')) return;
+      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return;
       leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Stat Attack with me'); if (r === 'copied') toast('Link copied'); break; }
