@@ -613,7 +613,6 @@ function renderGame(v) {
             <div class="trayhead"><div class="banner" id="banner" aria-live="polite"></div><span class="autoslot" id="autoslot"></span></div>
             <div class="timerbar"><i></i></div>
             <div class="acts" id="acts"></div>
-            <div class="feed" id="feed" aria-label="What just happened"></div>
           </div>
         </div>
       </div>
@@ -646,7 +645,7 @@ function buildBoard(g) {
   const toks = [...layer.children].map((el) => ({ el, inner: el.firstElementChild, x: 0, y: 0, sc: 1 }));
   S.bd = { gid: g.gid, g, toks, cells: [...document.querySelectorAll('#board .cell')], pos: [], size: 20 };
   S.disp = freshDisp(g);
-  S.feed = []; S.animAt = 0;
+  S.animAt = 0;
   measure();
   layoutTokens(false);
   updateCells();
@@ -773,12 +772,6 @@ function setBanner(html) {
   bn._h = html;
   bn.innerHTML = html ? `<span>${html}</span>` : '';
 }
-function renderFeed() {
-  const el = document.getElementById('feed');
-  if (!el) return;
-  const h = (S.feed || []).slice(-6).map((t) => `<p>${t}</p>`).join('');
-  if (el._h !== h) { el._h = h; el.innerHTML = h; }
-}
 const nameOf = (g, pi, v) => (pi === E.BANK ? 'the bank' : pi === E.POT ? 'the pot' : isMe(g.players[pi].id, v) ? 'You' : esc(g.players[pi].name));
 function myIndex(v) { return v.game.players.findIndex((p) => p.id === v.you); }
 
@@ -864,12 +857,11 @@ function updateHud(v) {
       ${tag}
     </button>`;
   }).join('');
-  if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; hp.style.setProperty('--cols', Math.min(4, g.players.length)); hp.closest('.stage')?.style.setProperty('--prow', g.players.length > 4 ? 2 : 1); }
+  if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; hp.style.setProperty('--cols', Math.min(4, g.players.length)); hp.classList.toggle('many', g.players.length > 4); hp.closest('.stage')?.style.setProperty('--prow', g.players.length > 4 ? 2 : 1); }
   const tray = document.getElementById('tray');
   const shownColor = colorOf(g.players[busy && S.animWho != null ? S.animWho : ai >= 0 ? ai : g.turn].color);
   if (tray._pc !== shownColor) { tray._pc = shownColor; tray.style.setProperty('--pc', shownColor); }
   setBanner(bannerText(v));
-  renderFeed();
   const ab = document.getElementById('animbtn');
   if (ab) { ab.textContent = g.settings.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.settings.fast ? 'off' : 'on'); }
   renderActs(v);
@@ -1140,10 +1132,6 @@ async function showEventText(txt) {
   S.animText = txt;
   S.animAt = Date.now();
   setBanner(txt);
-  if (!S.feed) S.feed = [];
-  S.feed.push(txt);
-  if (S.feed.length > 12) S.feed.splice(0, S.feed.length - 12);
-  renderFeed();
 }
 
 function stepText(st) {

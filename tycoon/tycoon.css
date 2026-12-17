@@ -78,7 +78,7 @@ details.rules li, .modal.rules li { margin: 6px 0; line-height: 1.4; }
    Portrait: board on top, your controls right under it, never below the fold.
    Landscape and desktop: board on the left, players and controls beside it. */
 .screen.game { padding: 0 6px max(6px, env(safe-area-inset-bottom)); gap: 0; min-height: 0; overflow: hidden; }
-.stage { --chrome: calc(214px + var(--prow, 1) * 54px); --bs: min(calc(100vw - 12px), calc(100dvh - 54px - var(--chrome)), 860px);
+.stage { --chrome: calc(214px + var(--prow, 1) * var(--prowh, 54px)); --bs: min(calc(100vw - 12px), calc(100dvh - 54px - var(--chrome)), 860px);
   flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center; gap: 6px; }
 .boardbox { width: var(--bs); height: var(--bs); position: relative; }
 .side { width: 100%; max-width: 680px; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -251,6 +251,19 @@ details.rules li, .modal.rules li { margin: 6px 0; line-height: 1.4; }
 .pchip .bdg { font-size: 12px; font-style: normal; }
 .pchip .bdg i { font-style: normal; }
 .pchip .tag { position: absolute; top: -7px; right: 4px; font-size: 9px; padding: 1px 4px; background: #0d1b2a; }
+/* 5 to 8 players on a phone: two rows of slimmer boxes, so the board keeps its size. */
+@media (max-aspect-ratio: 11/10) {
+  .stage:has(.players.many) { --prowh: 47px; }
+  .players.many .pchip { height: 42px; gap: 4px; padding: 2px 5px 2px 2px; }
+  .players.many .pchip .disc { --ds: 26px !important; }
+  .players.many .pchip .pn { font-size: 13px; }
+  .players.many .pchip .pm b { font-size: 16px; }
+  .players.many .pchip .pm small, .players.many .pchip .bdg { font-size: 11px; }
+}
+@media (max-aspect-ratio: 11/10) and (max-width: 400px) {
+  .players.many { gap: 4px; }
+  .players.many .pchip .pm small { display: none; }
+}
 .chipfloat { position: absolute; left: 50%; top: 0; font-family: var(--display); font-size: 14px; white-space: nowrap; pointer-events: none; -webkit-text-stroke: 2.5px #0d1b2a; paint-order: stroke fill; z-index: 5; will-change: transform, opacity; }
 
 .tray { --pc: var(--gold); position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-radius: 18px; min-height: 0;
@@ -261,13 +274,6 @@ details.rules li, .modal.rules li { margin: 6px 0; line-height: 1.4; }
 @keyframes bannerIn { from { opacity: 0; transform: translateY(4px); } }
 .autoslot { flex: 0 0 auto; display: flex; }
 .autoslot:empty { display: none; }
-.feed { display: flex; flex-direction: column; gap: 3px; margin-top: auto; padding-top: 6px; border-top: 1px solid #ffffff14; font-size: 14px; line-height: 1.3; color: var(--muted); min-height: 0; overflow: hidden; }
-.feed:empty { display: none; }
-.feed p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.feed p b { color: var(--ink); font-weight: 700; }
-.feed p:last-child { color: var(--ink); }
-@media (max-aspect-ratio: 11/10) { .feed p:nth-last-child(n+5) { display: none; } }
-@media (max-height: 700px) and (max-aspect-ratio: 11/10) { .feed p:nth-last-child(n+3) { display: none; } }
 .banner b { color: var(--gold); }
 .timerbar { height: 5px; border-radius: 999px; background: #ffffff1a; overflow: hidden; flex: 0 0 auto; }
 .timerbar i { display: block; height: 100%; width: 100%; transform-origin: 0 50%; background: linear-gradient(90deg, var(--ok), #8ff0c4); border-radius: inherit; will-change: transform; transform: scaleX(0); }
