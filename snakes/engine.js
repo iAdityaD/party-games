@@ -65,15 +65,39 @@ export function jumpAt(board, sq, noWormhole = false) {
 //   pickSkip, nextPlayerSkip, swapBehind, swapAhead, swapAny, swapFirstLast,
 //   toNextShortcut, toLastCard, toBehindLeader, repeatLast, gamble N,
 //   rollCheck T A [B], rollRisk 1-3 -roll, lowestRoll N, drawTwo,
-//   nextRollDouble, nextRollHalf, nextRollLow2, nextRollCap N, chooseRoll, reverseNext
+//   nextRollDouble, nextRollHalf, nextRollLow2, nextRollCap N, chooseRoll, reverseNext,
+//   rollMove M (roll, move roll x M), doubles N (two dice: a double moves N),
+//   hilo N (guess low or high, then roll: right +N, wrong -N), behind N (everyone
+//   behind you moves N), toAhead (jump to the player closest ahead), giftShield
+//   (pick a player to get a shield), stealTurn (the leader skips next turn)
+// Steps that roll a die (gamble, rollCheck, rollRisk, lowestRoll, rollMove,
+// doubles, hilo) pause the turn so the player taps the die themselves; only
+// bots, Auto, away players and the turn timer roll for them.
 export function parseEffect(s) {
   return String(s).split(';').map((x) => x.trim()).filter(Boolean).map((x) => {
     const [verb, ...args] = x.split(/\s+/);
     return { verb, args };
   });
 }
-export const VERBS = ['move', 'skip', 'again', 'shield', 'all', 'everyone', 'leader', 'last', 'ahead', 'near', 'pickPlayer', 'pickPlayerBoth', 'pickSkip', 'nextPlayerSkip', 'swapBehind', 'swapAhead', 'swapAny', 'swapFirstLast', 'toNextShortcut', 'toLastCard', 'toBehindLeader', 'repeatLast', 'gamble', 'rollCheck', 'rollRisk', 'lowestRoll', 'drawTwo', 'nextRollDouble', 'nextRollHalf', 'nextRollLow2', 'nextRollCap', 'chooseRoll', 'reverseNext'];
-const PICKS = new Set(['pickPlayer', 'pickPlayerBoth', 'pickSkip', 'swapAny']);
+export const VERBS = ['move', 'skip', 'again', 'shield', 'all', 'everyone', 'leader', 'last', 'ahead', 'near', 'pickPlayer', 'pickPlayerBoth', 'pickSkip', 'nextPlayerSkip', 'swapBehind', 'swapAhead', 'swapAny', 'swapFirstLast', 'toNextShortcut', 'toLastCard', 'toBehindLeader', 'repeatLast', 'gamble', 'rollCheck', 'rollRisk', 'lowestRoll', 'drawTwo', 'nextRollDouble', 'nextRollHalf', 'nextRollLow2', 'nextRollCap', 'chooseRoll', 'reverseNext', 'rollMove', 'doubles', 'hilo', 'behind', 'toAhead', 'giftShield', 'stealTurn'];
+const PICKS = new Set(['pickPlayer', 'pickPlayerBoth', 'pickSkip', 'swapAny', 'giftShield']);
+// Steps where the player rolls the die for the card.
+const ROLLS = new Set(['gamble', 'rollCheck', 'rollRisk', 'lowestRoll', 'rollMove', 'doubles']);
+
+/** What the player is told when a card wants them to roll. */
+function rollPrompt(verb, args) {
+  const n = Number(args[0]) || 0;
+  switch (verb) {
+    case 'gamble': return `Roll! Even: ahead ${n}. Odd: back ${n}`;
+    case 'rollCheck': { const a = Number(args[1]) || 0, b = Number(args[2]) || 0; return `Roll ${n === 6 ? 'a 6' : `${n} or more`}: ${a ? `ahead ${a}` : 'safe'}${b ? `. Otherwise back ${-b}` : ''}`; }
+    case 'rollRisk': return 'Roll! 1, 2 or 3: back that many. 4 to 6: safe';
+    case 'lowestRoll': return 'Roll for everyone: the lowest roll moves back ' + Math.abs(n);
+    case 'rollMove': { const m = Number(args[0]) || 1; return `Roll and move ${m < 0 ? 'back' : 'ahead'} ${Math.abs(m) === 1 ? 'that many' : `${Math.abs(m)} × your roll`}`; }
+    case 'doubles': return `Roll two dice: a double moves you ahead ${n}`;
+    case 'hiloRoll': return `You said ${Number(args[0]) === 2 ? 'high (4 to 6)' : 'low (1 to 3)'}. Roll!`;
+    default: return 'Roll the die';
+  }
+}
 
 export function newGame(seats, settings = {}) {
   const board = boardOf(settings.board);
@@ -232,6 +256,14 @@ function runEffect(T, steps, ci) {
     const { verb, args } = steps[s];
     const n = Number(args[0]) || 0;
     const others = g.players.map((_, i) => i).filter((i) => i !== T.pi);
+    if (ROLLS.has(verb)) {
+      T.pause = { kind: 'roll', verb, n, args, options: [0], prompt: rollPrompt(verb, args), rest: steps.slice(s + 1), ci };
+      return;
+    }
+    if (verb === 'hilo') {
+      T.pause = { kind: 'hilo', verb, n, args, options: [1, 2], prompt: `Guess your roll: low (1 to 3) or high (4 to 6)? Right: ahead ${n}. Wrong: back ${n}`, rest: steps.slice(s + 1), ci };
+      return;
+    }
     if (PICKS.has(verb) || verb === 'drawTwo') {
       let options, kind = 'player', prompt;
       if (verb === 'drawTwo') {
@@ -244,6 +276,7 @@ function runEffect(T, steps, ci) {
         if (!others.length) continue;
         options = others;
         prompt = verb === 'swapAny' ? 'Pick a player to swap places with'
+          : verb === 'giftShield' ? 'Pick a player to get a shield'
           : verb === 'pickSkip' ? 'Pick a player to skip their next turn'
             : verb === 'pickPlayerBoth' ? `Pick a player to move ahead ${n} with you`
               : `Pick a player to move ${n < 0 ? 'back' : 'ahead'} ${Math.abs(n)}`;
@@ -294,23 +327,18 @@ function runEffect(T, steps, ci) {
         break;
       }
       case 'repeatLast': if (me.last) walk(T, me.last); break;
-      case 'gamble': case 'rollCheck': case 'rollRisk': {
-        const d = die(T.rng);
-        let delta = 0;
-        if (verb === 'gamble') delta = d % 2 === 0 ? n : -n;
-        else if (verb === 'rollCheck') delta = d >= n ? Number(args[1]) || 0 : Number(args[2]) || 0;
-        else delta = d <= 3 ? -d : 0;
-        T.steps.push({ t: 'gamble', pi: T.pi, d, delta });
-        if (delta) walk(T, delta);
+      case 'behind': massMove(T, others.filter((i) => g.players[i].pos < me.pos).map((i) => [i, n])); break;
+      case 'toAhead': {
+        const cand = others.filter((i) => g.players[i].pos > me.pos);
+        if (!cand.length) { T.steps.push({ t: 'note', pi: T.pi, text: 'Nobody ahead of you' }); break; }
+        const i = cand.reduce((b, x) => (g.players[x].pos < g.players[b].pos ? x : b));
+        walk(T, g.players[i].pos - me.pos);
         break;
       }
-      case 'lowestRoll': {
-        const rolls = g.players.map(() => die(T.rng));
-        const low = Math.min(...rolls);
-        T.steps.push({ t: 'rolls', rolls, low });
-        const losers = rolls.map((r, i) => (r === low ? i : -1)).filter((i) => i >= 0);
-        massMove(T, losers.filter((i) => i !== T.pi).map((i) => [i, n]));
-        if (losers.includes(T.pi)) walk(T, n);
+      case 'stealTurn': {
+        const i = leaderIdx(g);
+        if (i === T.pi) { T.steps.push({ t: 'note', pi: T.pi, text: "You're in the lead: nothing happens" }); break; }
+        g.players[i].skip++; T.steps.push({ t: 'note', pi: i, text: 'Skips next turn' });
         break;
       }
       case 'nextRollDouble': me.mod = { k: 'double' }; T.steps.push({ t: 'note', pi: T.pi, text: 'Next roll ×2' }); break;
@@ -322,6 +350,31 @@ function runEffect(T, steps, ci) {
       default: break; // an unknown verb is skipped, so a typo in the data never breaks a game
     }
   }
+}
+
+/** The player rolled the die for a card step: work out and play the result. */
+function resolveRoll(T, verb, args) {
+  const g = T.g, n = Number(args[0]) || 0;
+  const d = die(T.rng);
+  let d2 = null, delta = 0;
+  if (verb === 'gamble') delta = d % 2 === 0 ? n : -n;
+  else if (verb === 'rollCheck') delta = d >= n ? Number(args[1]) || 0 : Number(args[2]) || 0;
+  else if (verb === 'rollRisk') delta = d <= 3 ? -d : 0;
+  else if (verb === 'rollMove') delta = d * (Number(args[0]) || 1);
+  else if (verb === 'doubles') { d2 = die(T.rng); delta = d === d2 ? n : 0; }
+  else if (verb === 'hiloRoll') { const hit = (Number(args[0]) === 2) === (d >= 4); delta = hit ? Number(args[1]) || 0 : -(Number(args[1]) || 0); }
+  else if (verb === 'lowestRoll') {
+    const rolls = g.players.map((_, i) => (i === T.pi ? d : die(T.rng)));
+    const low = Math.min(...rolls);
+    T.steps.push({ t: 'rolls', rolls, low });
+    const losers = rolls.map((r, i) => (r === low ? i : -1)).filter((i) => i >= 0);
+    massMove(T, losers.filter((i) => i !== T.pi).map((i) => [i, n]));
+    if (losers.includes(T.pi)) walk(T, n);
+    return { d };
+  }
+  T.steps.push({ t: 'gamble', pi: T.pi, d, d2, delta });
+  if (delta) walk(T, delta);
+  return { d, d2 };
 }
 
 function swap(T, a, b) {
@@ -344,7 +397,7 @@ function finish(g, T, extra = {}) {
   if (T.pause) {
     const c = T.pause;
     g.phase = 'choose';
-    g.choice = { who: T.pi, kind: c.kind, verb: c.verb, n: c.n, options: c.options, prompt: c.prompt, rest: c.rest.map((x) => [x.verb, ...x.args].join(' ')).join(';'), ci: c.ci, again: !!T.again };
+    g.choice = { who: T.pi, kind: c.kind, verb: c.verb, n: c.n, options: c.options, prompt: c.prompt, args: c.args || [], rest: c.rest.map((x) => [x.verb, ...x.args].join(' ')).join(';'), ci: c.ci, again: !!T.again };
     g.turnStartedAt = Date.now() + ev.ms;
     return ev;
   }
@@ -382,6 +435,17 @@ export function apply(g, cid, a, rng = fairRandom) {
   const cur = current(g);
   if (cur.id !== cid) return { ok: false, error: "It's not your turn." };
   const pi = g.turn;
+  if (a?.type === 'roll' && g.phase === 'choose' && g.choice?.kind === 'roll') {
+    // A card asked this player to roll: the tap rolls for the card, not a move.
+    const c = g.choice;
+    if (c.who !== pi) return { ok: false, error: 'Nothing to roll.' };
+    g.choice = null;
+    const T = { g, pi, steps: [], rng, cardUsed: true, again: !!c.again };
+    const { d, d2 } = resolveRoll(T, c.verb, c.args || []);
+    g.dice = d;
+    if (!T.pause && !won(g)) runEffect(T, parseEffect(c.rest || ''), c.ci);
+    return { ok: true, ev: finish(g, T, { d, d2, cardRoll: true }) };
+  }
   if (a?.type === 'roll') {
     if (g.phase !== 'roll') return { ok: false, error: 'Make your pick first.' };
     const T = { g, pi, steps: [], rng, cardUsed: false, again: false };
@@ -392,7 +456,7 @@ export function apply(g, cid, a, rng = fairRandom) {
     if (mod?.k === 'double') { move = d * 2; note = `×2 = ${move}`; }
     else if (mod?.k === 'half') { move = Math.ceil(d / 2); note = `Halved: ${move}`; }
     else if (mod?.k === 'low2') { d2 = die(rng); move = Math.min(d, d2); note = `Rolled ${d} and ${d2}: ${move}`; }
-    else if (mod?.k === 'cap') { move = Math.min(d, mod.n); if (move !== d) note = `Capped at ${move}`; }
+    else if (mod?.k === 'cap') { const cap = Number(mod.n) || 3; move = Math.min(d, cap); if (move !== d) note = `Rolled ${d}, capped: moves ${move}`; }
     else if (mod?.k === 'reverse') { move = -d; note = `Backward ${d}!`; }
     g.dice = d;
     g.rolls++;
@@ -407,12 +471,13 @@ export function apply(g, cid, a, rng = fairRandom) {
     if (note) T.steps.push({ t: 'note', pi, text: note });
     walk(T, move, { dice: true });
     if (d === 6 && !T.again) { T.again = true; T.steps.push({ t: 'note', pi, text: 'Rolled a 6: roll again!' }); }
-    return { ok: true, ev: finish(g, T, { d, d2 }) };
+    return { ok: true, ev: finish(g, T, { d, d2, mv: move }) };
   }
   if (a?.type === 'choose') {
     const c = g.choice;
     if (g.phase !== 'choose' || !c || c.who !== pi) return { ok: false, error: 'Nothing to pick.' };
     const v = Number(a.v);
+    if (c.kind === 'roll') return { ok: false, error: 'Tap the die to roll.' };
     if (!c.options.includes(v)) return { ok: false, error: 'Pick one of the choices.' };
     g.choice = null;
     if (c.kind === 'number') {
@@ -426,12 +491,18 @@ export function apply(g, cid, a, rng = fairRandom) {
     }
     const T = { g, pi, steps: [], rng, cardUsed: true, again: !!c.again };
     if (c.kind === 'card') playCard(T, v);
+    else if (c.kind === 'hilo') {
+      const args = [v, c.n];
+      T.pause = { kind: 'roll', verb: 'hiloRoll', n: c.n, args, options: [0], prompt: rollPrompt('hiloRoll', args), rest: parseEffect(c.rest || ''), ci: c.ci };
+      T.steps.push({ t: 'note', pi, text: v === 2 ? 'Guessed high!' : 'Guessed low!' });
+    }
     else {
       const me = g.players[pi];
       if (c.verb === 'pickPlayer') massMove(T, [[v, c.n]]);
       else if (c.verb === 'pickPlayerBoth') { massMove(T, [[v, c.n]]); walk(T, c.n); }
       else if (c.verb === 'pickSkip') { g.players[v].skip++; T.steps.push({ t: 'note', pi: v, text: 'Skips next turn' }); }
       else if (c.verb === 'swapAny' && g.players[v].pos !== me.pos) swap(T, pi, v);
+      else if (c.verb === 'giftShield') { g.players[v].shield = true; T.steps.push({ t: 'note', pi: v, text: '🛡️ Shield up' }); }
       if (!T.pause) runEffect(T, parseEffect(c.rest || ''), c.ci);
     }
     return { ok: true, ev: finish(g, T, { chose: v, ck: c.kind }) };
@@ -460,6 +531,10 @@ export function cardValue(g, ci) {
     else if (verb === 'shield' || verb === 'nextRollDouble' || verb === 'chooseRoll') v += 2.5;
     else if (/^nextRoll|^reverse/.test(verb)) v -= 2;
     else if (verb === 'all' || verb === 'ahead') v -= n / 2;
+    else if (verb === 'behind') v -= n / 3;
+    else if (verb === 'rollMove') v += 3.5 * (n || 1);
+    else if (verb === 'doubles') v += n / 6;
+    else if (verb === 'toAhead' || verb === 'stealTurn') v += 3;
     else if (/^pick|nextPlayerSkip|toNextShortcut|toBehindLeader|repeatLast/.test(verb)) v += 3;
   }
   return v;
@@ -470,6 +545,8 @@ export function botMove(g) {
   if (g.phase === 'roll') return { type: 'roll' };
   if (g.phase !== 'choose' || !g.choice) return null;
   const c = g.choice, me = g.players[c.who];
+  if (c.kind === 'roll') return { type: 'roll' };
+  if (c.kind === 'hilo') return { type: 'choose', v: Math.random() < 0.5 ? 1 : 2 };
   let best = c.options[0], bs = -Infinity;
   for (const o of c.options) {
     let s;
@@ -480,7 +557,7 @@ export function botMove(g) {
     } else if (c.kind === 'card') s = cardValue(g, o);
     else {
       const p = g.players[o];
-      if (c.verb === 'pickPlayerBoth') s = -p.pos; // give the one furthest behind a hand
+      if (c.verb === 'pickPlayerBoth' || c.verb === 'giftShield') s = -p.pos; // give the one furthest behind a hand
       else if (c.verb === 'swapAny') s = p.pos - me.pos;
       else s = p.pos; // hold back the leader
     }

@@ -20,9 +20,9 @@ const RULES_COMMON = `
 const RULES_BOARD = {
   classic: `<li><b>Classic:</b> a numbered 1 to 100 board. Land on the foot of a <b>ladder</b> to climb it, on a <b>snake's head</b> to slide down to its tail. Tokens can share a square.</li>`,
   wildwood: `<li><b>Wildwood Trail:</b> a 100-stone trail spiraling into the Hidden Clearing. <b>Green arrows</b> (vines, log bridges, tunnels) swing you ahead; <b>red trails</b> (quicksand, stampede, flood, rockfall) drag you back. A <b>net</b> (#) makes you skip your next turn.</li>
-  <li>Land on a <b>?</b> stone and a new message appears on the <b>Message Stone</b>. Messages come from a shuffled set of 40, so the same stone says something different each time.</li>`,
+  <li>Land on a <b>?</b> stone and a new message appears on the <b>Message Stone</b>. Messages come from a shuffled set of 52, so the same stone says something different each time.</li>`,
   starfall: `<li><b>Starfall Run:</b> a 100-space route home to the Beacon. <b>Boost lanes</b> fire you ahead, <b>meteors</b> knock you back, the <b>wormhole</b> links two far-apart spaces both ways, and a <b>black hole</b> holds you for a turn.</li>
-  <li>Land on a <b>★</b> space to flip a <b>mission card</b> from a shuffled deck of 40. Some cards hit every player, and some let you pick a player or a card.</li>`,
+  <li>Land on a <b>★</b> space to flip a <b>mission card</b> from a shuffled deck of 52. Some cards hit every player, some let you pick a player or a card, and some make you roll: tap the die yourself to see what happens.</li>`,
 };
 const rulesHtml = (board) => `<ul>${board ? RULES_BOARD[board] : Object.values(RULES_BOARD).join('')}${RULES_COMMON}</ul>`;
 
@@ -563,10 +563,11 @@ function bannerText(v) {
   const ev = S.animEv;
   if (S.qLen && ev) {
     if (ev.kind === 'skip') return `<b>${nameOf(g, ev.who, v)}</b> ${isMe(g.players[ev.who].id, v) ? 'skip' : 'skips'} this turn`;
-    if (ev.d) return `<b>${nameOf(g, ev.who, v)}</b> ${ev.picked ? 'picked' : 'rolled'} ${ev.d}${ev.d2 ? ` and ${ev.d2}` : ''}`;
+    if (ev.d) return `<b>${nameOf(g, ev.who, v)}</b> ${ev.picked ? 'picked' : 'rolled'} ${ev.d}${ev.d2 ? ` and ${ev.d2}` : ''}${ev.mv != null && ev.mv !== ev.d ? ` <span class="modtag">${ev.mv < 0 ? `back ${-ev.mv}` : `moves ${ev.mv}`}</span>` : ''}`;
     return `<b>${nameOf(g, ev.who, v)}</b> made a pick`;
   }
   const cur = g.players[g.turn];
+  if (g.phase === 'choose' && g.choice?.kind === 'roll') return cur.id === v.you && !cur.auto ? `<b>${v.pass ? esc(cur.name) + ', tap the die' : 'Tap the die'}:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is rolling…`;
   if (g.phase === 'choose' && g.choice) return cur.id === v.you && !cur.auto ? `<b>${v.pass ? esc(cur.name) + ', your pick' : 'Your pick'}:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is picking…`;
   if (cur.id === v.you && !cur.auto) return `<b>${v.pass ? esc(cur.name) + "'s turn!" : 'Your turn!'}</b> Tap the die${modText(cur.mod) ? ` <span class="modtag">${modText(cur.mod)}</span>` : ''}`;
   return `<b>${esc(cur.name)}</b> is rolling…`;
@@ -605,12 +606,13 @@ function updateHud(v) {
   const tray = document.getElementById('tray');
   const shownColor = busy && S.animEv ? g.players[S.animEv.who].color : cur.color;
   if (tray._pc !== shownColor) { tray._pc = shownColor; tray.style.setProperty('--pc', colorOf(shownColor)); }
-  const canRoll = myTurn && g.phase === 'roll' && !busy;
+  const rollPhase = canTapDie(g);
+  const canRoll = myTurn && rollPhase && !busy;
   const db = document.getElementById('diebtn');
   db.classList.toggle('can', canRoll);
   // Still tappable while the last move finishes animating: the roll goes once it's done.
-  db.disabled = !(myTurn && g.phase === 'roll') || db.classList.contains('wait');
-  if (!(myTurn && g.phase === 'roll')) dieWaiting(false);
+  db.disabled = !(myTurn && rollPhase) || db.classList.contains('wait');
+  if (!(myTurn && rollPhase)) dieWaiting(false);
   tray.classList.toggle('mine', canRoll || (myTurn && g.phase === 'choose' && !busy));
   tray.classList.toggle('botturn', !!cur.bot || !!cur.auto || g.phase === 'over' || busy);
   const bn = document.getElementById('banner');
@@ -628,7 +630,10 @@ function updateHud(v) {
   afterSettle(v);
 }
 
-/** The pick panel: a player, one of two cards, or a number. */
+/** A normal roll, or a card that asks the player to roll the die themselves. */
+const canTapDie = (g) => g.phase === 'roll' || (g.phase === 'choose' && g.choice?.kind === 'roll');
+
+/** The pick panel: a player, one of two cards, a number, low or high, or a card roll. */
 function renderChoice(v, mine) {
   const el = document.getElementById('choice');
   if (!el) return;
@@ -637,7 +642,9 @@ function renderChoice(v, mine) {
   if (mine && c && S.sentChoice !== g.seq) {
     const def = E.boardOf(g.board);
     let opts;
-    if (c.kind === 'number') opts = c.options.map((n) => `<button class="copt num" data-act="pick" data-v="${n}" aria-label="Move ${n}">${miniDie(n)}<b>${n}</b></button>`).join('');
+    if (c.kind === 'roll') opts = '<div class="crollhint">🎲 Tap the die to roll</div>';
+    else if (c.kind === 'hilo') opts = [[1, 'Low', '1 to 3'], [2, 'High', '4 to 6']].map(([n, a, b]) => `<button class="copt hilo" data-act="pick" data-v="${n}"><b>${a}</b><small>${b}</small></button>`).join('');
+    else if (c.kind === 'number') opts = c.options.map((n) => `<button class="copt num" data-act="pick" data-v="${n}" aria-label="Move ${n}">${miniDie(n)}<b>${n}</b></button>`).join('');
     else if (c.kind === 'card') opts = c.options.map((i) => `<button class="copt card ${cardBox(def)?.cls || ''}" data-act="pick" data-v="${i}">${esc(def.cards[i].text)}</button>`).join('');
     else opts = c.options.map((pi) => { const p = g.players[pi]; return `<button class="copt who" data-act="pick" data-v="${pi}" style="--pc:${colorOf(p.color)}">${miniPawn(p.color, 26)}<span><b>${esc(p.name)}</b><small>${def.words.space} ${p.pos}</small></span></button>`; }).join('');
     h = `<div class="cprompt">${esc(c.prompt)}</div><div class="copts ${c.kind}">${opts}</div>`;
@@ -856,7 +863,7 @@ function afterSettle(v) {
   if (!S.mode || S.qLen || !v?.game) return;
   const g = v.game;
   if (g.players[g.turn]?.id !== v.you || g.players[g.turn].auto || g.phase === 'over') { S.wantRoll = false; return; }
-  if (g.phase === 'roll' && S.wantRoll) { S.wantRoll = false; act({ type: 'roll' }); dieWaiting(true); }
+  if (canTapDie(g) && S.wantRoll) { S.wantRoll = false; act({ type: 'roll' }); dieWaiting(true); }
 }
 
 /** The die wiggles from the tap until the roll comes back, so a tap always shows. */
@@ -1040,7 +1047,7 @@ async function animStep(st, ev) {
       break;
     }
     case 'gamble': {
-      floatText(s.x, s.y - 60, `🎲 ${st.d}`, '#fff', 44);
+      floatText(s.x, s.y - 60, `🎲 ${st.d}${st.d2 ? ` ${st.d2}` : ''}`, '#fff', 44);
       sfx.roll();
       await wait(fast ? 300 : 700);
       floatText(s.x, s.y - 20, st.delta > 0 ? `+${st.delta}` : st.delta < 0 ? `${st.delta}` : 'Safe!', st.delta >= 0 ? '#b7ff5a' : '#ff8a8a', 40);
