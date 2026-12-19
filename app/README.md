@@ -38,9 +38,20 @@ Version numbers go up by themselves (`1.0.<run number>`).
 
 ## Publishing to the stores
 
+### Android signing key (do this first, from a phone is fine)
+
+Every APK must be signed with the same key, or phones can't install updates over the old version. The **Make Android signing key** workflow makes one and saves it in the repository's secrets:
+
+1. Make a token: github.com → your photo → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token. Name it anything, expiry 7 days, Repository access: **Only select repositories** → `party-games`. Permissions → Repository permissions → **Secrets: Read and write**. Generate, and copy the token.
+2. Save it: the repository → Settings → Secrets and variables → Actions → **New repository secret**. Name `SECRETS_TOKEN`, paste the token, Add secret.
+3. Run it: the repository → Actions → **Make Android signing key** → Run workflow → Run workflow. It takes about a minute.
+4. Delete the `SECRETS_TOKEN` secret (and the token) afterwards.
+
+The key itself never leaves GitHub's secrets, so nobody can download it, including you. That is fine for the Play Store: new apps use Play App Signing, and if the key is ever lost, Google can reset it.
+
 ### Google Play
 
-1. Make an upload key once, and keep the file and passwords somewhere safe (you need the same key for every update):
+1. (Only if you didn't use the workflow above.) Make an upload key once, and keep the file and passwords somewhere safe (you need the same key for every update):
    ```sh
    keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
    base64 -w0 upload.jks   # on a Mac: base64 -i upload.jks
