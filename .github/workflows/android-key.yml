@@ -1,0 +1,55 @@
+name: Make Android signing key
+
+# One-time setup, runnable from a phone: makes the Android upload key and saves it
+# straight into this repository's secrets, so every app build is signed with it.
+# Nothing secret is printed or uploaded anywhere else.
+#
+# Needs a secret named SECRETS_TOKEN: a fine-grained GitHub token for this repository
+# with "Secrets: Read and write" permission (GitHub's own token can't write secrets).
+# See app/README.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: "Replace an existing key? Only if you haven't published to the Play Store with it."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make the key and save it as secrets
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_TOKEN }}
+          REPLACE: ${{ inputs.replace }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add the SECRETS_TOKEN secret first (see app/README.md)."
+            exit 1
+          fi
+          if gh secret list --repo "$REPO" | grep -q '^ANDROID_KEYSTORE_BASE64'; then
+            if [ "$REPLACE" != "true" ]; then
+              echo "::error::A signing key is already saved. Run again with 'Replace' ticked only if you really mean to."
+              exit 1
+            fi
+          fi
+          umask 077
+          PASS=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/upload.jks" -storetype PKCS12 \
+            -alias upload -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$PASS" -keypass "$PASS" \
+            -dname "CN=Party Games, O=Party Games" >/dev/null
+          base64 -w0 "$RUNNER_TEMP/upload.jks" | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$REPO"
+          printf '%s' "$PASS" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$REPO"
+          printf '%s' "$PASS" | gh secret set ANDROID_KEY_PASSWORD --repo "$REPO"
+          printf 'upload' | gh secret set ANDROID_KEY_ALIAS --repo "$REPO"
+          rm -f "$RUNNER_TEMP/upload.jks"
+          echo "Saved the Android signing key in this repository's secrets. Every app build from now on is signed with it." >> "$GITHUB_STEP_SUMMARY"
+          echo "You can delete the SECRETS_TOKEN secret now." >> "$GITHUB_STEP_SUMMARY"

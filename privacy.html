@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffd84d">
+<title>Privacy: Party Games</title>
+<meta name="description" content="What Party Games and its Android and iOS apps collect, and what they don't.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎉</text></svg>">
+<style>
+  body { margin: 0; font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif; color: #1b1530; background: #ffd84d; line-height: 1.5; }
+  main { max-width: 720px; margin: 0 auto; padding: max(22px, env(safe-area-inset-top)) 16px 50px; }
+  .card { background: #fff6dc; border: 4px solid #1b1530; border-radius: 24px; padding: 20px; box-shadow: 0 7px 0 #1b1530; }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  h2 { margin: 22px 0 6px; font-size: 20px; }
+  p, li { font-weight: 600; }
+  a { color: #1b1530; font-weight: 800; }
+  .muted { color: #4a4166; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="./">← Party Games</a></p>
+  <div class="card">
+    <h1>Privacy</h1>
+    <p class="muted">For the Party Games website and the Party Games apps for Android and iPhone. Last updated December 19, 2026.</p>
+
+    <p>Party Games is a free set of party games. There are no accounts, no ads and no tracking. Here is everything the games store, and why.</p>
+
+    <h2>Playing solo or pass and play</h2>
+    <p>Nothing leaves your device. Your name and settings are kept on your device so you don't have to type them again.</p>
+
+    <h2>Online parties</h2>
+    <ul>
+      <li>Online parties use Google Firebase. Your device signs in anonymously, which gives it a random id. We never learn who you are.</li>
+      <li>While a party is on, the database holds the party code, the names players type in, whether each player is here, the game moves and tonight's scores.</li>
+      <li>A party is deleted once nobody has been in it for 5 minutes, or 6 hours after it started, or when the host ends it.</li>
+      <li>Only players the host let in can see a party. Firebase may keep standard service logs; see <a href="https://firebase.google.com/support/privacy">Firebase privacy</a>.</li>
+    </ul>
+
+    <h2>Offline parties (apps only)</h2>
+    <ul>
+      <li>The apps can play with phones next to you with no internet. They use Bluetooth and Wi-Fi to find nearby phones running Party Games and talk to them directly.</li>
+      <li>On Android this needs the <b>Nearby devices</b> permission (on older Android versions, <b>Location</b>, because Android groups Bluetooth scanning with it). The app does not read or store your location.</li>
+      <li>On iPhone the app asks for <b>Bluetooth</b> and <b>Local Network</b> access for the same reason.</li>
+      <li>Offline parties stay on the phones in the room. Nothing is sent to us or to any server. The party is cleared from the host's phone when it ends.</li>
+    </ul>
+
+    <h2>Children</h2>
+    <p>Party Games doesn't ask for personal information. Players choose any nickname, and we suggest not using full names.</p>
+
+    <h2>Contact</h2>
+    <p>Questions or requests: open an issue at <a href="https://github.com/iAdityaD/party-games/issues">github.com/iAdityaD/party-games</a>.</p>
+  </div>
+</main>
+</body>
+</html>
