@@ -1,0 +1,21 @@
+{
+  "appId": "io.github.iadityad.partygames",
+  "appName": "Party Games",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#ffd84d",
+      "showSpinner": false
+    }
+  }
+}

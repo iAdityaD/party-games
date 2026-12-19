@@ -1,0 +1,15 @@
+{
+  "name": "pg-nearby",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Party Games: play with phones next to you, with no internet, over Google Nearby Connections (Android and iOS).",
+  "license": "MIT",
+  "files": ["android/src/main/", "android/build.gradle", "android/proguard-rules.pro", "ios/Sources", "Package.swift"],
+  "capacitor": {
+    "ios": { "src": "ios" },
+    "android": { "src": "android" }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=9.0.0"
+  }
+}

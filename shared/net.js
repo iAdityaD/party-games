@@ -9,7 +9,7 @@
 // the host is gone for ~20s, the next player in line takes over with that
 // backup; a host that comes back simply rejoins as a player.
 
-import { Link, partyUrl, gameUrl, normalizePartyCode } from './fire.js';
+import { Link, partyUrl, gameUrl, normalizePartyCode, shareUrl } from './fire.js';
 export { readOnce } from './fire.js';
 
 export const normalizeCode = normalizePartyCode;
@@ -105,7 +105,7 @@ export class Room {
 
   static resume(opts) { return Room.join(opts); }
 
-  shareUrl() { return partyUrl(this.code); }
+  shareUrl() { return shareUrl(this.code); }
 
   /** Go to another page of the party, without the "leave this page?" prompt. */
   go(url) {

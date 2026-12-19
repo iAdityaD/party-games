@@ -11,6 +11,10 @@ Free browser party games for 1 to 8 players on any device. One person hosts a ro
 - **Tycoon Town** (`/tycoon/`): a property trading board game for 2 to 8 players on an original 40-space city board. Buy streets, stations and utilities, or auction them when the player who lands passes. Own a whole colour set to double rent and build up to four houses and a hotel, evenly across the set, from a bank with 32 houses and 12 hotels. Rent for stations goes up with each one you own, and utilities charge 4 or 10 times the dice. Surprise and Town Fund cards, a Lockup (roll doubles, pay ₹50 or use a Get Out card, and pay on the third miss), Income and Luxury Tax, mortgages at half price (10% to lift), trades of property, cash and cards, and bankruptcy that hands everything to the creditor. Optional time limit (richest player wins) and an optional Chill Zone pot. Bots, an Auto button, and pass-and-play. Rules are in `tycoon/engine.js`, the board is in `tycoon/board.js`, and the bots are in `tycoon/bots.js`.
 - **Ludo Knights** (`/ludo/`): Ludo with sword-wielding knights, duels and bots. The board grows to 6 or 8 paths for bigger groups. Everyone sees their own castle at the bottom left, and each player picks their knight color in the room. A Space board theme (planets, wormhole portals, astronaut knights) can be picked on each device.
 
+## Apps for Android and iPhone
+
+The same games come as apps (`app/`, see [app/README.md](app/README.md)). The home page has download buttons; the Android one gets `PartyGames.apk` from the latest GitHub Release, which the **Build the apps** workflow publishes on every push to `main`. The apps add an **Offline** mode: phones in the same room play a party over Bluetooth and Wi-Fi with no internet (`shared/nearby.js`, `shared/nearby-db.js`). Privacy policy: `/privacy.html`.
+
 ## How parties work
 
 Online play happens in a **party room** (`/party/`):
@@ -22,7 +26,7 @@ Online play happens in a **party room** (`/party/`):
 
 Every game's lobby has the same layout (`shared/lobby.js`), and every page shares the same small UI pieces (`shared/ui.js`): toasts, yes/no pop-ups drawn in the game's own style (no browser alert, confirm or prompt boxes), and a *Joining the party* screen shown while a game page connects, so the old start menu never flashes before the lobby. The **+ Invite** button at the top opens the party code, QR code and share buttons, and **?** opens the full rules. Players see a short summary of the game, an *I'm ready* button and the players list at the bottom. The host sees the game settings, the players list with who is ready, and the Start button, which stays off until every player who is here has tapped *I'm ready* (players who are away don't hold it up).
 
-The home page has three modes. **Solo** lists the games you can play against bots (or alone, for Emoji Movie Guess). **Pass & play** lists the games several people can play on one shared device: Ludo Knights and Dice Quest. **Online** creates or joins a party room, where the host picks from every game. A game page opened with `?play=solo` or `?play=pass` shows only that way to play.
+The home page has three modes (four in the apps, with Offline), and a Get the app box with the downloads. **Solo** lists the games you can play against bots (or alone, for Emoji Movie Guess). **Pass & play** lists the games several people can play on one shared device: Ludo Knights and Dice Quest. **Online** creates or joins a party room, where the host picks from every game. A game page opened with `?play=solo` or `?play=pass` shows only that way to play.
 
 Under the hood:
 
