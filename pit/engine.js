@@ -18,7 +18,7 @@ export const TIMES = [5, 8, 12];
 export const BOT_LEVELS = ['easy', 'normal', 'hard'];
 export const DEFAULTS = { levels: 5, time: 8, bots: 'normal', total: 4 };
 
-export const PR = 0.045;      // player radius
+export const PR = 0.075;      // player radius
 export const MOVE = 0.5;      // furthest a player can move in one pick
 export const CAGE = 1.06;     // radius of the cage wall, where lasers stop
 export const FIRE_MS = 3600;  // how long the reveal and the lasers stay on screen
