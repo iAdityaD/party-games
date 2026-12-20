@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 22
       - name: Test game rules
-        run: node tests/engine.test.mjs && node tests/ludo.test.mjs && node tests/odd.test.mjs && node tests/stat.test.mjs && node tests/snakes.test.mjs && node tests/tycoon.test.mjs && node tests/draw.test.mjs && node tests/lobby.test.mjs && node tests/party.test.mjs
+        run: node tests/engine.test.mjs && node tests/ludo.test.mjs && node tests/odd.test.mjs && node tests/stat.test.mjs && node tests/snakes.test.mjs && node tests/tycoon.test.mjs && node tests/pit.test.mjs && node tests/draw.test.mjs && node tests/lobby.test.mjs && node tests/party.test.mjs
       - name: Leave the app's native projects out of the website
         run: rm -rf app
       - name: Stamp scripts and styles so a deploy never mixes old and new files
