@@ -10,6 +10,7 @@ export const GAMES = [
   { id: 'stat', name: 'Stat Attack', em: '⚡', bg: '#6e1420' },
   { id: 'snakes', name: 'Dice Quest', em: '🎲', bg: '#1f7a43' },
   { id: 'tycoon', name: 'Tycoon Town', em: '🏙️', bg: '#1e3a8a' },
+  { id: 'pit', name: 'Shooting Pit', em: '🎯', bg: '#0b3a5c' },
 ];
 export const gameName = (id) => GAMES.find((g) => g.id === id)?.name || 'a game';
 const AV = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#f0a500', '#00a8a8', '#8f1d16'];

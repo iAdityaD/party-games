@@ -44,7 +44,7 @@ const inv = inviteBody({ code: 'ABCD', qr: '<svg></svg>' });
 assert.ok(inv.includes('ABCD') && inv.includes('<svg></svg>') && inv.includes('data-act="copy"'));
 
 // Every game uses the shared lobby, has the Invite and ? buttons, and has no inline invite in its lobby.
-for (const g of ['cards', 'emoji', 'ludo', 'odd', 'snakes', 'stat', 'tycoon']) {
+for (const g of ['cards', 'emoji', 'ludo', 'odd', 'snakes', 'stat', 'tycoon', 'pit']) {
   const src = readFileSync(new URL(`../${g}/app.js`, import.meta.url), 'utf8');
   assert.ok(src.includes("from '../shared/lobby.js'"), `${g} imports the shared lobby`);
   assert.ok(src.includes('sharedLobby('), `${g} renders the shared lobby`);
