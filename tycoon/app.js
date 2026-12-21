@@ -24,7 +24,6 @@ const RULES = `<div class="help">
   <li><b>🏗️ Manage</b> your property: build houses and hotels, sell them back, or mortgage and lift mortgages.</li>
   <li><b>🤝 Trade</b> property, cash and Get Out cards with another player (up to 3 offers a turn).</li>
   <li><b>✅ End turn</b> when you are done. You have <b>30 seconds</b> to act (60 to settle a debt), then the game plays for you.</li>
-  <li><b>🤖 Auto</b> lets a bot play your turns. Tap it again to take back control.</li>
 </ul>
 <h4>Words you will see</h4>
 <dl class="gloss">
@@ -190,13 +189,6 @@ function hostAction(cid, a) {
       hs.game = E.newGame(hs.seats, { limit: hs.settings.limit, pot: hs.settings.pot, fast: hs.settings.anim === false });
       hs.phase = 'play';
       return changed();
-    case 'autoplay': {
-      const p = hs.game?.players.find((x) => x.id === cid);
-      if (!p || p.bot || hs.phase !== 'play') return;
-      p.auto = !!a.on;
-      if (!p.auto) hs.game.actAt = Math.max(hs.game.actAt, Date.now());
-      return changed();
-    }
     case 'lobby':
       if (!isHost) return;
       hs.phase = 'lobby';
@@ -245,7 +237,7 @@ function canJoin(cid) {
 
 // ---------- host loop ----------
 const REMOTE_GRACE_MS = 2500;
-const botLike = (p) => p.bot || p.auto;
+const botLike = (p) => p.bot;
 /** If a bot's move is refused, keep the game moving with the plainest move there is. */
 function fallback(g) {
   if (g.phase === 'roll') return { type: 'roll' };
@@ -605,7 +597,7 @@ function renderGame(v) {
         <div class="side">
           <div class="players" id="hudPlayers"></div>
           <div class="tray" id="tray">
-            <div class="trayhead"><div class="banner" id="banner" aria-live="polite"></div><span class="autoslot" id="autoslot"></span></div>
+            <div class="trayhead"><div class="banner" id="banner" aria-live="polite"></div></div>
             <div class="timerbar"><i></i></div>
             <div class="acts" id="acts"></div>
           </div>
@@ -776,7 +768,7 @@ function bannerText(v) {
   if (S.qLen && S.animText) return S.animText;
   const cur = g.players[g.turn];
   const me = myIndex(v);
-  const you = (pi) => me === pi && !g.players[pi].auto;
+  const you = (pi) => me === pi;
   switch (g.phase) {
     case 'roll':
       if (you(g.turn)) return cur.jail ? `<b>${v.pass ? esc(cur.name) + ', you are' : 'You are'} in the Lockup.</b> Roll doubles, pay ${money(E.JAIL_FINE)} or use a card` : `<b>${v.pass ? esc(cur.name) + "'s turn!" : 'Your turn!'}</b> Roll the dice`;
@@ -831,7 +823,7 @@ function updateHud(v) {
     S.deadline = Date.now() + Math.max(0, left ?? total);
     S.deadlineTotal = total;
     runTimerBar();
-    const mine = me >= 0 && !busy && ((ai === me && !g.players[me].auto) || (g.phase === 'auction' && !g.auction.out.includes(me) && !g.players[me].out));
+    const mine = me >= 0 && !busy && (ai === me || (g.phase === 'auction' && !g.auction.out.includes(me) && !g.players[me].out));
     const nudge = `${g.seq}:${g.phase}:${ai}`;
     if (mine && S.prevNudge !== nudge && g.phase !== 'auction') { S.prevNudge = nudge; sfx.turn(); try { navigator.vibrate?.(40); } catch {} }
   }
@@ -845,7 +837,7 @@ function updateHud(v) {
     const acting = !busy && (ai === i || (g.phase === 'auction' && g.auction.by === i));
     const props = d.own.filter((o) => o && o.o === i).length;
     const badges = (d.jail[i] && !d.out[i] ? '<i title="In the Lockup">🔒</i>' : '') + (p.cards.length ? `<i title="Get Out cards">🎟️${p.cards.length > 1 ? p.cards.length : ''}</i>` : '');
-    const tag = d.out[i] ? '<span class="tag off">OUT</span>' : p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : '';
+    const tag = d.out[i] ? '<span class="tag off">OUT</span>' : p.bot ? '<span class="tag">BOT</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : '';
     return `<button class="pchip ${isT ? 'turn' : ''} ${d.out[i] ? 'out' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" data-act="pinfo" data-pi="${i}" data-pchip="${i}" style="--pc:${colorOf(p.color)}">
       <span class="pk" ${acting ? 'data-timer' : ''}>${disc(p.color, 30)}</span>
       <span class="pt"><span class="pn">${esc(isMe(p.id, v) ? 'You' : p.name)}</span><span class="pm"><b>${d.out[i] ? 'Bankrupt' : money(d.cash[i])}</b>${!d.out[i] ? `<small>🏘️${props}</small>` : ''}${badges ? `<span class="bdg">${badges}</span>` : ''}</span></span>
@@ -877,7 +869,7 @@ function renderActs(v) {
   let h = '';
   const p = me >= 0 ? g.players[me] : null;
   const live = p && !p.out && g.phase !== 'over';
-  const myTurn = live && g.turn === me && !p.auto;
+  const myTurn = live && g.turn === me;
   const canManage = myTurn && ['roll', 'buy', 'done'].includes(g.phase);
   const canTrade = myTurn && (g.phase === 'roll' || g.phase === 'done') && g.tradesThisTurn < E.TRADES_PER_TURN && E.alive(g).length > 1;
   const side = `${canManage ? btn('manage', '🏗️ Manage', 'sub') : ''}${canTrade ? btn('tradeOpen', '🤝 Trade', 'sub') : ''}`;
@@ -889,7 +881,7 @@ function renderActs(v) {
     h = tradeActs(v);
   } else if (busy) {
     h = '<div class="waitdots"><i></i><i></i><i></i></div>';
-  } else if (g.phase === 'debt' && live && g.debts[0]?.pi === me && !p.auto) {
+  } else if (g.phase === 'debt' && live && g.debts[0]?.pi === me) {
     const dbt = g.debts[0];
     const canRaise = E.raisable(g, me) + p.cash >= dbt.amt;
     h = `${btn('manage', `🏗️ Raise ${money(dbt.amt - p.cash)}`, 'main')}${btn('bankrupt', canRaise ? '🏳️ Give up' : '🏳️ Declare bankruptcy', 'sub danger')}`;
@@ -903,13 +895,8 @@ function renderActs(v) {
   } else if (myTurn && g.phase === 'done') {
     h = `${btn('endTurn', '✅ End turn', 'main')}${side}`;
   } else {
-    h = me >= 0 && !p?.out ? `<button class="autobtn ${p?.auto ? 'on' : ''}" data-act="autoplay" aria-pressed="${!!p?.auto}">🤖 Auto <b>${p?.auto ? 'On' : 'Off'}</b></button>` : '<span class="muted watch">Watching</span>';
+    h = me >= 0 && !p?.out ? '' : '<span class="muted watch">Watching</span>';
   }
-  // The small Auto switch sits beside the message, never in the button row, so it can't wrap onto a line of its own.
-  const slot = document.getElementById('autoslot');
-  const mini = live && g.phase !== 'auction' && g.phase !== 'trade' && !busy && (myTurn || (g.phase === 'debt' && g.debts[0]?.pi === me))
-    ? `<button class="autobtn mini ${p.auto ? 'on' : ''}" data-act="autoplay" aria-pressed="${!!p.auto}" aria-label="Auto play: let a bot play your turns" title="Auto play">🤖 Auto</button>` : '';
-  if (slot && slot._h !== mini) { slot._h = mini; slot.innerHTML = mini; }
   if (el._h === h) return;
   el._h = h;
   el.innerHTML = h;
@@ -923,7 +910,6 @@ function auctionActs(v) {
   const who = v.pass ? g.players.map((p, i) => i).filter((i) => !g.players[i].bot && !g.players[i].out) : [myIndex(v)].filter((i) => i >= 0 && !g.players[i].out);
   for (const i of who) {
     const p = g.players[i];
-    if (p.auto) continue;
     const out = A.out.includes(i), lead = A.by === i;
     const steps = [10, 50, 100].map((d) => { const amt = A.bid + d; return `<button class="bidbtn" data-act="bid" data-amt="${amt}" data-as="${esc(p.id)}" ${out || lead || amt > p.cash ? 'disabled' : ''}>+${d}</button>`; }).join('');
     rows.push(`<div class="bidrow" style="--pc:${colorOf(p.color)}">${v.pass ? `<span class="bwho">${disc(p.color, 22)}<b>${esc(p.name)}</b></span>` : ''}
@@ -943,7 +929,7 @@ function tradeActs(v) {
   const g = v.game, t = g.trade;
   const me = myIndex(v);
   const from = g.players[t.from], to = g.players[t.to];
-  const answer = (me === t.to && !to.auto) || (v.pass && !to.bot && !to.auto);
+  const answer = me === t.to || (v.pass && !to.bot);
   const deal = `<div class="deal"><div><small>${esc(from.name)} gives</small>${sideList(g, t.give, t.from)}</div><div><small>${esc(to.name)} gives</small>${sideList(g, t.get, t.to)}</div></div>`;
   if (answer) return `${v.pass ? `<div class="passto">Pass to <b>${esc(to.name)}</b></div>` : ''}${deal}<div class="row tight">${btn('tradeYes', '✅ Accept', 'main', `data-as="${esc(to.id)}"`)}${btn('tradeNo', '✖ Decline', 'sub', `data-as="${esc(to.id)}"`)}</div>`;
   if (me === t.from) return `${deal}${btn('tradeCancel', 'Withdraw offer', 'sub')}`;
@@ -1585,16 +1571,6 @@ document.addEventListener('click', async (e) => {
     case 'toLobby': act({ type: 'lobby' }); break;
     case 'showResult': S.resultShown = null; renderModal(); break;
     case 'hideResult': S.resultShown = 'hidden:' + g?.gid; renderModal(); break;
-    case 'autoplay': {
-      const me = g?.players.find((p) => p.id === S.view.you);
-      if (!me) break;
-      const on = !me.auto;
-      me.auto = on;
-      act({ type: 'autoplay', on });
-      if (S.view) updateHud(S.view);
-      toast(on ? 'Auto play on: a bot plays your turns' : 'Auto play off: you play', 2000);
-      break;
-    }
     // game actions
     case 'roll': t.disabled = true; act({ type: 'roll' }); break;
     case 'payJail': act({ type: 'payJail' }); break;

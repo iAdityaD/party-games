@@ -16,7 +16,7 @@ const RULES_COMMON = `
   <li>Roll a <b>6</b> and you roll again. Roll a <b>third 6 in a row</b> and that roll doesn't count: you stay put and the turn passes.</li>
   <li><b>Exact roll</b> (a room setting, on by default): you need the exact number to land on the finish. A roll that goes past it leaves you where you are.</li>
   <li>You have <b>20 seconds</b> to roll or pick. If time runs out, the game does it for you.</li>
-  <li>Tap <b>🤖 Auto</b> under the die to let a bot play for you. Tap it again to take back control.</li>`;
+`;
 const RULES_BOARD = {
   classic: `<li><b>Classic:</b> a numbered 1 to 100 board. Land on the foot of a <b>ladder</b> to climb it, on a <b>snake's head</b> to slide down to its tail. Tokens can share a square.</li>`,
   wildwood: `<li><b>Wildwood Trail:</b> a 100-stone trail spiraling into the Hidden Clearing. <b>Green arrows</b> (vines, log bridges, tunnels) swing you ahead; <b>red trails</b> (quicksand, stampede, flood, rockfall) drag you back. A <b>net</b> (#) makes you skip your next turn.</li>
@@ -168,14 +168,6 @@ function hostAction(cid, a) {
       hs.game = E.newGame(hs.seats, { board: hs.settings.board, exact: hs.settings.exact !== false, fast: hs.settings.anim === false });
       hs.phase = 'play';
       return changed();
-    case 'autoplay': {
-      // any player can hand their own turns to a bot and take them back
-      const p = hs.game?.players.find((x) => x.id === cid);
-      if (!p || p.bot || hs.phase !== 'play') return;
-      p.auto = !!a.on;
-      if (!p.auto && E.current(hs.game) === p) hs.game.turnStartedAt = Math.max(hs.game.turnStartedAt, Date.now());
-      return changed();
-    }
     case 'lobby':
       if (!isHost) return;
       hs.phase = 'lobby';
@@ -238,7 +230,7 @@ setInterval(() => {
   const animEnd = Math.max(last ? last.at + last.ms : 0, S.lastChange);
   const cur = E.current(g);
   const doIt = () => { const a = E.botMove(g); if (!a) return; const r = E.apply(g, cur.id, a); if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); } };
-  if (cur.bot || cur.auto || !isOnline(cur.id)) {
+  if (cur.bot || !isOnline(cur.id)) {
     if (S.botFor !== S.lastChange) { S.botFor = S.lastChange; S.botPause = g.fast ? 250 : (g.phase === 'choose' ? 900 : 650) + Math.random() * 450; }
     if (now >= animEnd + S.botPause) doIt();
     return;
@@ -393,7 +385,7 @@ function leaveRoom(goMenu = true) {
   }
 }
 
-const PASS_TURN_ACTS = new Set(['roll', 'choose', 'autoplay']);
+const PASS_TURN_ACTS = new Set(['roll', 'choose']);
 function act(a) {
   if (S.mode === 'solo' || S.mode === 'host') hostAction(S.pass && PASS_TURN_ACTS.has(a.type) ? S.view?.you : S.myId, a);
   else S.room?.send(a);
@@ -532,7 +524,7 @@ function renderGame(v) {
         <div class="lay" id="slTokens"></div><div class="lay" id="slFx"></div><div class="cardpop" id="cardpop" hidden></div></div>
       <div class="tray" id="tray">
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
-        <div class="traytxt"><div class="banner" id="banner" aria-live="polite"></div><div class="timerbar" data-timer><i></i></div>${myIdx >= 0 ? '<button class="autobtn" id="autobtn" data-act="autoplay" aria-pressed="false">🤖 Auto <b>Off</b></button>' : ''}</div>
+        <div class="traytxt"><div class="banner" id="banner" aria-live="polite"></div><div class="timerbar" data-timer><i></i></div></div>
       </div>
       <div class="choice" id="choice" hidden></div>
     </div>`;
@@ -567,8 +559,8 @@ function bannerText(v) {
     return `<b>${nameOf(g, ev.who, v)}</b> made a pick`;
   }
   const cur = g.players[g.turn];
-  if (g.phase === 'choose' && g.choice) return cur.id === v.you && !cur.auto ? `<b>${v.pass ? esc(cur.name) + ', your pick' : 'Your pick'}:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is picking…`;
-  if (cur.id === v.you && !cur.auto) return `<b>${v.pass ? esc(cur.name) + "'s turn!" : 'Your turn!'}</b> Tap the die${modText(cur.mod) ? ` <span class="modtag">${modText(cur.mod)}</span>` : ''}`;
+  if (g.phase === 'choose' && g.choice) return cur.id === v.you ? `<b>${v.pass ? esc(cur.name) + ', your pick' : 'Your pick'}:</b> ${esc(g.choice.prompt)}` : `<b>${esc(cur.name)}</b> is picking…`;
+  if (cur.id === v.you) return `<b>${v.pass ? esc(cur.name) + "'s turn!" : 'Your turn!'}</b> Tap the die${modText(cur.mod) ? ` <span class="modtag">${modText(cur.mod)}</span>` : ''}`;
   return `<b>${esc(cur.name)}</b> is rolling…`;
 }
 const modText = (m) => (!m ? '' : m.k === 'double' ? '×2 roll' : m.k === 'half' ? '½ roll' : m.k === 'low2' ? 'lower of 2 dice' : m.k === 'cap' ? `max ${m.n}` : m.k === 'reverse' ? 'backward' : m.k === 'choose' ? 'pick 1–6' : '');
@@ -579,7 +571,7 @@ function updateHud(v) {
   const seatsOnline = Object.fromEntries(v.seats.map((s) => [s.id, s.online]));
   const cur = g.players[g.turn];
   const me = g.players.find((p) => p.id === v.you);
-  const myTurn = cur.id === v.you && g.phase !== 'over' && !cur.auto;
+  const myTurn = cur.id === v.you && g.phase !== 'over';
   const busy = S.qLen > 0;
   const tk = g.gid + ':' + g.turn + ':' + g.seq + ':' + g.phase + ':' + busy;
   if (S.turnKey !== tk) {
@@ -598,7 +590,7 @@ function updateHud(v) {
     return `<div class="pchip ${isT ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" style="--pc:${colorOf(p.color)}">
       <span class="pk" ${isT ? 'data-timer' : ''}>${miniPawn(p.color, 24)}</span>
       <span class="pt"><span class="pn">${esc(isMe(p.id, v) ? 'You' : p.name)}</span><span class="psq">${def.words.space} <b>${sq}</b>${badges ? `<span class="bdg">${badges}</span>` : ''}</span></span>
-      ${p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
+      ${p.bot ? '<span class="tag">BOT</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
     </div>`;
   }).join('');
   if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; }
@@ -612,18 +604,12 @@ function updateHud(v) {
   db.disabled = !(myTurn && g.phase === 'roll') || db.classList.contains('wait');
   if (!(myTurn && g.phase === 'roll')) dieWaiting(false);
   tray.classList.toggle('mine', canRoll || (myTurn && g.phase === 'choose' && !busy));
-  tray.classList.toggle('botturn', !!cur.bot || !!cur.auto || g.phase === 'over' || busy);
+  tray.classList.toggle('botturn', !!cur.bot || g.phase === 'over' || busy);
   const bn = document.getElementById('banner');
   const bt = bannerText(v);
   if (bn && bn._h !== bt) { bn._h = bt; bn.innerHTML = bt; }
   const ab = document.getElementById('animbtn');
   if (ab) { ab.textContent = g.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.fast ? 'off' : 'on'); }
-  const autoBtn = document.getElementById('autobtn');
-  if (autoBtn) {
-    const on = !!me?.auto;
-    if (autoBtn._on !== on) { autoBtn._on = on; autoBtn.classList.toggle('on', on); autoBtn.setAttribute('aria-pressed', on); autoBtn.innerHTML = `🤖 Auto <b>${on ? 'On' : 'Off'}</b>`; }
-    autoBtn.hidden = g.phase === 'over';
-  }
   renderChoice(v, myTurn && g.phase === 'choose' && !busy);
   afterSettle(v);
 }
@@ -855,7 +841,7 @@ function enqueue(fn) {
 function afterSettle(v) {
   if (!S.mode || S.qLen || !v?.game) return;
   const g = v.game;
-  if (g.players[g.turn]?.id !== v.you || g.players[g.turn].auto || g.phase === 'over') { S.wantRoll = false; return; }
+  if (g.players[g.turn]?.id !== v.you || g.phase === 'over') { S.wantRoll = false; return; }
   if (g.phase === 'roll' && S.wantRoll) { S.wantRoll = false; act({ type: 'roll' }); dieWaiting(true); }
 }
 
@@ -1222,17 +1208,6 @@ document.addEventListener('click', async (e) => {
     case 'rules': S.modal = 'rules'; renderModal(); break;
     case 'mute': setMuted(!muted); t.textContent = muted ? '🔇' : '🔊'; break;
     case 'addBot': act({ type: 'addBot' }); break;
-    case 'autoplay': {
-      const me = S.view?.game?.players.find((p) => p.id === S.view.you);
-      if (!me) break;
-      const on = !me.auto;
-      me.auto = on; // show it at once; the host's copy follows
-      S.wantRoll = false;
-      act({ type: 'autoplay', on });
-      if (S.view) updateHud(S.view);
-      toast(on ? 'Auto play on: a bot rolls for you' : 'Auto play off: you roll', 2000);
-      break;
-    }
     case 'total': act({ type: 'total', d: Number(t.dataset.d) }); break;
     case 'bots': act({ type: 'bots', d: Number(t.dataset.d) }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
