@@ -23,7 +23,6 @@ const RULES_HTML = `<ul>
   <li>Land on an enemy knight to <b>defeat it</b>: it goes back to its castle. Squares with a <b>shield</b> are safe, so nobody can be defeated there.</li>
   <li>Two or more knights of one color on the same square form a <b>guard</b>. An enemy that lands on a guard is defeated by them and goes back to its castle instead.</li>
   <li>You roll again after a <b>6</b>, after defeating a knight, and when a knight reaches the keep. Three 6s in a row and your turn ends.</li>
-  <li>Tap <b>🤖 Auto</b> under the die to let a bot play your turns. Tap it again to take back control from where the game is.</li>
   <li>You have <b>20 seconds</b> to roll and 20 to move. If time runs out, the game rolls or moves for you. When only one move is possible, it's made for you.</li>
   <li><b>Portals</b> (on by default for 5 or more players): each color has one rune circle on its path, on the last square of your own arm, right beside the keep (4 squares after your start). Land on it <b>exactly</b> and your knight jumps straight across the keep to the marked corner square on the opposite arm. Only knights of that color can use it. An enemy standing on the exit is defeated, unless it's a shield square.</li>
   <li>The board grows with the number of players: 4 paths for up to 4 players, 6 for 5–6, and 8 for 7–8.</li>
@@ -230,15 +229,6 @@ function hostAction(cid, a) {
       hs.game = E.newGame(hs.seats, { pieces: hs.settings.pieces || 0, fast: hs.settings.anim === false, portals: hs.settings.portals ?? null });
       hs.phase = 'play';
       return changed();
-    case 'autoplay': {
-      // any player can hand their own turns to a bot and take them back
-      const p = hs.game?.players.find((x) => x.id === cid);
-      if (!p || p.bot || hs.phase !== 'play') return;
-      p.auto = !!a.on;
-      // taking back control mid-turn starts a fresh turn clock
-      if (!p.auto && E.current(hs.game) === p && hs.game.phase !== 'wait') hs.game.turnStartedAt = Date.now();
-      return changed();
-    }
     case 'lobby':
       if (!isHost) return;
       hs.phase = 'lobby';
@@ -314,7 +304,7 @@ setInterval(() => {
   const last = g.events.at(-1);
   const animEnd = Math.max(last ? last.at + last.ms : 0, S.lastChange);
   const cur = E.current(g);
-  const auto = cur.bot || cur.auto || !isOnline(cur.id);
+  const auto = cur.bot || !isOnline(cur.id);
   const doIt = (a) => { if (!a) return; const r = E.apply(g, cur.id, a); if (r.ok) { if (g.phase === 'over') S.hs.phase = 'over'; changed(); } };
   if (auto) {
     if (S.botFor !== S.lastChange) { S.botFor = S.lastChange; S.botPause = g.phase === 'roll' ? 1000 + Math.random() * 500 : 450 + Math.random() * 250; }
@@ -682,7 +672,7 @@ function renderGame(v) {
       <div class="tray" id="tray">
         <span class="trayk" id="trayk"></span>
         <button class="diebtn" id="diebtn" data-act="roll" aria-label="Roll the die"><i class="diehalo"></i><div class="diehop"><div class="diescene">${DIE_HTML}</div></div><span class="tap">TAP</span></button>
-        <div class="traytxt">${S.pass ? '<div class="passwho" id="passwho" aria-live="polite"></div>' : ''}<div class="timerbar" data-timer><i></i></div>${myIdx >= 0 ? '<button class="autobtn" id="autobtn" data-act="autoplay" aria-pressed="false">🤖 Auto <b>Off</b></button>' : ''}</div>
+        <div class="traytxt">${S.pass ? '<div class="passwho" id="passwho" aria-live="polite"></div>' : ''}<div class="timerbar" data-timer><i></i></div></div>
       </div>
     </div>`;
     buildPieces(g, G, myIdx);
@@ -711,7 +701,7 @@ function updateHud(v) {
   const seatsOnline = Object.fromEntries(v.seats.map((s) => [s.id, s.online]));
   const cur = g.players[g.turn];
   const me = g.players.find((p) => p.id === v.you);
-  const myTurn = cur.id === v.you && g.phase !== 'over' && !cur.auto;
+  const myTurn = cur.id === v.you && g.phase !== 'over';
   const tk = g.gid + ':' + g.turn + ':' + g.phase + ':' + g.seq;
   if (S.turnKey !== tk) {
     S.turnKey = tk;
@@ -729,7 +719,7 @@ function updateHud(v) {
       <span class="pk" ${isT ? 'data-timer' : ''}>${miniKnight(p.color, 26)}</span>
       <span class="pt"><span class="pn">${esc(isMe(p.id, v) ? 'You' : p.name)}</span>
       <span class="ph">${Array.from({ length: g.pc }, (_, k) => `<i class="${k < home ? 'on' : ''}"></i>`).join('')}</span></span>
-      ${p.bot ? '<span class="tag">BOT</span>' : p.auto ? '<span class="tag auto">AUTO</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
+      ${p.bot ? '<span class="tag">BOT</span>' : seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}
     </div>`;
   }).join('');
   if (hp._h !== chips) { hp._h = chips; hp.innerHTML = chips; }
@@ -750,13 +740,7 @@ function updateHud(v) {
   if (pw) { const t = g.phase === 'over' ? '' : cur.bot ? `${cur.name} is playing…` : `${cur.name}'s turn`; if (pw.textContent !== t) pw.textContent = t; }
   const ab = document.getElementById('animbtn');
   if (ab) { ab.textContent = g.fast ? '⚡' : '✨'; ab.title = 'Animations ' + (g.fast ? 'off' : 'on'); }
-  tray.classList.toggle('botturn', !!cur.bot || !!cur.auto || g.phase === 'over');
-  const autoBtn = document.getElementById('autobtn');
-  if (autoBtn) {
-    const on = !!me?.auto;
-    if (autoBtn._on !== on) { autoBtn._on = on; autoBtn.classList.toggle('on', on); autoBtn.setAttribute('aria-pressed', on); autoBtn.innerHTML = `🤖 Auto <b>${on ? 'On' : 'Off'}</b>`; }
-    autoBtn.hidden = g.phase === 'over';
-  }
+  tray.classList.toggle('botturn', !!cur.bot || g.phase === 'over');
   updateHighlights();
   afterSettle(v);
 }
@@ -918,7 +902,7 @@ function updateHighlights() {
   const b = S.board, v = S.view;
   if (!b || !v?.game) return;
   const g = v.game;
-  const mine = g.players[g.turn]?.id === v.you && !g.players[g.turn].auto && g.phase === 'move' && !S.qLen && S.sentMove !== g.gid + ':' + g.seq;
+  const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen && S.sentMove !== g.gid + ':' + g.seq;
   const can = new Set(mine ? g.movable : []);
   b.els.forEach((arr, pi) => arr.forEach((el, j) => el.classList.toggle('can', pi === g.turn && can.has(j))));
   const under = document.getElementById('lkUnder');
@@ -976,7 +960,7 @@ function enqueue(fn) {
 function afterSettle(v) {
   if (S.mode !== 'client' || S.qLen || !v?.game) return;
   const g = v.game;
-  if (g.players[g.turn]?.id !== v.you || g.players[g.turn].auto || g.phase === 'over') { S.wantRoll = false; return; }
+  if (g.players[g.turn]?.id !== v.you || g.phase === 'over') { S.wantRoll = false; return; }
   if (g.phase === 'roll' && S.wantRoll) { S.wantRoll = false; act({ type: 'roll' }); dieWaiting(true); return; }
   if (g.phase !== 'move') return;
   const key = g.gid + ':' + g.seq;
@@ -1463,17 +1447,6 @@ document.addEventListener('click', async (e) => {
     case 'theme': setTheme(t.dataset.v); break;
     case 'mute': setMuted(!muted); t.textContent = muted ? '🔇' : '🔊'; break;
     case 'addBot': act({ type: 'addBot' }); break;
-    case 'autoplay': {
-      const me = S.view?.game?.players.find((p) => p.id === S.view.you);
-      if (!me) break;
-      const on = !me.auto;
-      me.auto = on; // show it at once; the host's copy follows
-      S.wantRoll = false;
-      act({ type: 'autoplay', on });
-      if (S.view) updateHud(S.view);
-      toast(on ? 'Auto play on: a bot plays your turns' : 'Auto play off: your turn, your moves', 2000);
-      break;
-    }
     case 'total': act({ type: 'total', d: Number(t.dataset.d) }); break;
     case 'bots': act({ type: 'bots', d: Number(t.dataset.d) }); break;
     case 'removeSeat': act({ type: 'removeSeat', id: t.dataset.id }); break;
