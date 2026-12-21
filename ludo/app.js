@@ -905,20 +905,6 @@ function updateHighlights() {
   const mine = g.players[g.turn]?.id === v.you && g.phase === 'move' && !S.qLen && S.sentMove !== g.gid + ':' + g.seq;
   const can = new Set(mine ? g.movable : []);
   b.els.forEach((arr, pi) => arr.forEach((el, j) => el.classList.toggle('can', pi === g.turn && can.has(j))));
-  const under = document.getElementById('lkUnder');
-  if (!under || !b.k) return;
-  under.querySelectorAll('.mark').forEach((m) => m.remove());
-  if (!mine) return;
-  const seen = new Set();
-  let h = '';
-  for (const m of E.legalMoves(g, g.turn, g.dice)) {
-    if (seen.has(m.to)) continue;
-    seen.add(m.to);
-    const p = b.G.pieceXY(g.turn, m.to, m.j);
-    const r = SQ * 0.32 * b.k;
-    h += `<i class="mark" data-j="${m.j}" style="left:${(px(p.x) - r).toFixed(1)}px;top:${(py(p.y) - r).toFixed(1)}px;width:${(2 * r).toFixed(1)}px;height:${(2 * r).toFixed(1)}px;border-color:${colorOf(g.players[g.turn].color)}"></i>`;
-  }
-  under.insertAdjacentHTML('beforeend', h);
 }
 
 // ---------- animation helpers ----------
@@ -1386,8 +1372,9 @@ function renderModal() {
 // ---------- events ----------
 /**
  * Which of my movable knights a tap means. Pieces are small and often stand on
- * top of each other, so a tap counts for the nearest movable knight, or the
- * nearest highlighted landing square, within about one square of the finger.
+ * top of each other, so a tap counts for the nearest movable knight within
+ * about one square of the finger. Landing squares are not tap targets: one of
+ * your other knights may stand there, and the tap must move the knight you touched.
  */
 function pickPiece(x, y) {
   const b = S.board;
@@ -1400,13 +1387,11 @@ function pickPiece(x, y) {
     if (d < bestD && d <= Math.max(reach, r.width * 0.75)) { bestD = d; best = j; }
   };
   document.querySelectorAll('#lkPieces .pc.can').forEach((el) => look(el, Number(el.dataset.j)));
-  document.querySelectorAll('#lkUnder .mark[data-j]').forEach((el) => look(el, Number(el.dataset.j)));
   return best;
 }
 function movePiece(j) {
   // Clear the highlights at once so the tap visibly took, and a second tap can't send twice.
   S.board?.els.forEach((arr) => arr.forEach((el) => el.classList.remove('can')));
-  document.querySelectorAll('#lkUnder .mark').forEach((m) => m.remove());
   S.sentMove = S.view?.game ? S.view.game.gid + ':' + S.view.game.seq : null;
   try { navigator.vibrate?.(15); } catch {}
   act({ type: 'move', j });
