@@ -1,7 +1,9 @@
 // The party room: friends join once (the host lets each one in), the host
 // picks a game, everyone plays it, and then everyone comes back here.
 
-import { Link, passKey, makePartyCode, normalizePartyCode, gameUrl, partyUrl } from '../shared/fire.js';
+import { Link, passKey, makePartyCode, normalizePartyCode, gameUrl, partyUrl, shareUrl, NEARBY } from '../shared/fire.js';
+import * as NR from '../shared/nearby.js';
+import { setSession, session as nbSession, dropHub, savedHubCode } from '../shared/nearby-db.js';
 import { getClientId } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { tallyWins, champion as champOf, topHtml, playersHtml, boardHtml, gamesHtml, modalHtml } from './view.js';
@@ -75,7 +77,9 @@ function draw() {
   const err = S.err ? `<p class="err">${esc(S.err)}</p>` : '';
   const nameField = `<label for="name">Your name</label><input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">`;
   let html = '';
-  if (S.screen === 'start') {
+  if (S.screen === 'start' && NEARBY) {
+    html = offlineStartHtml(nameField, err);
+  } else if (S.screen === 'start') {
     const saved = localStorage.getItem(KEY_STORE);
     html = `<section class="card stack"><h2>🎉 Start a party</h2>
         <p class="muted">You'll get a party code to share. You let each friend in, then pick the games.</p>
@@ -120,6 +124,59 @@ function draw() {
   put('body', html);
 }
 
+// ---------- offline parties (the app, no internet) ----------
+const ago = (t) => Date.now() - t;
+function offlineStartHtml(nameField, err) {
+  const parties = [...NR.found.entries()].filter(([, p]) => ago(p.at) < 10 * 60000)
+    .sort((a, b) => b[1].at - a[1].at);
+  const list = parties.length
+    ? `<ul class="nb-list">${parties.map(([ep, p]) => `<li><span class="nb-ic">🎉</span><span class="nb-who"><b>${esc(p.host)}'s party</b><small>Code ${esc(p.code)}</small></span><button class="btn blue" data-act="nbJoin" data-ep="${esc(ep)}" ${S.busy ? 'disabled' : ''}>Join</button></li>`).join('')}</ul>`
+    : `<p class="muted nb-look"><span class="spin">📡</span> Looking for parties nearby…</p>`;
+  const perm = S.nbPerm === false
+    ? `<p class="err">Party Games needs the Nearby devices permission to find phones next to you. <button class="btn tiny" data-act="nbPerm">Allow</button></p>` : '';
+  return `<section class="card stack"><h2>📡 Offline party</h2>
+      <p class="muted">No internet needed. Phones in the same room find each other over Bluetooth and Wi-Fi. Keep everyone close to the host's phone.</p>
+      ${nameField}${perm}
+      ${S.mine ? `<button class="btn go wide" data-act="resume">Go back to your party ${esc(S.mine.code)}</button>
+        <p class="muted small">It's still saved on this phone. <button class="btn tiny" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Starting…' : 'Start a new one instead'}</button></p>`
+      : `<button class="btn go wide" data-act="create" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Starting…' : 'Start a party'}</button>`}${err}
+    </section>
+    <section class="card stack"><h2>Join a party nearby</h2>${list}
+      <p class="muted small">Don't see it? Make sure the host has started the party and Bluetooth is on.</p>
+    </section>`;
+}
+
+/** Look for parties nearby while the start screen is open. */
+async function nbLook() {
+  if (!NEARBY || S.screen !== 'start') return;
+  S.nbPerm = await NR.ensurePermissions();
+  if (!S.nbPerm) { render(); return; }
+  try { await NR.discover(); } catch (e) { S.err = "Couldn't look for parties. Turn on Bluetooth and try again."; }
+  render();
+}
+if (NEARBY) {
+  NR.on((e) => { if ((e.type === 'found' || e.type === 'lost') && S.screen === 'start') render(); });
+  setInterval(() => { if (S.screen === 'start') render(); }, 3000);
+}
+
+async function nbJoin(ep) {
+  const p = NR.found.get(ep);
+  if (!p || !readName() || S.busy) return;
+  setSession({ code: p.code, hub: false, ep, name: S.name });
+  S.code = p.code; S.err = ''; S.autoAsk = true;
+  openCode();
+}
+
+/** Leave an offline party: stop the radio once the last words have gone out. */
+function nbLeave(ended) {
+  const hub = nbSession()?.hub;
+  setTimeout(() => {
+    NR.reset();
+    if (hub || ended) dropHub();
+    setSession(null);
+  }, hub ? 1200 : 300);
+}
+
 function drawLobby() {
   shell('lobby');
   const L = S.link, meta = S.meta || {}, isHost = L?.role === 'host';
@@ -141,7 +198,7 @@ function drawModal(isHost = S.link?.role === 'host') {
   const root = $('#modal');
   if (!S.modal) { root.hidden = true; root.innerHTML = ''; last.delete('modalBody'); return; }
   const k = S.modal;
-  const html = modalHtml(k.kind, { code: S.code, qr: k.kind === 'invite' ? qrSvg(partyUrl(S.code)) : '', isHost, name: S.members[k.uid]?.name });
+  const html = modalHtml(k.kind, { code: S.code, qr: k.kind === 'invite' && !NEARBY ? qrSvg(shareUrl(S.code)) : '', isHost, name: S.members[k.uid]?.name, offline: NEARBY, hub: NEARBY && !!nbSession()?.hub });
   if (root.hidden || last.get('modalBody') !== html) {
     root.innerHTML = `<div class="mcard" role="dialog" aria-modal="true">${html}</div>`;
     last.set('modalBody', html);
@@ -205,12 +262,16 @@ async function openCode() {
   try {
     if (await L.enter()) return enterLobby();
     S.screen = 'ask';
-  } catch (e) { S.screen = 'ask'; S.err = e.message; }
+    if (S.autoAsk) { S.autoAsk = false; render(); return ask(); }
+    // Offline, players only come back here from a game: if we're not in the party any more, it ended.
+    if (NEARBY) S.screen = 'removed';
+  } catch (e) { S.screen = NEARBY && !nbSession()?.hub ? 'start' : 'ask'; S.err = e.message; if (S.screen === 'start') nbLook(); }
   render();
 }
 
 async function create() {
   if (!readName() || S.busy) return;
+  if (NEARBY) return createOffline();
   let key = S.changeKey ? null : localStorage.getItem(KEY_STORE);
   const pass = $('#pass')?.value;
   if (!key) {
@@ -237,6 +298,24 @@ async function create() {
   S.busy = false; render();
 }
 
+/** Start an offline party: this phone holds it and the others connect to it. */
+async function createOffline() {
+  S.busy = true; S.err = ''; render();
+  try {
+    if (!(await NR.ensurePermissions())) { S.nbPerm = false; throw new Error('Allow Nearby devices so friends can find your party.'); }
+    await NR.stopDiscovery();
+    if (S.mine) { dropHub(); S.mine = null; }
+    S.code = makePartyCode();
+    setSession({ code: S.code, hub: true });
+    const L = newLink();
+    if (await L.create('offline')) { S.busy = false; return enterLobby(); }
+    throw new Error("Couldn't start the party. Try again.");
+  } catch (e) { S.err = e.message || String(e); }
+  setSession(null);
+  S.link?.close(); S.link = null; S.code = '';
+  S.busy = false; render();
+}
+
 /** Close a party this device hosts (when starting a fresh one). */
 async function endOld(code) {
   const L = new Link({ code, chan: 'lobby', cid: getClientId(), name: S.name, h: {} });
@@ -251,6 +330,11 @@ function waitRole(L) {
 
 /** Is the last party this device hosted still open? */
 async function checkMine() {
+  if (NEARBY) {
+    const code = savedHubCode();
+    if (code && S.screen === 'start') { S.mine = { code }; render(); }
+    return;
+  }
   const code = localStorage.getItem(LAST_STORE);
   if (!code) return;
   const L = new Link({ code, chan: 'lobby', cid: getClientId(), name: S.name, h: {} });
@@ -291,8 +375,10 @@ document.addEventListener('click', async (e) => {
     case 'ask': ask(); break;
     case 'cancelAsk': S.link?.close(); S.link = null; S.screen = 'ask'; render(); break;
     case 'retry': S.screen = 'ask'; S.err = ''; render(); break;
-    case 'share': shareLink(partyUrl(S.code), 'Join my party').then((r) => { if (r === 'copied') toast('Link copied'); }); break;
-    case 'copy': if (await copyText(partyUrl(S.code))) toast('Link copied'); break;
+    case 'nbJoin': nbJoin(t.dataset.ep); break;
+    case 'nbPerm': nbLook(); break;
+    case 'share': shareLink(shareUrl(S.code), 'Join my party').then((r) => { if (r === 'copied') toast('Link copied'); }); break;
+    case 'copy': if (await copyText(shareUrl(S.code))) toast('Link copied'); break;
     case 'invite': openModal('invite'); break;
     case 'logoff': openModal('logoff'); break;
     case 'closeModal': closeModal(); break;
@@ -322,13 +408,21 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'tryJoin': try { sessionStorage.removeItem('pg_wait'); } catch {} follow(); break;
-    case 'doLogoff': closeModal(); L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../'); break;
+    case 'doLogoff':
+      closeModal(); L?.close(); S.link = null; localStorage.removeItem(LAST_STORE);
+      if (NEARBY) { nbLeave(false); setTimeout(() => location.assign('../'), 1300); break; }
+      location.assign('../'); break;
     case 'doEnd':
       closeModal();
-      if (L?.role === 'host') await L.end();
-      L?.close(); S.link = null; localStorage.removeItem(LAST_STORE); location.assign('../');
+      if (L?.role === 'host' || (NEARBY && nbSession()?.hub)) await endParty(L);
+      L?.close(); S.link = null; localStorage.removeItem(LAST_STORE);
+      if (NEARBY) { nbLeave(true); setTimeout(() => location.assign('../'), 1300); break; }
+      location.assign('../');
       break;
-    case 'resume': S.code = S.mine.code; S.mine = null; openCode(); break;
+    case 'resume':
+      S.code = S.mine.code; S.mine = null;
+      if (NEARBY) setSession({ code: S.code, hub: true });
+      openCode(); break;
     default:
   }
 });
@@ -342,7 +436,15 @@ document.addEventListener('keydown', (e) => {
 
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
+/** End the party for everyone. Offline, the hub phone can end it even when someone else is the admin. */
+async function endParty(L) {
+  if (L.role === 'host') return L.end();
+  const { ref, remove } = await import('../shared/nearby-db.js');
+  return remove(ref(null, `rooms/${S.code}`)).catch(() => {});
+}
+
 // ---------- boot ----------
+if (NEARBY && S.code && !nbSession()) { S.code = ''; } // an old link: offline parties are joined from the list
 if (S.code) openCode();
-else { S.screen = 'start'; render(); checkMine(); }
+else { S.screen = 'start'; render(); checkMine(); nbLook(); }
 window.__party = S;

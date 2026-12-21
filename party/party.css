@@ -143,3 +143,12 @@ label { display: block; font-weight: 900; margin: 4px 0 6px; }
 
 .toasts { position: fixed; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 70px); transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; gap: 6px; width: min(92vw, 420px); pointer-events: none; }
 .toast { background: var(--ink); color: #fff; font-weight: 800; padding: 10px 14px; border-radius: 14px; text-align: center; }
+
+/* Offline parties found nearby (the app) */
+.nb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.nb-list li { display: flex; align-items: center; gap: 12px; background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 10px 12px; }
+.nb-ic { font-size: 28px; line-height: 1; }
+.nb-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nb-who b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-who small { font-weight: 700; opacity: .7; letter-spacing: .08em; }
+.nb-look { text-align: center; font-weight: 800; padding: 10px 0; }

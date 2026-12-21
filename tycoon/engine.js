@@ -72,7 +72,7 @@ function shuffled(n, rng) {
 export function newGame(seats, settings = {}, now = Date.now(), rng = Math.random) {
   const cash = Number(settings.cash) || START_CASH;
   const limit = LIMITS.includes(Number(settings.limit)) ? Number(settings.limit) : DEFAULT_LIMIT;
-  const players = seats.map((s, i) => ({ id: s.id, name: s.name, bot: !!s.bot, color: i % COLORS.length, cash, pos: 0, jail: 0, out: false, cards: [], auto: false }));
+  const players = seats.map((s, i) => ({ id: s.id, name: s.name, bot: !!s.bot, color: i % COLORS.length, cash, pos: 0, jail: 0, out: false, cards: [] }));
   return {
     gid: Math.random().toString(36).slice(2, 9),
     players,

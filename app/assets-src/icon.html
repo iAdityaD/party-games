@@ -1,0 +1,24 @@
+<!DOCTYPE html><html><head><style>
+@font-face { font-family: Bungee; src: url(bungee-latin-400-normal.woff2); }
+html,body{margin:0;background:transparent}
+.c{width:1024px;height:1024px;position:relative;overflow:hidden;background:radial-gradient(circle at 30% 25%,#fff3a8 0 20%,transparent 55%),#ffd84d}
+.c.fg{background:transparent}
+.rays{position:absolute;inset:-40%;background:repeating-conic-gradient(from 0deg,#ffffff38 0 10deg,transparent 10deg 20deg)}
+.w{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-family:Bungee;font-size:410px;line-height:.82;letter-spacing:-10px}
+.w span{display:inline-block;-webkit-text-stroke:26px #1b1530;paint-order:stroke fill;text-shadow:0 30px 0 #1b1530}
+.dot{position:absolute;border-radius:50%;border:12px solid #1b1530}
+.only-bg .w,.only-bg .dot{display:none}
+</style></head><body>
+<div class="c" id="c">
+ <div class="rays"></div>
+ <div class="w"><span style="color:#ff5a36;transform:rotate(-8deg)">P</span><span style="color:#2f80ff;transform:rotate(6deg) translateY(30px)">G</span></div>
+ <div class="dot" style="width:70px;height:70px;background:#2bb673;left:130px;top:150px"></div>
+ <div class="dot" style="width:54px;height:54px;background:#ff4d9d;right:150px;top:170px"></div>
+ <div class="dot" style="width:60px;height:60px;background:#7c5cff;right:170px;bottom:150px"></div>
+ <div class="dot" style="width:46px;height:46px;background:#fff;left:170px;bottom:170px"></div>
+</div>
+<script>
+const q=new URLSearchParams(location.search);
+if(q.get('mode')==='fg'){document.getElementById('c').classList.add('fg');document.querySelector('.rays').remove();document.querySelector('.w').style.fontSize='300px';document.querySelectorAll('.dot').forEach(d=>d.remove());}
+if(q.get('mode')==='bg'){document.getElementById('c').classList.add('only-bg');}
+</script></body></html>

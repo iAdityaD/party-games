@@ -47,7 +47,17 @@ export function allReady(hs, online = () => true) {
 export const inviteButton = () => `<button class="btn small invitebtn" data-act="share" aria-label="Invite players">+ Invite</button>`;
 
 /** What the Invite button opens: the party code, its QR code (qr is ready-made SVG) and share buttons. */
+/** In an offline party (the app, no internet) friends find the party on their own phone instead of by link. */
+function offlineParty() {
+  try { return sessionStorage.getItem('pg_net') === 'nearby' && !!window.Capacitor?.isNativePlatform?.(); } catch { return false; }
+}
+
 export function inviteBody({ code, qr = '', closeAct = 'closeModal' }) {
+  if (offlineParty()) return `<h3 class="lb-h">Invite players</h3>
+    <div class="muted lb-lbl">Party code</div>
+    <div class="code-big">${esc(code)}</div>
+    <p class="muted lb-note">📡 This party is offline. Friends stay close to this phone, open Party Games, tap <b>Offline</b> and pick party ${esc(code)}. The admin lets them in from the party room.</p>
+    <button class="btn ghost" data-act="${closeAct}">Close</button>`;
   return `<h3 class="lb-h">Invite players</h3>
     <div class="muted lb-lbl">Party code</div>
     <div class="code-big">${esc(code)}</div>

@@ -21,8 +21,21 @@
 // join order claims meta with a transaction; the rules only allow that claim
 // once the host really is gone.
 
-import * as F from './vendor/firebase.js';
+import * as FB from './vendor/firebase.js';
+import * as NB from './nearby-db.js';
+import { available as nearbyAvailable, isApp } from './nearby.js';
 import { FIREBASE_CONFIG } from './firebase-config.js';
+
+/**
+ * Offline party (the Android and iOS apps): phones next to each other talk
+ * over Bluetooth and Wi-Fi instead of through Firebase. nearby-db.js offers the
+ * same database calls, so everything below works the same either way.
+ */
+export const NEARBY = (() => { try { return sessionStorage.getItem('pg_net') === 'nearby' && nearbyAvailable(); } catch { return false; } })();
+const F = NEARBY ? NB : FB;
+
+/** The public website: links shared from the app point here, so friends without the app can join. */
+export const PUBLIC_SITE = 'https://iadityad.github.io/party-games/';
 
 const PARTY_MS = 6 * 3600 * 1000; // a party ends 6 hours after it starts
 const IDLE_MS = 5 * 60 * 1000; // ...or once nobody has been in it for 5 minutes
@@ -49,7 +62,7 @@ const DROP_NOTE_MS = 4000; // show the "you got disconnected" note after this
 // TTL can be read, so live party codes are never listed.
 const bucket = (t) => 'h' + Math.floor(t / 3600000);
 
-export const GAMES = ['lobby', 'cards', 'draw', 'emoji', 'ludo', 'odd', 'stat', 'snakes', 'tycoon'];
+export const GAMES = ['lobby', 'cards', 'draw', 'emoji', 'ludo', 'odd', 'stat', 'snakes', 'tycoon', 'pit'];
 const CODE_ALPH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 export function makePartyCode() {
@@ -63,6 +76,8 @@ export function normalizePartyCode(c) {
 /** Site root (the folder that holds /shared/). */
 export const SITE_ROOT = new URL('../', import.meta.url);
 export const partyUrl = (code) => new URL(`party/${code ? '?code=' + encodeURIComponent(code) : ''}`, SITE_ROOT).toString();
+/** The link friends open to join (from the app too). */
+export const shareUrl = (code) => (isApp() ? new URL(`party/?code=${encodeURIComponent(code)}`, PUBLIC_SITE).toString() : partyUrl(code));
 export const gameUrl = (game, code) => (game === 'lobby' ? partyUrl(code) : new URL(`${game}/?room=${encodeURIComponent(code)}`, SITE_ROOT).toString());
 
 /** The passcode is never stored as typed: this salted hash is what the rules compare. */
@@ -78,11 +93,15 @@ function withTimeout(p, ms, msg) {
   return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 }
 
-const OFFLINE_MSG = "Couldn't connect. Check your internet and try again.";
+const OFFLINE_MSG = NEARBY ? "Couldn't reach the party. Stay close to the host's phone and try again." : "Couldn't connect. Check your internet and try again.";
 
 /** Sign in anonymously once per page and hand back the database. */
 export function firebase() {
   if (boot) return boot;
+  if (NEARBY) {
+    boot = NB.boot().catch((e) => { boot = null; console.warn('[nearby]', e); throw new Error(e?.message || OFFLINE_MSG); });
+    return boot;
+  }
   boot = withTimeout((async () => {
     const app = F.initializeApp(FIREBASE_CONFIG);
     const emu = window.PG_FIREBASE_EMULATOR;
@@ -421,6 +440,7 @@ export class Link {
    * so only buckets from before the last hour are readable and swept.
    */
   async _sweep() {
+    if (NEARBY) return; // offline parties live on one phone and end with it
     const h = Math.floor(this.fb.now() / 3600000) - 2;
     for (let b = h; b > h - 30 && !this.closed; b--) {
       try {

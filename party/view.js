@@ -10,6 +10,7 @@ export const GAMES = [
   { id: 'stat', name: 'Stat Attack', em: '⚡', bg: '#6e1420' },
   { id: 'snakes', name: 'Dice Quest', em: '🎲', bg: '#1f7a43' },
   { id: 'tycoon', name: 'Tycoon Town', em: '🏙️', bg: '#1e3a8a' },
+  { id: 'pit', name: 'Shooting Pit', em: '🎯', bg: '#0b3a5c' },
 ];
 export const gameName = (id) => GAMES.find((g) => g.id === id)?.name || 'a game';
 const AV = ['#ff5a36', '#2f80ff', '#2bb673', '#7c5cff', '#ff4d9d', '#f0a500', '#00a8a8', '#8f1d16'];
@@ -113,6 +114,14 @@ export function gamesHtml(o) {
  */
 export function modalHtml(kind, o = {}) {
   const nm = esc(o.name || 'this player');
+  if (kind === 'invite' && o.offline) return `<h2>Invite friends</h2>
+    <div class="code-big">${esc(o.code)}</div>
+    <p class="muted small">📡 This party is offline. Friends stay close to this phone, open Party Games, tap <b>Offline</b> and pick party ${esc(o.code)}. Then you let them in here.</p>
+    <button class="pill ghost" data-act="closeModal">Close</button>`;
+  if (kind === 'logoff' && o.offline && o.hub) return `<div class="warnic">⚠️</div><h2>Leave the party?</h2>
+      <p>This phone is holding the offline party. If you leave, the party ends for everyone and tonight's scores are cleared.</p>
+      <div class="mstack"><button class="pill danger" data-act="doEnd">End party for everyone</button>
+      <button class="pill ghost" data-act="closeModal">Stay</button></div>`;
   if (kind === 'invite') return `<h2>Invite friends</h2>
     <div class="code-big">${esc(o.code)}</div>
     ${o.qr ? `<div class="qr">${o.qr}</div>` : ''}
@@ -121,7 +130,7 @@ export function modalHtml(kind, o = {}) {
     <button class="pill ghost" data-act="closeModal">Close</button>`;
   if (kind === 'logoff') return o.isHost
     ? `<div class="warnic">⚠️</div><h2>Log off?</h2>
-      <p>You're the admin. If you log off, the party keeps going and the next player becomes admin in about 15 seconds.</p>
+      <p>You're the admin. If you log off, the party keeps going and the next player becomes admin in about 15 seconds.${o.offline ? ' The party lasts as long as the phone that started it stays.' : ''}</p>
       <p class="muted small">Ending the party sends everyone out and clears tonight's scores. This can't be undone.</p>
       <div class="mstack"><button class="pill go" data-act="doLogoff">Log off</button>
       <button class="pill danger" data-act="doEnd">End party for everyone</button>

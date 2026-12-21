@@ -72,7 +72,7 @@ export function jumpAt(board, sq, noWormhole = false) {
 //   (pick a player to get a shield), stealTurn (the leader skips next turn)
 // Steps that roll a die (gamble, rollCheck, rollRisk, lowestRoll, rollMove,
 // doubles, hilo) pause the turn so the player taps the die themselves; only
-// bots, Auto, away players and the turn timer roll for them.
+// bots, away players and the turn timer roll for them.
 export function parseEffect(s) {
   return String(s).split(';').map((x) => x.trim()).filter(Boolean).map((x) => {
     const [verb, ...args] = x.split(/\s+/);

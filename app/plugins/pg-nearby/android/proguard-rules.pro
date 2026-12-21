@@ -1,0 +1,1 @@
+-keep class io.github.iadityad.partygames.nearby.** { *; }

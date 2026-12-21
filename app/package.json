@@ -1,0 +1,25 @@
+{
+  "name": "party-games-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Android and iOS apps for Party Games, with offline play over nearby devices.",
+  "type": "module",
+  "scripts": {
+    "web": "node build-web.mjs",
+    "sync": "node build-web.mjs && cap sync",
+    "android": "node build-web.mjs && cap sync android",
+    "ios": "node build-web.mjs && cap sync ios"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "pg-nearby": "file:plugins/pg-nearby"
+  }
+}

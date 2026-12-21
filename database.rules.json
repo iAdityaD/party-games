@@ -42,7 +42,7 @@
           "epoch": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000" },
           "beat": { ".validate": "newData.isNumber() && newData.val() <= now" },
           "created": { ".validate": "newData.isNumber() && newData.val() <= now" },
-          "game": { ".validate": "newData.isString() && newData.val().matches(/^(lobby|cards|draw|emoji|ludo|odd|stat|snakes|tycoon)$/)" },
+          "game": { ".validate": "newData.isString() && newData.val().matches(/^(lobby|cards|draw|emoji|ludo|odd|stat|snakes|tycoon|pit)$/)" },
           "round": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100000" },
           "$other": { ".validate": false }
         },
@@ -110,7 +110,7 @@
           ".read": "auth != null && root.child('rooms').child($rid).child('meta/host').val() === auth.uid",
           "$game": {
             ".write": "auth != null && root.child('rooms').child($rid).child('meta/host').val() === auth.uid",
-            ".validate": "$game.matches(/^(lobby|cards|draw|emoji|ludo|odd|stat|snakes|tycoon)$/) && newData.isString() && newData.val().length <= 1000000"
+            ".validate": "$game.matches(/^(lobby|cards|draw|emoji|ludo|odd|stat|snakes|tycoon|pit)$/) && newData.isString() && newData.val().length <= 1000000"
           }
         },
 

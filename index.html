@@ -72,21 +72,33 @@
   .step b { display: block; font-size: 14px; margin-top: 2px; }
   .step small { font-weight: 600; color: #fffb; font-size: 12px; }
 
-  .all { margin-top: 30px; background: #fffbe9; border: 4px solid var(--ink); border-radius: 26px; padding: 18px 18px 8px; box-shadow: 0 8px 0 var(--ink); }
-  .all h2 { margin: 0 0 4px; font-size: 22px; font-weight: 900; }
-  .all ul { list-style: none; margin: 0; padding: 0; }
-  .all li { display: grid; grid-template-columns: 40px 1fr; gap: 4px 12px; padding: 12px 0; border-top: 2px dashed #1b153033; }
-  .all li:first-child { border-top: 0; }
-  .all li .e { font-size: 30px; line-height: 1.1; grid-row: span 2; text-align: center; }
-  .all li b { font-size: 18px; font-weight: 900; }
-  .all li b small { font-size: 13px; font-weight: 700; color: #4a4166; margin-left: 6px; }
-  .all li p { margin: 0; font-weight: 600; color: #3b3355; font-size: 15px; }
-  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-  .tag { font-size: 12px; font-weight: 900; border: 2px solid var(--ink); border-radius: 999px; padding: 2px 9px; background: #fff; }
-  .tag.t-solo { background: #e5ddff; } .tag.t-pass { background: #c9f2dd; } .tag.t-online { background: #ffd3e7; }
+  .mode.m-offline { --c: var(--tide); }
+  .mode[hidden] { display: none; }
+  .modes.four { grid-template-columns: repeat(4, 1fr); }
+  .pane.offline { background: #10356e; color: #fff; }
+  .pane.offline > p { color: #fffc; }
+  .pane.offline .pbtn { background: var(--tide); }
+
+  .get { margin-top: 30px; background: #fffbe9; border: 4px solid var(--ink); border-radius: 26px; padding: 18px; box-shadow: 0 8px 0 var(--ink); text-align: center; }
+  .get h2 { margin: 0 0 4px; font-size: 24px; font-weight: 900; }
+  .get > p { margin: 0 auto 14px; font-weight: 700; color: #4a4166; max-width: 520px; }
+  .stores { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .store { display: flex; align-items: center; gap: 10px; min-width: 210px; text-decoration: none; text-align: left; color: #fff; background: var(--ink); border: 3px solid var(--ink); border-radius: 18px; padding: 10px 18px; box-shadow: 0 5px 0 #0005; font: inherit; cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  .store:hover, .store:focus-visible { transform: translateY(-3px); box-shadow: 0 8px 0 #0005; outline: none; }
+  .store:active { transform: translateY(4px); box-shadow: 0 1px 0 #0005; }
+  .store .e { font-size: 30px; line-height: 1; }
+  .store small { display: block; font-size: 12px; font-weight: 700; opacity: .8; }
+  .store b { display: block; font-size: 19px; font-weight: 900; line-height: 1.1; }
+  .store.android { background: #1f7a43; }
+  .store.ios { background: #1b1530; }
+  .get .note { margin: 12px auto 0; font-size: 14px; font-weight: 700; color: #4a4166; max-width: 520px; }
+  .get .note[hidden] { display: none; }
+  .web { margin-top: 16px; font-weight: 800; }
+  .web a { color: var(--ink); }
   footer { margin-top: 26px; text-align: center; font-size: 13px; font-weight: 700; color: #4a4166; }
+  footer a { color: inherit; }
   @media (max-width: 560px) {
-    .modes { gap: 8px; } .mode { padding: 12px 4px 10px; border-radius: 20px; } .mode .e { font-size: 34px; } .mode b { font-size: 16px; } .mode small { display: none; }
+    .modes { gap: 8px; } .modes.four { grid-template-columns: repeat(2, 1fr); } .mode { padding: 12px 4px 10px; border-radius: 20px; } .mode .e { font-size: 34px; } .mode b { font-size: 16px; } .mode small { display: none; }
     .how { grid-template-columns: 1fr; } .step { display: flex; align-items: center; gap: 10px; text-align: left; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
@@ -108,6 +120,7 @@
     <button class="mode m-solo" role="tab" id="tab-solo" aria-controls="pane-solo" aria-selected="false" data-mode="solo"><span class="e">🤖</span><b>Solo</b><small>You against bots</small></button>
     <button class="mode m-pass" role="tab" id="tab-pass" aria-controls="pane-pass" aria-selected="false" data-mode="pass"><span class="e">📱</span><b>Pass &amp; play</b><small>Friends share one phone</small></button>
     <button class="mode m-online" role="tab" id="tab-online" aria-controls="pane-online" aria-selected="false" data-mode="online"><span class="e">🌐</span><b>Online</b><small>Everyone on their own phone</small></button>
+    <button class="mode m-offline" role="tab" id="tab-offline" aria-controls="pane-offline" aria-selected="false" data-mode="offline" hidden><span class="e">📡</span><b>Offline</b><small>Phones nearby, no internet</small></button>
   </div>
 
   <section class="pane" id="pane-solo" role="tabpanel" aria-labelledby="tab-solo" hidden>
@@ -124,7 +137,7 @@
     <h2>🌐 Play online</h2>
     <p>Create a room and share the code. Once you're in the room, the host picks from all the games.</p>
     <div class="pact">
-      <a class="pbtn" href="./party/">Create a room</a>
+      <a class="pbtn" href="./party/?net=online">Create a room</a>
       <form id="joinForm"><input id="code" placeholder="CODE" maxlength="8" autocomplete="off" autocapitalize="characters" aria-label="Room code"><button type="submit">Join</button></form>
     </div>
     <div class="how">
@@ -134,12 +147,29 @@
     </div>
   </section>
 
-  <section class="all" aria-labelledby="allH">
-    <h2 id="allH">The games</h2>
-    <ul id="allGames"></ul>
+  <section class="pane offline" id="pane-offline" role="tabpanel" aria-labelledby="tab-offline" hidden>
+    <h2>📡 Play offline</h2>
+    <p>No internet? No problem. Phones in the same room connect to each other over Bluetooth and Wi-Fi. One phone starts the party, the others join it, and the host picks from all the games.</p>
+    <div class="pact"><a class="pbtn" href="./party/?net=nearby">Start or join an offline party</a></div>
+    <div class="how">
+      <div class="step"><span class="e">🎉</span><div><b>Start a party</b><small>One phone holds the party.</small></div></div>
+      <div class="step"><span class="e">📲</span><div><b>Friends join</b><small>Their phones find yours. You let them in.</small></div></div>
+      <div class="step"><span class="e">🎮</span><div><b>Play</b><small>Stay close to the host's phone.</small></div></div>
+    </div>
   </section>
 
-  <footer>Made for game nights 🎉 Free to play, always.</footer>
+  <section class="get" id="get" aria-labelledby="getH">
+    <h2 id="getH">📲 Get the app</h2>
+    <p>Play in the browser, or download the free app. The app also plays offline with friends nearby, no internet needed.</p>
+    <div class="stores">
+      <a class="store android" id="getAndroid" href="#"><span class="e">🤖</span><span><small>Download for</small><b>Android</b></span></a>
+      <a class="store ios" id="getIos" href="#"><span class="e">🍎</span><span><small>Download for</small><b>iPhone</b></span></a>
+    </div>
+    <p class="note" id="getNote" hidden></p>
+    <p class="web">Or just pick a way to play above and play right here in your browser.</p>
+  </section>
+
+  <footer>Made for game nights 🎉 Free to play, always. · <a href="./privacy.html">Privacy</a></footer>
 </main>
 <script>
   // Bouncy, colorful wordmark.
@@ -173,24 +203,16 @@
 
   // Every game, and the ways it can be played. Keep in step with each game's menu.
   const GAMES = [
-    { id: 'cards', em: '🃏', name: 'Color Clash', bg: '#c21fa5', players: '2 to 8 players', modes: ['solo', 'online'],
-      about: 'Match colors, stack +2s, flip the direction, and shout CLASH! on your last card. First one out wins.' },
-    { id: 'draw', em: '✏️', name: 'Doodlebop', bg: '#1f8a55', players: '2 to 8 players', modes: ['online'],
-      about: 'One player draws a secret word while everyone races to guess it. Faster guesses score more.' },
-    { id: 'emoji', em: '🍿', name: 'Emoji Movie Guess', bg: '#c1121f', players: '1 to 8 players', modes: ['solo', 'online'], solo: 'Guess on your own',
-      about: 'Emojis spell a title or tell the story. Name the movie from Hollywood, Bollywood, Tollywood, anime and more.' },
-    { id: 'ludo', em: '⚔️', name: 'Ludo Knights', bg: '#8f1d16', players: '2 to 8 players', modes: ['solo', 'pass', 'online'],
-      about: 'Roll the die and march your knights to the keep. Land on a rival to duel them back to their castle.' },
-    { id: 'odd', em: '🕵', name: 'Odd One Out', bg: '#3b3022', players: '3 to 8 players', modes: ['solo', 'online'],
-      about: 'Everyone shares a secret word except the imposter. Give one-word clues, rate them, and vote out the odd one.' },
-    { id: 'stat', em: '⚡', name: 'Stat Attack', bg: '#6e1420', players: '2 to 8 players', modes: ['solo', 'online'],
-      about: "Pick your card's best stat and win every card on the table. Heroes and villains, mythology warriors and film stars." },
-    { id: 'snakes', em: '🎲', name: 'Dice Quest', bg: '#1f7a43', players: '2 to 8 players', modes: ['solo', 'pass', 'online'],
-      about: 'Race to the finish on three boards: classic snakes and ladders, a jungle trail or a space route full of surprise cards.' },
-    { id: 'tycoon', em: '🏙️', name: 'Tycoon Town', bg: '#1e3a8a', players: '2 to 8 players', modes: ['solo', 'pass', 'online'],
-      about: 'Buy streets, build houses and hotels, collect rent and trade deals until one player owns the town. Auctions, a lockup and two card decks.' },
+    { id: 'cards', em: '🃏', name: 'Color Clash', bg: '#c21fa5', players: '2 to 8 players', modes: ['solo', 'online'] },
+    { id: 'draw', em: '✏️', name: 'Doodlebop', bg: '#1f8a55', players: '2 to 8 players', modes: ['online'] },
+    { id: 'emoji', em: '🍿', name: 'Emoji Movie Guess', bg: '#c1121f', players: '1 to 8 players', modes: ['solo', 'online'], solo: 'Guess on your own' },
+    { id: 'ludo', em: '⚔️', name: 'Ludo Knights', bg: '#8f1d16', players: '2 to 8 players', modes: ['solo', 'pass', 'online'] },
+    { id: 'odd', em: '🕵', name: 'Odd One Out', bg: '#3b3022', players: '3 to 8 players', modes: ['solo', 'online'] },
+    { id: 'stat', em: '⚡', name: 'Stat Attack', bg: '#6e1420', players: '2 to 8 players', modes: ['solo', 'online'] },
+    { id: 'snakes', em: '🎲', name: 'Dice Quest', bg: '#1f7a43', players: '2 to 8 players', modes: ['solo', 'pass', 'online'] },
+    { id: 'tycoon', em: '🏙️', name: 'Tycoon Town', bg: '#1e3a8a', players: '2 to 8 players', modes: ['solo', 'pass', 'online'] },
+    { id: 'pit', em: '🎯', name: 'Shooting Pit', bg: '#0b3a5c', players: '2 to 8 players', modes: ['solo', 'online'] },
   ];
-  const MODE_TAG = { solo: '🤖 Solo', pass: '📱 Pass & play', online: '🌐 Online' };
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   for (const list of document.querySelectorAll('[data-list]')) {
@@ -198,13 +220,38 @@
     list.innerHTML = GAMES.filter((g) => g.modes.includes(mode)).map((g) => `<a class="pick" style="--bg:${g.bg}" href="./${g.id}/?play=${mode}">
       <span class="e">${g.em}</span><span><b>${esc(g.name)}</b><small>${esc(mode === 'solo' ? g.solo || 'You + bots' : g.players)}</small></span></a>`).join('');
   }
-  document.getElementById('allGames').innerHTML = GAMES.map((g) => `<li><span class="e" aria-hidden="true">${g.em}</span>
-    <b>${esc(g.name)}<small>${esc(g.players)}</small></b>
-    <p>${esc(g.about)}</p>
-    <div class="tags">${g.modes.map((m) => `<span class="tag t-${m}">${MODE_TAG[m]}</span>`).join('')}</div></li>`).join('');
 
   // Mode buttons: one open at a time; the choice sits in the URL so Back returns to it.
-  const MODES = ['solo', 'pass', 'online'];
+  // Inside the Android or iOS app: offline play over nearby phones, and no download box.
+  const IN_APP = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const MODES = IN_APP ? ['solo', 'pass', 'online', 'offline'] : ['solo', 'pass', 'online'];
+  if (IN_APP) {
+    document.getElementById('tab-offline').hidden = false;
+    document.querySelector('.modes').classList.add('four');
+    document.getElementById('get').hidden = true;
+  }
+
+  // Downloads. Fill in the store links once the apps are listed; until then Android gets the
+  // latest APK from GitHub Releases and iPhone shows how to get it.
+  const LINKS = {
+    play: '', // e.g. https://play.google.com/store/apps/details?id=io.github.iadityad.partygames
+    apk: 'https://github.com/iAdityaD/party-games/releases/latest/download/PartyGames.apk',
+    appStore: '', // e.g. https://apps.apple.com/app/id0000000000
+  };
+  const note = document.getElementById('getNote');
+  const android = document.getElementById('getAndroid');
+  android.href = LINKS.play || LINKS.apk;
+  if (!LINKS.play) android.addEventListener('click', () => {
+    note.hidden = false;
+    note.textContent = 'Downloading PartyGames.apk. Open it when it finishes. If your phone asks, allow installing apps from your browser.';
+  });
+  const ios = document.getElementById('getIos');
+  if (LINKS.appStore) ios.href = LINKS.appStore;
+  else ios.addEventListener('click', (e) => {
+    e.preventDefault();
+    note.hidden = false;
+    note.textContent = "The iPhone app is on its way to the App Store. Until then, play right here: in Safari tap Share, then Add to Home Screen, and it opens like an app.";
+  });
   function showMode(mode, focus) {
     for (const m of MODES) {
       document.getElementById('tab-' + m).setAttribute('aria-selected', String(m === mode));
@@ -224,7 +271,7 @@
     e.preventDefault();
     const code = document.getElementById('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!code) { document.getElementById('code').focus(); return; }
-    location.href = `./party/?code=${code}`;
+    location.href = `./party/?net=online&code=${code}`;
   });
 </script>
 </body>
