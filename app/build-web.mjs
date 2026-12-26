@@ -12,7 +12,7 @@ const out = join(here, 'www');
 
 // Folders and files of the repository that are not part of the site.
 const SKIP = new Set(['app', 'tests', '.github', '.git', 'node_modules', 'README.md', 'database.rules.json',
-  'firebase.json', '.firebaserc', '.gitignore', '.nojekyll', 'CARDS.md']);
+  'firebase.json', '.firebaserc', '.gitignore', '.nojekyll', 'CARDS.md', 'build']);
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

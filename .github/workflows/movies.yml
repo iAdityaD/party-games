@@ -1,39 +1,46 @@
 name: Refresh the movie catalog
 
-# Reads public movie data from Wikidata and Wikipedia for Emoji Movie Guess.
-# While the builder is being tuned this runs on its branch and saves the facts there.
+# Every Monday: read the latest movies from Wikidata and Wikipedia, make their emoji
+# clues, test them and publish. New movies wait as pending until their clue is checked
+# (emoji/build/verify.mjs), so this never puts an unchecked clue in the game.
 on:
+  schedule:
+    - cron: '17 1 * * 1'
   workflow_dispatch:
-  push:
-    branches: [claude/project-thread-bys342]
-    paths: ['emoji/build/fetch.mjs', 'emoji/build/wikitext.mjs', 'emoji/build/sources.mjs', '.github/workflows/movies.yml']
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
-  group: movies-${{ github.ref }}
-  cancel-in-progress: true
+  group: movies
+  cancel-in-progress: false
 
 jobs:
-  build:
+  refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Read Wikidata and Wikipedia
+        run: node emoji/build/fetch.mjs "$RUNNER_TEMP/facts.json"
+      - name: Take in anything merged meanwhile
+        run: git pull --ff-only
+      - name: Make the clues and publish the checked ones
+        run: node emoji/build/clues.mjs "$RUNNER_TEMP/facts.json" && node emoji/build/verify.mjs publish
+      - name: Test
+        run: node tests/movies.test.mjs && node tests/emoji.test.mjs && node tests/draw.test.mjs
+      - name: Save and deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gunzip -c emoji/build/facts.json.gz > "$RUNNER_TEMP/facts.json"
-          node emoji/build/fetch.mjs "$RUNNER_TEMP/facts.json" anime
-      - name: Save the facts on this branch
-        run: |
-          gzip -9 -c "$RUNNER_TEMP/facts.json" > emoji/build/facts.json.gz
+          git add emoji/build/candidates emoji/data draw/js/movies.js
+          if git diff --cached --quiet; then echo 'Nothing new'; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add emoji/build/facts.json.gz
-          git commit -m 'Movie facts (temporary, for tuning)'
-          git pull --rebase
+          git commit -m 'Refresh the movie catalog'
           git push
+          gh workflow run pages.yml --ref "$GITHUB_REF_NAME"
