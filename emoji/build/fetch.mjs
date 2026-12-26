@@ -63,8 +63,10 @@ async function listMovies(key) {
 }
 
 /** Ask Wikipedia about many pages, following "continue" until every page is complete. */
-async function pages(titles, size, params, take) {
+async function pages(titles, size, params, take, minutes = Infinity) {
+  const started = Date.now();
   for (let i = 0; i < titles.length; i += size) {
+    if (Date.now() - started > minutes * 60000) { console.log(`  time is up at ${i}/${titles.length}`); return; }
     let cont = {};
     do {
       const j = await getJson('https://en.wikipedia.org/w/api.php', {
@@ -90,11 +92,18 @@ for (const key of Object.keys(SOURCES)) {
   await sleep(2000);
 }
 
-console.log(`Page views for ${byPage.size} movies`);
-await pages([...byPage.keys()], 50, { prop: 'pageviews', pvipdays: '60' }, (p) => {
+// Wikipedia answers page-view questions slowly, so ask only about movies with a fair chance of
+// being kept, best known first, and stop after a while: the rest rank by languages alone.
+const chance = new Set();
+for (const [key, s] of Object.entries(SOURCES)) {
+  [...byPage.values()].filter((m) => m.sets.includes(key)).sort((a, b) => b.links - a.links).slice(0, s.keep * 2).forEach((m) => chance.add(m));
+}
+const ask = [...chance].sort((a, b) => b.links - a.links).map((m) => m.page);
+console.log(`Page views for ${ask.length} of ${byPage.size} movies`);
+await pages(ask, 50, { prop: 'pageviews', pvipdays: '60' }, (p) => {
   const m = byPage.get(p.title);
   if (m && p.pageviews) m.views = Object.values(p.pageviews).reduce((a, b) => a + (b || 0), 0);
-});
+}, 45);
 // Readers looking it up now, plus how many languages wrote about it, so an old classic keeps its place.
 for (const m of byPage.values()) m.fame = +(Math.log(m.views + 1) + 1.2 * Math.log(m.links + 1)).toFixed(3);
 
