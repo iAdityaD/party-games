@@ -10,5 +10,5 @@ export const SOURCES = {
   tamil: { lang: 'Q5885', word: 'tamil', links: 3, keep: 500 },
   malayalam: { lang: 'Q36236', word: 'malayalam', links: 3, keep: 350 },
   kannada: { lang: 'Q33673', word: 'kannada', links: 3, keep: 250 },
-  anime: { lang: 'Q5287', word: 'japanese', links: 15, keep: 300 },
+  anime: { lang: 'Q5287', word: 'japanese', links: 18, keep: 300 },
 };

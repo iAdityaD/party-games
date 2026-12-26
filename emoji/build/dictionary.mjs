@@ -283,8 +283,8 @@ const LINES = `
 👩‍⚕️ nurse
 ♋ cancer tumor
 ⚖️ court lawyer trial judge justice advocate legal
-👮 police cop policeman officer inspector constable
-🚓 police_officer patrol
+👮 police police_officer cop policeman officer inspector constable
+🚓 patrol police_car
 🚨 arrest crime criminal emergency
 🕵️ detective investigate investigation spy agent undercover clue sleuth
 🔎 search missing find disappearance
@@ -474,8 +474,6 @@ const LINES = `
 🇮🇶 iraq
 🗽 new_york new_york_city manhattan
 🌉 san_francisco bridge
-🕌 ~hyderabad
-🎬 ~hollywood
 `;
 
 export const WORDS = new Map();
@@ -487,6 +485,9 @@ for (const line of LINES.trim().split('\n')) {
     if (!WORDS.has(w)) WORDS.set(w, { e, loose });
   }
 }
+
+/** Words that are fine in a title but say little about a story: they count for less there. */
+export const WEAK = new Set('door window chair box package first top rise below idea wish grow drop job boss company office road journey travel trip home house apartment call phone letter present gift future past day year water work worker time world star red blue green black white yellow man woman lady boy girl child kid kill die dead death fight attack power hero new_york_city building family parent friend protect search find truth game party celebrate celebration food meal eat city plant bed hair eye head call business deal secret reveal lie cry cool attract research researcher read article play_actor universe special'.split(' ').map((w) => w.replace(/_/g, ' ')));
 
 const DIGIT = ['0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣'];
 const COUNT = { zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', hundred: '100' };

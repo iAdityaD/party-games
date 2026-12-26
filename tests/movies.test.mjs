@@ -43,7 +43,7 @@ assert.equal(parseArticle('Up (2009 film)', '').t, 'Up');
 assert.equal(parseArticle('2012 (film)', '').t, '2012');
 assert.equal(meaning("'''X''' (''transl.'' foo) is"), '');
 assert.equal(meaning('{{langx|hi|x|lit=The Brave One}} is'), 'The Brave One');
-for (const [a, b] of [['wolves', 'wolf'], ['witches', 'witch'], ['armies', 'army'], ['bus', 'bus'], ['princess', 'princess'], ['sharks', 'shark']]) assert.equal(lemma(a), b);
+for (const [a, b] of [['wolves', 'wolf'], ['witches', 'witch'], ['armies', 'army'], ['bus', 'bus'], ['princess', 'princess'], ['sharks', 'shark'], ['constructor', 'constructor']]) assert.equal(lemma(a), b);
 
 // Titles.
 assert.deepEqual(titleEmojis('Kung Fu Panda'), ['🥋', '🐼']);

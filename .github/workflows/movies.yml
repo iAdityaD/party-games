@@ -25,7 +25,9 @@ jobs:
         with:
           node-version: 22
       - name: Read Wikidata and Wikipedia
-        run: node emoji/build/fetch.mjs "$RUNNER_TEMP/facts.json"
+        run: |
+          gunzip -c emoji/build/facts.json.gz > "$RUNNER_TEMP/facts.json"
+          node emoji/build/fetch.mjs "$RUNNER_TEMP/facts.json" anime
       - name: Save the facts on this branch
         run: |
           gzip -9 -c "$RUNNER_TEMP/facts.json" > emoji/build/facts.json.gz

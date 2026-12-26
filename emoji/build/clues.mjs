@@ -10,7 +10,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { WORDS, numberEmoji } from './dictionary.mjs';
+import { WORDS, WEAK, numberEmoji } from './dictionary.mjs';
 import { lemma } from './wikitext.mjs';
 import { SOURCES } from './sources.mjs';
 import { check, lev, soundKey, tolerance, words } from '../match.js';
@@ -40,6 +40,7 @@ export function titleEmojis(title) {
 /** The emojis found in one movie: emoji -> { score so far, best word, place in the plot }. */
 function found(m) {
   const by = new Map();
+  const own = m.set === 'anime' ? '🇯🇵' : m.set === 'hollywood' ? '' : '🇮🇳'; // an Indian movie set in India says nothing
   const inPhrase = new Map();
   const add = (hit, word, n, at) => {
     const g = by.get(hit.e) || { n: 0, at: 100, word, best: 0 };
@@ -57,16 +58,21 @@ function found(m) {
   for (const [w, c, at] of m.w) {
     const hit = !w.includes(' ') && WORDS.get(w);
     const left = c - (inPhrase.get(w) || 0);
-    if (hit && left > 0) add(hit, w, (hit.loose ? 0.5 : 1) * Math.log2(1 + left), at);
+    if (hit && left > 0) add(hit, w, (hit.loose || WEAK.has(w) ? 0.5 : 1) * Math.log2(1 + left), at);
   }
   // Wikipedia's own subject labels ("Films about sharks") count for a lot.
   for (const tag of m.tags) {
+    if (/hyderabad|andhra|telangana|mumbai|chennai|kerala|karnataka|tamil nadu/.test(tag)) continue;
     const ws = tag.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).map(lemma);
     for (let i = 0; i < ws.length; i++) {
-      const hit = WORDS.get(`${ws[i]} ${ws[i + 1]}`) || WORDS.get(ws[i]);
-      if (hit) add(hit, ws[i], 1.6, 50);
+      const pair = `${ws[i]} ${ws[i + 1]}`;
+      const word = WORDS.has(pair) ? pair : ws[i];
+      const hit = WORDS.get(word);
+      if (hit) add(hit, word, 1.6, 50);
+      if (word === pair) i++;
     }
   }
+  by.delete(own);
   return by;
 }
 
