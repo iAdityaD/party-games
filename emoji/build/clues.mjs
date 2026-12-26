@@ -1,6 +1,6 @@
 // Step 2 of the movie catalog: turn facts about movies into emoji clues.
 //
-//   node emoji/build/clues.mjs facts.json emoji/data
+//   node emoji/build/clues.mjs facts.json emoji/data draw/js/movies.js
 //
 // Nobody writes a clue by hand. For each movie, every plot word that has an emoji
 // (dictionary.mjs) is scored by how much it sets this movie apart from all the others:
@@ -134,7 +134,7 @@ export function buildCatalog(facts, now = new Date().getFullYear()) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , from = 'facts.json', to = 'emoji/data'] = process.argv;
+  const [, , from = 'facts.json', to = 'emoji/data', draw = 'draw/js/movies.js'] = process.argv;
   const sets = buildCatalog(JSON.parse(readFileSync(from, 'utf8')));
   mkdirSync(to, { recursive: true });
   for (const [k, list] of Object.entries(sets)) {
@@ -142,4 +142,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     writeFileSync(`${to}/${k}.json`, '[\n' + list.map((m) => JSON.stringify(m)).join(',\n') + '\n]\n');
     console.log(`${k}: ${list.length} movies, ${list.filter((m) => m.n).length} with title clues, ${list.filter((m) => m.s).length} with story clues`);
   }
+  // Doodle Draw takes the most famous names that are short enough to guess in a chat.
+  const names = (k) => sets[k].filter((m) => m.t.length <= 26 && /^[\x20-\x7e]+$/.test(m.t)).slice(0, 250).map((m) => m.t);
+  const lines = ['hollywood', 'hindi', 'telugu'].map((k) => `  ${k}: ${JSON.stringify(names(k))},`);
+  writeFileSync(draw, `// Movie names for Doodle Draw, most famous first. Written by emoji/build/clues.mjs; don't edit by hand.\nexport const MOVIES = {\n${lines.join('\n')}\n};\n`);
 }
