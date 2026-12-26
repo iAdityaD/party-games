@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { parseArticle, meaning, lemma } from '../emoji/build/wikitext.mjs';
 import { buildCatalog, titleEmojis, otherNames } from '../emoji/build/clues.mjs';
 import { WORDS } from '../emoji/build/dictionary.mjs';
+import { approved, pending, readVerdict } from '../emoji/build/verify.mjs';
 import { drawClue, FIRST, EXTRA } from '../emoji/clue.js';
 
 const article = `{{Short description|2016 film}}
@@ -76,5 +77,18 @@ for (let i = 0; i < 200; i++) {
 }
 assert.ok(looks.size > 3, 'clues change between games');
 assert.equal(drawClue(boat, 'title'), null);
+// Only verified clues reach the game, with only the emojis that passed.
+const [id, ok] = readVerdict('Richname 1,2,3,5', rich);
+assert.equal(id, 'Richname');
+assert.deepEqual(approved(rich, ok).s.map((x) => x[0]), [0, 1, 2, 4].map((i) => rich.s[i][0]));
+assert.equal(approved(rich, undefined), null, 'pending');
+assert.equal(approved(rich, { no: 'vague' }), null, 'rejected');
+assert.equal(approved({ ...rich, s: rich.s.slice(3) }, ok), null, 'back to pending when a refresh drops its checked emojis');
+assert.throws(() => readVerdict('Richname 1,2', rich));
+assert.throws(() => readVerdict('Richname 1,2,3,99', rich));
+assert.throws(() => readVerdict('Richname t', rich));
+assert.ok(!pending(cat, { Richname: ok, Boatname: { no: 'x' } }).some((x) => ['Richname', 'Boatname'].includes(x.m.i)));
+assert.ok(pending(cat, {}).some((x) => x.m.i === 'Richname'));
+
 assert.ok([...WORDS.values()].every((h) => /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(h.e)), 'the dictionary maps words to emojis');
 console.log(`movie catalog tests passed (${WORDS.size} words in the dictionary)`);

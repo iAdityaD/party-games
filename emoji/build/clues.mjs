@@ -1,11 +1,12 @@
 // Step 2 of the movie catalog: turn facts about movies into emoji clues.
 //
-//   node emoji/build/clues.mjs facts.json emoji/data draw/js/movies.js
+//   node emoji/build/clues.mjs facts.json
 //
 // Nobody writes a clue by hand. For each movie, every plot word that has an emoji
 // (dictionary.mjs) is scored by how much it sets this movie apart from all the others:
 // "iceberg" says Titanic, "friend" says nothing. The best dozen are saved, and the game
 // draws a different handful from them each time the movie comes up (../clue.js).
+// The result goes to candidates/. A clue is only played once it is verified (verify.mjs).
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -134,7 +135,7 @@ export function buildCatalog(facts, now = new Date().getFullYear()) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , from = 'facts.json', to = 'emoji/data', draw = 'draw/js/movies.js'] = process.argv;
+  const [, , from = 'facts.json', to = 'emoji/build/candidates', draw = 'draw/js/movies.js'] = process.argv;
   const sets = buildCatalog(JSON.parse(readFileSync(from, 'utf8')));
   mkdirSync(to, { recursive: true });
   for (const [k, list] of Object.entries(sets)) {
