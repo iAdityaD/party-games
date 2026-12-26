@@ -70,7 +70,7 @@ export function meaning(lead) {
   const m = /\{\{\s*(?:translation|trans|lit|literal translation|literally|gloss)\s*\|(?:\s*lk\s*=\s*\w+\s*\|)?\s*([^|{}]+)/i.exec(lead)
     || /(?:\|\s*translation|\|\s*lit)\s*=\s*([^|{}\n]+)/i.exec(lead)
     || /\b(?:transl\.|translated as|lit\.|meaning|translates to)\s*['"“‘]{1,5}([^'"”’\n]{2,60})/i.exec(lead.replace(/&nbsp;/g, ' ').replace(/'{2,}/g, ''));
-  return m ? plain(m[1]).replace(/\(.*?\)/g, '').replace(/["“”]/g, '').trim().slice(0, 60) : '';
+  return m ? plain(m[1]).replace(/\(.*?\)/g, '').replace(/[[\]]/g, '').replace(/["“”]/g, '').trim().slice(0, 60) : '';
 }
 
 const STOP = new Set(`a an the and or but nor so yet of in on at to from by for with without about into onto over under after before while during until since as is are was were be been being am do does did done has have had having he she it they them his him her hers its their theirs himself herself itself themselves we us our you your i me my mine who whom whose which what that this these those there here when where why how all any both each few more most other others some such no not only own same than too very can could will would shall should may might must just also then once again ever never always however later soon meanwhile eventually finally instead upon off out up down back away through between against among around along across behind beyond near another every still even now already film movie story plot scene character characters because if though although whether despite due per via etc`.split(/\s+/));

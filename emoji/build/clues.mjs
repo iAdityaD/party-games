@@ -8,7 +8,7 @@
 // draws a different handful from them each time the movie comes up (../clue.js).
 // The result goes to candidates/. A clue is only played once it is verified (verify.mjs).
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { WORDS, WEAK, numberEmoji } from './dictionary.mjs';
 import { lemma } from './wikitext.mjs';
@@ -144,8 +144,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [, , from = 'facts.json', to = 'emoji/build/candidates', draw = 'draw/js/movies.js'] = process.argv;
   const sets = buildCatalog(JSON.parse(readFileSync(from, 'utf8')));
   mkdirSync(to, { recursive: true });
+  // If a source had a bad day, keep last week's catalog.
   for (const [k, list] of Object.entries(sets)) {
-    if (list.length < 25) throw new Error(`Only ${list.length} movies in ${k}: not replacing the catalog`);
+    const old = existsSync(`${to}/${k}.json`) ? JSON.parse(readFileSync(`${to}/${k}.json`, 'utf8')).length : 25;
+    if (list.length < old * 0.8) throw new Error(`Only ${list.length} movies in ${k}, there were ${old}: not replacing the catalog`);
+  }
+  for (const [k, list] of Object.entries(sets)) {
     writeFileSync(`${to}/${k}.json`, '[\n' + list.map((m) => JSON.stringify(m)).join(',\n') + '\n]\n');
     console.log(`${k}: ${list.length} movies, ${list.filter((m) => m.n).length} with title clues, ${list.filter((m) => m.s).length} with story clues`);
   }
