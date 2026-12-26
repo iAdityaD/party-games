@@ -2,6 +2,7 @@
 //
 //   node emoji/build/verify.mjs stats              how many are verified, pending, rejected
 //   node emoji/build/verify.mjs next 100           print the next pending batch to look at
+//   node emoji/build/verify.mjs next 50 tamil,anime   the same, from these sets
 //   node emoji/build/verify.mjs apply verdicts.txt record the verdicts, then publish
 //   node emoji/build/verify.mjs publish            write emoji/data from the verified ones
 //
@@ -14,6 +15,7 @@
 //   Q44578 1,2,4,5,7       the story only
 //   Q44578 t               the title only
 //   Q44578 no too vague    nothing fits
+//   Q44578 wait            the checker doesn't know this movie: it stays pending, at the end of the line
 //
 // The point of a check is that someone who knows the movie would say "of course" to every emoji.
 // If a refresh changes a movie so much that fewer than MIN_OK checked emojis are left,
@@ -27,7 +29,7 @@ export const MIN_OK = 4;
 
 /** What the game may use of a movie: only emojis that were checked. Null while it is pending or rejected. */
 export function approved(m, verdict) {
-  if (!verdict || verdict.no) return null;
+  if (!verdict || verdict.no || verdict.wait) return null;
   const { n, s, tr, ...rest } = m;
   const ok = new Set(verdict.e || []);
   const story = (s || []).filter((x) => ok.has(x[0]));
@@ -41,13 +43,14 @@ export function pending(sets, verdicts) {
   const out = [];
   for (const [set, list] of Object.entries(sets)) list.forEach((m, rank) => {
     if (verdicts[m.i]?.no || approved(m, verdicts[m.i])) return;
-    out.push({ set, rank, m, turn: rank / list.length });
+    out.push({ set, rank, m, turn: rank / list.length + (verdicts[m.i]?.wait ? 1 : 0) });
   });
   return out.sort((a, b) => a.turn - b.turn);
 }
 
 export function readVerdict(line, m) {
   const [id, first = '', ...rest] = line.trim().split(/\s+/);
+  if (first === 'wait') return [id, { wait: 1 }];
   if (first === 'no') return [id, { no: rest.join(' ') || 'unclear' }];
   const nums = first === 't' ? [] : first.split(',').map(Number);
   const s = m.s || [];
@@ -69,9 +72,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     mkdirSync(here('../data'), { recursive: true });
     for (const [k, list] of Object.entries(sets)) writeFileSync(here(`../data/${k}.json`), rows(list.map((m) => approved(m, verdicts[m.i])).filter(Boolean)));
   };
-  const [, , cmd = 'stats', arg] = process.argv;
+  const [, , cmd = 'stats', arg, only] = process.argv;
   if (cmd === 'next') {
-    for (const { set, m } of pending(sets, verdicts).slice(0, +arg || 100)) {
+    for (const { set, m } of pending(sets, verdicts).filter((x) => !only || only.split(',').includes(x.set)).slice(0, +arg || 100)) {
       console.log(`${m.i} [${set}] ${m.t} (${m.y})${m.n ? ` T:${m.n.join('')}${m.tr ? `="${m.tr}"` : ''}` : ''}${m.s ? ' S:' + m.s.map((x, i) => `${i + 1}${x[0]}${x[1]}`).join(' ') : ''}`);
     }
   } else if (cmd === 'apply') {
