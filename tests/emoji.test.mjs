@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { check, blanks, revealOrder } from '../emoji/match.js';
-import { SETS, SET_ORDER } from '../emoji/puzzles.js';
+import { readFileSync } from 'node:fs';
+import { SET_ORDER, LEVELS, pickMovies } from '../emoji/catalog.js';
+import { MOVIES } from '../draw/js/movies.js';
 
 const P = (t, a = []) => ({ t, a });
 const yes = (g, p) => assert.equal(check(g, p), 'yes', `${g} should match ${p.t}`);
@@ -40,25 +42,31 @@ assert.ok(b.every((w) => w.every((c) => !c.open)));
 const o = revealOrder('The Lion King', 7);
 assert.deepEqual(o.slice(0, 3), [0, 4, 9]);
 
-// Every puzzle matches its own title and alternates, and nothing is duplicated.
-// A dub may share its original's title in another set, so titles are unique per set.
-for (const k of SET_ORDER) { const seen = new Set(); for (const p of SETS[k].list) {
-  assert.equal(check(p.t, p), 'yes', p.t);
-  for (const a of p.a) assert.equal(check(a, p), 'yes', `${p.t} / ${a}`);
-  assert.ok(!seen.has(p.t), 'duplicate ' + p.t);
-  seen.add(p.t);
-  assert.ok(p.e && p.c && p.y, 'incomplete ' + p.t);
-  assert.ok(p.v.length >= 1 && p.v.every((x) => x.e && (x.k === 'title' || x.k === 'story')), 'bad clue sets ' + p.t);
-} }
-// Extra clue sets must name real titles.
-import { EXTRA } from '../emoji/clues.js';
-for (const [k, m] of Object.entries(EXTRA)) for (const t of Object.keys(m)) assert.ok(SETS[k].list.some((p) => p.t === t), `clues.js: unknown ${k} title ${t}`);
-// A 50-round game on the default sets never runs out of movies.
-{ const used = new Set(); let n = 0;
-  for (const k of ['hollywood', 'hindi', 'telugu']) for (const p of SETS[k].list) {
-    const names = [p.t, ...p.a].map((x) => x.toLowerCase().replace(/[^a-z0-9]/g, ''));
-    if (names.some((x) => used.has(x))) continue;
-    names.forEach((x) => used.add(x)); n++;
+// The shipped catalog: every movie can be guessed by its own name, and has a checked clue.
+const data = Object.fromEntries(SET_ORDER.map((k) => [k, JSON.parse(readFileSync(new URL(`../emoji/data/${k}.json`, import.meta.url), 'utf8'))]));
+for (const k of SET_ORDER) {
+  assert.ok(data[k].length >= 10, `only ${data[k].length} movies in ${k}`);
+  const seen = new Set();
+  for (const m of data[k]) {
+    assert.equal(check(m.t, m), 'yes', m.t);
+    for (const a of m.a) assert.equal(check(a, m), 'yes', `${m.t} / ${a}`);
+    assert.ok(!seen.has(m.i), 'duplicate ' + m.t);
+    seen.add(m.i);
+    assert.ok(m.i && m.y && m.c, 'incomplete ' + m.t);
+    assert.ok((m.n && m.n.length) || (m.s && m.s.length >= 4), 'no clue for ' + m.t);
   }
-  assert.ok(n >= 50, `only ${n} distinct movies in the default sets`); }
-console.log('emoji tests passed');
+}
+// A 50-round game on the default sets never runs out, repeats nothing, and prefers unseen movies.
+const main = ['hollywood', 'hindi', 'telugu'];
+for (const style of ['mix', 'title', 'story']) for (const level of Object.keys(LEVELS)) {
+  const q = pickMovies({ sets: main, level, style, rounds: 20 }, new Set(), Math.random, data);
+  assert.equal(q.length, 20);
+  assert.equal(new Set(q.map((x) => x.i)).size, 20);
+  assert.ok(q.every((x) => x.e.length && (style === 'mix' || x.k === style)));
+}
+const big = pickMovies({ sets: main, level: 'all', style: 'mix', rounds: 50 }, new Set(), Math.random, data);
+assert.equal(big.length, 50);
+const again = pickMovies({ sets: main, level: 'all', style: 'mix', rounds: 20 }, new Set(big.map((x) => x.i)), Math.random, data);
+assert.ok(again.every((x) => !big.some((y) => y.i === x.i)), 'movies already played come last');
+for (const k of main) assert.ok(MOVIES[k].length >= 100, `Doodle Draw has only ${MOVIES[k].length} ${k} movies`);
+console.log(`emoji tests passed (${SET_ORDER.map((k) => `${k} ${data[k].length}`).join(', ')})`);
