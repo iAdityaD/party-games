@@ -1,4 +1,4 @@
-import { SETS, SET_ORDER } from './puzzles.js';
+import { SETS, SET_ORDER, LEVELS, loadCatalog, loaded, pickMovies } from './catalog.js';
 import { check, blanks, revealOrder, letterSlots } from './match.js';
 import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
@@ -9,7 +9,7 @@ import { toast, askLeave, connectingHtml } from '../shared/ui.js';
 const GAME = 'emoji';
 const SAVE_KEY = 'pg_emoji_host';
 const NAME_KEY = 'pg_name';
-const SEEN_KEY = 'pg_emoji_seen';
+const SEEN_KEY = 'pg_emoji_seen_ids';
 const SETTINGS_KEY = 'pg_emoji_settings';
 const MAX_PLAYERS = 8;
 const REVEAL_MS = 6000;
@@ -19,8 +19,9 @@ const ROUND_OPTIONS = [5, 10, 15, 20, 30, 40, 50];
 const AV_COLORS = ['#ff5a36', '#2f80ff', '#2bb673', '#e0a400', '#7c5cff', '#ff4d9d', '#00b3c7', '#9a6b3f'];
 const RULES_HTML = `<ul>
   <li>Everyone sees the same emojis. Type the movie's (or anime's) name and press <b>Guess</b>.</li>
+  <li>Each game picks new movies and draws new emojis for them. In <b>📖 story</b> puzzles more emojis join as the clock runs.</li>
   <li>The blanks show how many words and letters the title has. At half time a <b>clue</b> appears, and then <b>letters</b> start to fill in.</li>
-  <li><b>🎬 Title</b> puzzles spell out the name. <b>📖 Story</b> puzzles show the plot or an iconic scene instead.</li>
+  <li><b>🎬 Title</b> puzzles spell out the name. For many Indian movies they spell what the name means in English. <b>📖 Story</b> puzzles show things from the plot, and the answer tells you what each emoji stood for.</li>
   <li>Spelling doesn't need to be perfect. Small typos, missing punctuation, and other spellings (Bahubali, Baahubali) all count.</li>
   <li>Faster answers score more, and the first to get it earns a bonus. Stuck? Press <b>Skip</b>.</li>
   <li>The round ends when everyone has it or time runs out. The highest score after the last puzzle wins.</li>
@@ -51,22 +52,16 @@ function setUrlRoom(code) {
   if (code) u.searchParams.set('room', code); else u.searchParams.delete('room');
   history.replaceState(null, '', u);
 }
-function shuffle(a) {
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-}
-const puzzleOf = (ref) => SETS[ref.set].list[ref.idx];
-const variantOf = (ref) => { const v = puzzleOf(ref).v; return v[ref.vi] || v[0]; };
 function loadSettings() {
-  const d = { sets: [...MAIN_SETS], rounds: 10, time: 60, style: 'mix' };
-  try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (s) return { ...d, ...s, sets: (s.sets || d.sets).filter((k) => SETS[k]) }; } catch {}
+  const d = { sets: [...MAIN_SETS], rounds: 10, time: 60, style: 'mix', level: 'famous' };
+  try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); if (s) return { ...d, ...s, level: LEVELS[s.level] ? s.level : d.level, sets: (s.sets || d.sets).filter((k) => SETS[k]) }; } catch {}
   return d;
 }
 function seenTitles() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch { return []; } }
 function markSeen(t) {
   const s = seenTitles().filter((x) => x !== t);
   s.push(t);
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(s.slice(-700))); } catch {}
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(s.slice(-1500))); } catch {}
 }
 
 // ---------- host-side state ----------
@@ -79,41 +74,16 @@ function isOnline(id) {
 }
 const activeSeats = () => S.hs.seats.filter((s) => isOnline(s.id));
 
-function buildQueue(settings) {
-  const seen = new Set(seenTitles());
-  let pool = [];
-  // Each title has a few emoji clue sets; pick one at random (of the chosen style) so clues don't repeat.
-  const pick = (p, style) => {
-    const ok = p.v.map((x, i) => i).filter((i) => style === 'mix' || p.v[i].k === style);
-    return ok.length ? ok[Math.floor(Math.random() * ok.length)] : -1;
-  };
-  for (const set of settings.sets) SETS[set]?.list.forEach((p, idx) => {
-    const vi = pick(p, settings.style);
-    if (vi >= 0) pool.push({ set, idx, vi, seen: seen.has(p.t) });
-  });
-  if (!pool.length) for (const set of settings.sets) SETS[set]?.list.forEach((p, idx) => pool.push({ set, idx, vi: pick(p, 'mix'), seen: seen.has(p.t) }));
-  pool = [...shuffle(pool.filter((r) => !r.seen)), ...shuffle(pool.filter((r) => r.seen))];
-  // A film can sit in two sets (a Telugu dub and its Tamil original): play it once per game.
-  const used = new Set();
-  const names = (p) => [p.t, ...p.a].map((x) => x.toLowerCase().replace(/[^a-z0-9]/g, ''));
-  pool = pool.filter((r) => {
-    const n = names(puzzleOf(r));
-    if (n.some((x) => used.has(x))) return false;
-    n.forEach((x) => used.add(x));
-    return true;
-  });
-  return pool.slice(0, settings.rounds).map(({ set, idx, vi }) => ({ set, idx, vi }));
-}
+const buildQueue = (settings) => pickMovies(settings, new Set(seenTitles()));
 
 function startRound() {
   const g = S.hs.game;
-  const ref = g.queue[g.i];
-  const p = puzzleOf(ref);
+  const p = g.queue[g.i];
   const now = Date.now();
   const T = S.hs.settings.time * 1000;
-  g.round = { ...ref, startAt: now, endsAt: now + T, T, order: revealOrder(p.t, Math.floor(Math.random() * 1e9)), shown: 0, clue: false, solved: {}, passed: {}, feed: [] };
+  g.round = { ...p, startAt: now, endsAt: now + T, T, order: revealOrder(p.t, Math.floor(Math.random() * 1e9)), shown: 0, clue: false, more: 0, solved: {}, passed: {}, feed: [] };
   S.hs.phase = 'play';
-  if (S.mode !== 'client') markSeen(p.t);
+  if (S.mode !== 'client') markSeen(p.i);
 }
 
 /** How many hints are open at this moment of the round. */
@@ -122,7 +92,8 @@ function hintState(r, now = Date.now()) {
   const slots = r.order.length;
   const maxLetters = slots <= 3 ? 1 : Math.floor(slots * 0.5);
   const shown = f < 0.35 ? 0 : Math.min(maxLetters, Math.floor(maxLetters * Math.min(1, (f - 0.35) / 0.5)) + 1);
-  return { clue: f >= 0.5, shown };
+  const more = r.x.filter((_, i) => f >= 0.15 * (i + 1)).length; // extra emojis at 15%, 30% and 45%
+  return { clue: f >= 0.5, shown, more };
 }
 
 function points(r, now) {
@@ -141,7 +112,7 @@ function endRound() {
   hs.phase = 'reveal';
   hs.game.revealUntil = Date.now() + (S.mode === 'solo' ? 4500 : REVEAL_MS);
   const r = hs.game.round;
-  hs.game.history.push({ set: r.set, idx: r.idx, solvers: Object.keys(r.solved).length });
+  hs.game.history.push({ set: r.set, i: r.i, solvers: Object.keys(r.solved).length });
   changed();
 }
 function nextRound() {
@@ -166,12 +137,12 @@ function makeView(cid) {
   }
   const r = g?.round;
   if (r && (hs.phase === 'play' || hs.phase === 'reveal')) {
-    const p = puzzleOf(r);
+    const p = r;
     const reveal = hs.phase === 'reveal';
     const mine = !!r.solved[cid];
     v.round = {
       key: g.gid + ':' + g.i,
-      e: variantOf(r).e, k: variantOf(r).k, set: r.set,
+      e: [...r.e, ...(reveal ? r.x : r.x.slice(0, r.more))], k: r.k, set: r.set, meant: r.k === 'title' && !!r.tr,
       left: Math.max(0, r.endsAt - Date.now()), T: r.T,
       clue: reveal || r.clue ? p.c : null,
       cells: blanks(p.t, reveal || mine ? letterSlots(p.t) : r.order.slice(0, r.shown)),
@@ -181,7 +152,7 @@ function makeView(cid) {
       feed: r.feed.filter((f) => !f.to || f.to === cid).slice(-25),
     };
     if (reveal || mine) { v.round.title = p.t; }
-    if (reveal) { v.round.flop = !!p.f; v.round.nextIn = Math.max(0, g.revealUntil - Date.now()); v.round.last = g.i + 1 >= g.queue.length; }
+    if (reveal) { v.round.why = r.why; v.round.tr = r.tr; v.round.nextIn = Math.max(0, g.revealUntil - Date.now()); v.round.last = g.i + 1 >= g.queue.length; }
   }
   return v;
 }
@@ -210,6 +181,7 @@ function hostAction(cid, a) {
         st.sets = st.sets.includes(a.value) ? st.sets.filter((x) => x !== a.value) : SET_ORDER.filter((k) => k === a.value || st.sets.includes(k));
       } else if (a.key === 'rounds' && ROUND_OPTIONS.includes(+a.value)) st.rounds = +a.value;
       else if (a.key === 'time' && [30, 45, 60, 90].includes(+a.value)) st.time = +a.value;
+      else if (a.key === 'level' && LEVELS[a.value]) st.level = a.value;
       else if (a.key === 'style' && ['mix', 'title', 'story'].includes(a.value)) st.style = a.value;
       else return;
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(st)); } catch {}
@@ -227,6 +199,11 @@ function hostAction(cid, a) {
       if (!isHost) return;
       if (a.type === 'start' && S.mode === 'host' && !allReady(hs, isOnline)) { toast('Wait until everyone taps I\'m ready'); return; }
       if (!hs.settings.sets.length) { toast('Pick at least one movie set'); return; }
+      if (!loaded()) {
+        toast('Loading the movies…');
+        loadCatalog().then(() => { if (S.hs === hs && hs.phase === 'lobby') hostAction(cid, a); }, () => toast("Couldn't load the movies. Check your internet and try again.", 4000));
+        return;
+      }
       const queue = buildQueue(hs.settings);
       if (!queue.length) { toast('No puzzles match these settings'); return; }
       clearReady(hs);
@@ -254,7 +231,7 @@ function hostAction(cid, a) {
       if (recent.length >= 5) return; // at most 5 guesses in 2 seconds
       recent.push(now);
       rate.set(cid, recent);
-      const res = check(text, puzzleOf(r));
+      const res = check(text, r);
       if (res === 'yes') {
         const pts = Math.max(10, points(r, now));
         r.solved[cid] = { pts, at: now };
@@ -318,7 +295,7 @@ setInterval(() => {
   if (hs.phase === 'play' && r) {
     if (now >= r.endsAt) return endRound();
     const h = hintState(r, now);
-    if (h.clue !== r.clue || h.shown !== r.shown) {
+    if (h.clue !== r.clue || h.shown !== r.shown || h.more !== r.more) {
       if (h.clue && !r.clue) feedPush(r, { kind: 'hint', text: '💡 Clue unlocked' });
       Object.assign(r, h);
       changed();
@@ -546,13 +523,14 @@ function settingsHtml(v, canEdit) {
     const s = SETS[k];
     const on = st.sets.includes(k);
     return `<button class="setchip ${on ? 'on' : ''}" ${canEdit ? `data-act="set" data-set="${k}"` : 'disabled'} aria-pressed="${on}">
-      <span class="si">${s.icon}</span><span><b>${esc(s.name)}</b><small>${esc(s.lang)} · ${s.list.length}</small></span></button>`;
+      <span class="si">${s.icon}</span><span><b>${esc(s.name)}</b><small>${esc(s.lang)}</small></span></button>`;
   };
   const opt = (key, vals, labels) => `<div class="seg">${vals.map((x, i) => `<button class="${String(st[key]) === String(x) ? 'on' : ''}" ${canEdit ? `data-act="opt" data-key="${key}" data-val="${x}"` : 'disabled'}>${labels[i]}</button>`).join('')}</div>`;
   return `<div class="col settings">
     <div><div class="lbl">Movie sets</div><div class="setgrid">${MAIN_SETS.map(chip).join('')}</div>
       <div class="lbl sub">More languages</div><div class="setgrid">${SET_ORDER.filter((k) => !MAIN_SETS.includes(k) && !EXTRA_SETS.includes(k)).map(chip).join('')}</div>
       <div class="lbl sub">Anime</div><div class="setgrid">${EXTRA_SETS.map(chip).join('')}</div></div>
+    <div><div class="lbl">How famous</div>${opt('level', ['famous', 'known', 'all'], ['⭐ Big hits', '🎬 Well known', '🤓 Everything'])}</div>
     <div><div class="lbl">Puzzles</div>${opt('style', ['mix', 'title', 'story'], ['🎲 Mix', '🎬 Titles', '📖 Stories'])}</div>
     <div class="row2"><div><div class="lbl">Rounds</div>${opt('rounds', ROUND_OPTIONS, ROUND_OPTIONS.map(String))}${roundsNote(st)}</div>
     <div><div class="lbl">Seconds each</div>${opt('time', [30, 45, 60, 90], ['30', '45', '60', '90'])}</div></div>
@@ -560,7 +538,7 @@ function settingsHtml(v, canEdit) {
 }
 
 /** Rounds as the lobby shows them, with a note when the chosen sets have fewer movies than that. */
-function moviesFit(st) { return st.sets.length ? buildQueue({ ...st, rounds: Infinity }).length : 0; }
+function moviesFit(st) { return st.sets.length && loaded() ? buildQueue({ ...st, rounds: Math.max(...ROUND_OPTIONS) }).length : 0; }
 function roundsFact(st) {
   const have = moviesFit(st);
   return have && have < st.rounds ? `${have} (only ${have} movies fit)` : String(st.rounds);
@@ -580,6 +558,7 @@ function lobbyHtml(v) {
     summary: 'Each round shows a movie as emojis. Type the title before time runs out. Faster right answers score more.',
     facts: [
       ['Movie sets', sets.length > 2 ? `${sets.slice(0, 2).join(', ')} +${sets.length - 2}` : sets.join(', ')],
+      ['Movies', { famous: 'Big hits', known: 'Well known', all: 'Everything' }[st.level] || 'Big hits'],
       ['Puzzles', { mix: 'Mix', title: 'Titles', story: 'Stories' }[st.style] || 'Mix'],
       ['Rounds', roundsFact(st)],
       ['Seconds each', String(st.time)],
@@ -604,6 +583,12 @@ function setHtml(id, html) {
   return el;
 }
 
+/** After the round: which word of the story each emoji came from. */
+function whyHtml(r) {
+  const parts = r.why?.length ? r.why.map(([e, w]) => `<span>${e} ${esc(w)}</span>`) : r.tr ? [`<span>It means “${esc(r.tr)}”</span>`] : [];
+  return parts.length ? `<div class="why">${parts.join('')}</div>` : '';
+}
+
 function renderGame(v) {
   const r = v.round;
   if (!r) return;
@@ -624,7 +609,7 @@ function renderGame(v) {
   S.deadline = Date.now() + (reveal ? r.nextIn : r.left);
   if (reveal) S.total = REVEAL_MS;
   const set = SETS[r.set];
-  const kind = r.k === 'title' ? '🎬 Title in emojis' : '📖 Story & icons';
+  const kind = r.k !== 'title' ? '📖 From the story' : r.meant ? "🎬 What the title means" : '🎬 Title in emojis';
   setHtml('gTop', `<span class="rnd">Puzzle <b>${v.n}</b>/${v.total}</span><span class="setname">${set.icon} ${esc(set.name)}</span>
     <span class="grow"></span>
     <span class="timer ${reveal ? 'paused' : ''}" data-timer><span class="tlabel"></span></span>`);
@@ -633,9 +618,17 @@ function renderGame(v) {
   if (card.dataset.key !== cardKey) {
     card.dataset.key = cardKey;
     card.className = 'ecard' + (reveal ? ' revealed' : '');
-    card.innerHTML = `<span class="kind">${kind}</span><div class="emojis">${[...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(r.e)].map((s, i) => `<span style="animation-delay:${i * 0.12}s">${s.segment}</span>`).join('')}</div>
-      ${reveal ? `<div class="answer">${esc(r.title)}</div>${r.flop ? '<div class="flop">💣 Famous flop</div>' : ''}` : ''}`;
+    card.innerHTML = `<span class="kind">${kind}</span><div class="emojis"></div>${reveal ? `<div class="answer">${esc(r.title)}</div>${whyHtml(r)}` : ''}`;
   }
+  // More emojis join a story while the clock runs: add them without replaying the first ones.
+  const row = card.querySelector('.emojis');
+  const had = row.children.length;
+  r.e.slice(had).forEach((e, i) => {
+    const el = document.createElement('span');
+    el.textContent = e;
+    if (!had) el.style.animationDelay = `${i * 0.12}s`;
+    row.append(el);
+  });
   setHtml('gBlanks', reveal ? '' : cellsHtml(r.cells, r.youSolved));
   const hints = [];
   hints.push(r.clue ? `<span class="hint clue">💡 ${esc(r.clue)}</span>` : `<span class="hint locked">💡 Clue at half time</span>`);
@@ -776,6 +769,7 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 // Reopen a room this device was hosting, or show the menu.
+loadCatalog().then(() => { shownScreen = ''; render(); }, () => {}); // Start tries again if this fails
 (function boot() {
   const code = normalizeCode(new URLSearchParams(location.search).get('room'));
   const saved = loadSave();

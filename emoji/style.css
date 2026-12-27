@@ -72,7 +72,8 @@ details.rules summary { cursor: pointer; font-weight: 800; }
 @keyframes pop { from { transform: scale(.2) rotate(-20deg); opacity: 0; } }
 .ecard.revealed { border-color: var(--ok); box-shadow: 0 0 0 6px #3ddc9722, 0 14px 40px #000a; }
 .answer { margin-top: 8px; font-size: clamp(24px, 7vw, 36px); font-weight: 900; color: var(--gold); animation: pop .5s cubic-bezier(.3,1.7,.5,1) both; }
-.flop { display: inline-block; margin-top: 6px; font-weight: 900; font-size: 14px; padding: 3px 10px; border-radius: 999px; background: #ff4d5e33; color: #ff9aa4; }
+.why { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
+.why span { font-weight: 700; font-size: 14px; padding: 3px 10px; border-radius: 999px; background: var(--bg2); color: var(--muted); }
 
 .blanks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 2px 4px; }
 .bw { display: inline-flex; gap: 4px; }
