@@ -25,7 +25,7 @@ const two = () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
 for (const id of ['wildwood', 'starfall']) {
   const b = E.BOARDS[id];
   assert.equal(b.size, 100);
-  assert.equal(b.cards.length, 40, id + ' has 40 cards');
+  assert.equal(b.cards.length, 52, id + ' has 52 cards');
   const starts = b.jumps.map((j) => j.from);
   assert.equal(new Set(starts).size, starts.length, id + ': one jump per space');
   for (const x of [...starts, ...b.jumps.map((j) => j.to), ...b.traps, ...b.cardSpaces]) assert.ok(x > 1 && x <= 100, `${id} space ${x}`);
@@ -171,7 +171,7 @@ const three = () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', 
     assert.ok(card, 'drew a card');
     seen.add(card.i);
   }
-  assert.equal(seen.size, 40, 'all 40 cards come up');
+  assert.equal(seen.size, 52, 'all 52 cards come up');
 }
 {
   // a card that asks for a pick waits for it, and the pick applies
@@ -199,6 +199,84 @@ const three = () => [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', 
   E.apply(g, 'a', { type: 'choose', v: 4 });
   assert.equal(g.players[0].pos, 54);
   assert.equal(g.players[0].mod, null);
+}
+
+// A card that says "roll" waits for the player to tap the die; bots just roll.
+{
+  const g = E.newGame(two(), { board: 'wildwood' });
+  const ci = E.BOARDS.wildwood.cards.findIndex((c) => c.effect === 'rollRisk 1-3 -roll');
+  g.turn = 0; g.players[0].pos = 1;
+  g.deck = [ci];
+  E.apply(g, 'a', { type: 'roll' }, rig(2)); // 1 -> 3, a ? stone
+  assert.equal(g.phase, 'choose');
+  assert.equal(g.choice.kind, 'roll');
+  assert.equal(g.players[0].pos, 3, 'nothing rolled yet');
+  assert.equal(g.turn, 0);
+  assert.deepEqual(E.botMove(g), { type: 'roll' });
+  assert.equal(E.apply(g, 'b', { type: 'roll' }).ok, false, 'only the card holder rolls');
+  assert.equal(E.apply(g, 'a', { type: 'choose', v: 0 }).ok, false, 'tap the die, not a pick');
+  const r = E.apply(g, 'a', { type: 'roll' }, rig(2));
+  assert.ok(r.ok);
+  assert.equal(r.ev.d, 2);
+  assert.ok(r.ev.cardRoll);
+  assert.equal(g.players[0].pos, 1, 'rolled 2: back 2');
+  assert.equal(g.turn, 1, 'turn passes after the card roll');
+}
+{
+  // gamble, rollCheck and lowestRoll all wait too; "move 1; again" still hands the player a normal roll
+  for (const eff of ['gamble 3', 'rollCheck 4 5 1', 'lowestRoll -3', 'rollMove 1', 'doubles 10']) {
+    const g = E.newGame(three(), { board: 'wildwood' });
+    g.turn = 0; g.players[0].pos = 1; g.players[1].pos = 30; g.players[2].pos = 40;
+    g.deck = [E.BOARDS.wildwood.cards.findIndex((c) => c.effect === eff)];
+    E.apply(g, 'a', { type: 'roll' }, rig(2));
+    assert.equal(g.choice?.kind, 'roll', eff + ' waits for a roll');
+    const r = E.apply(g, 'a', { type: 'roll' }, rig(4, 4, 6, 6));
+    assert.ok(r.ok, eff);
+    if (eff === 'rollMove 1') assert.equal(g.players[0].pos, 7, 'rolled 4: ahead 4');
+    if (eff === 'rollCheck 4 5 1') assert.equal(g.players[0].pos, 8, 'rolled 4: ahead 5');
+    if (eff === 'gamble 3') assert.equal(g.players[0].pos, 6, 'even: ahead 3');
+    if (eff === 'doubles 10') assert.equal(g.players[0].pos, 13, 'double 4s: ahead 10');
+    if (eff === 'lowestRoll -3') assert.equal(g.players[0].pos, 1, 'lowest roll: back 3 (to the start)');
+  }
+}
+{
+  // guess low or high, then roll
+  const g = E.newGame(two(), { board: 'starfall' });
+  g.turn = 0; g.players[0].pos = 1;
+  g.deck = [E.BOARDS.starfall.cards.findIndex((c) => c.effect === 'hilo 3')];
+  E.apply(g, 'a', { type: 'roll' }, rig(2)); // 1 -> 3, a card space
+  assert.equal(g.choice.kind, 'hilo');
+  E.apply(g, 'a', { type: 'choose', v: 2 });
+  assert.equal(g.choice.kind, 'roll');
+  assert.equal(g.turn, 0);
+  E.apply(g, 'a', { type: 'roll' }, rig(5));
+  assert.equal(g.players[0].pos, 6, 'guessed high, rolled 5: ahead 3');
+}
+{
+  // new cards: join the player ahead, gift a shield, the leader skips
+  const g = E.newGame(three(), { board: 'starfall' });
+  g.turn = 0; g.players[0].pos = 1; g.players[1].pos = 30; g.players[2].pos = 60;
+  g.deck = [E.BOARDS.starfall.cards.findIndex((c) => c.effect === 'toAhead')];
+  E.apply(g, 'a', { type: 'roll' }, rig(2));
+  assert.equal(g.players[0].pos, 30);
+  g.turn = 0; g.phase = 'roll'; g.players[0].pos = 1;
+  g.deck = [E.BOARDS.starfall.cards.findIndex((c) => c.effect === 'stealTurn')];
+  E.apply(g, 'a', { type: 'roll' }, rig(2));
+  assert.equal(g.players[2].skip, 1);
+  g.turn = 0; g.phase = 'roll'; g.players[0].pos = 1;
+  g.deck = [E.BOARDS.starfall.cards.findIndex((c) => c.effect === 'giftShield')];
+  E.apply(g, 'a', { type: 'roll' }, rig(2));
+  assert.equal(g.choice.kind, 'player');
+  E.apply(g, 'a', { type: 'choose', v: 1 });
+  assert.equal(g.players[1].shield, true);
+}
+// "Capped at 3": any roll above 3 moves exactly 3; 3 or less moves as rolled.
+for (const [d, want] of [[1, 1], [3, 3], [4, 3], [5, 3], [6, 3]]) {
+  const g = E.newGame(two());
+  g.turn = 0; g.players[0].pos = 40; g.players[0].mod = { k: 'cap', n: 3 };
+  E.apply(g, 'a', { type: 'roll' }, rig(d));
+  assert.equal(g.players[0].pos, 40 + want, `capped: rolled ${d}`);
+  assert.equal(g.players[0].mod, null, 'the cap is used up');
 }
 
 // Fair die: every face comes up.
