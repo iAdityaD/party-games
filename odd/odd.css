@@ -311,3 +311,5 @@ html.kb-open .brow { padding: 4px 8px; }
   .blinds, .lens, .suspect .stamp, .pen, .dotty i, .flipcard.shake .front, .drum, .banner.evil::before { animation: none !important; }
   .suspect .stamp { opacity: .9; }
 }
+/* Narrow phones: six rating buttons share the row, so 5 stars is never cut off. */
+@media (max-width: 420px) { .stars { display: flex; gap: 4px; } .sbtn { flex: 1 1 0; min-width: 0; } }

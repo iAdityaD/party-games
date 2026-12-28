@@ -1,6 +1,8 @@
 // The party lobby's parts as plain HTML strings, so the page and the tests share them.
 // Top to bottom: top bar (Invite, Log off), players (with join requests), tonight's scores, games.
 
+import { initial } from '../shared/ui.js';
+
 export const GAMES = [
   { id: 'cards', name: 'Color Clash', em: '🃏', bg: '#ff2bd6' },
   { id: 'draw', name: 'Doodlebop', em: '✏️', bg: '#2bb673' },
@@ -72,7 +74,7 @@ export function playersHtml(o) {
         <button class="ib kick" data-act="kick" data-uid="${esc(uid)}" aria-label="Kick ${esc(m.name)} out"><i>🦵</i><small>Kick</small></button>
       </span>` : '';
     return `<li class="prow ${m.online ? '' : 'off'} ${me ? 'me' : ''}">
-      <span class="av" style="background:${AV[i % AV.length]}">${esc((m.name || '?')[0].toUpperCase())}</span>
+      <span class="av" style="background:${AV[i % AV.length]}">${esc(initial(m.name))}</span>
       <span class="who"><span class="nm">${esc(m.name)}${champ.has(m.name) ? ' 👑' : ''}${me ? ' <small>(you)</small>' : ''}</span>${statusTag(kind)}</span>
       ${acts}</li>`;
   }).join('');

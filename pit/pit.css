@@ -122,3 +122,12 @@ details.rules summary { cursor: pointer; font-family: var(--display); letter-spa
 .modal.panel { border-color: #38e1ff55; box-shadow: 0 0 40px #38e1ff22, 0 18px 40px #000c; }
 .toast { background: #05080fe6; border-color: #38e1ff55; box-shadow: 0 0 18px #38e1ff22; }
 .lb-startbar .btn.primary:disabled { background: #10243a; color: var(--muted); box-shadow: none; }
+@media (max-width: 400px) { .gtop { gap: 4px; } .gtop .chip { font-size: 14px; padding: 3px 5px; letter-spacing: .05em; } .tbar { width: 36px; } .timer { gap: 5px; } }
+
+/* A phone held sideways: the pit on the left, everything else beside it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .screen.game { display: grid; grid-template-columns: auto minmax(220px, 320px); grid-template-rows: auto auto auto 1fr; justify-content: center; align-items: start; gap: 8px 16px; padding-bottom: 6px; }
+  .arena-wrap { grid-column: 1; grid-row: 1 / 5; width: calc(100dvh - 54px); margin: 0; }
+  .gtop, .hint, .actions, .roster { grid-column: 2; }
+  .roster { justify-content: flex-start; }
+}

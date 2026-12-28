@@ -29,7 +29,31 @@ export function getClientId() {
   return id;
 }
 
+/** Who won, for the night leaderboard: "You & Ann" on this player's screen is ['Sunny', 'Ann']. */
+export const winnerNames = (shown, me) => String(shown).split(' & ').map((n) => (n === 'You' || n === 'You!' ? me : n));
+
 const never = () => new Promise(() => {});
+
+/** The backup of a game, stamped with this device's clock so another host can line its times up. */
+export const stampClock = (hs) => ({ ...hs, clock: Date.now() });
+
+/**
+ * A new host picks up a backup: move the game's saved times onto this device's clock,
+ * so a turn doesn't end early (or hang) because two phones disagree about the time.
+ * paths: the time fields in state.game, such as ['turnStartedAt', 'auction.ends']. Event times move too.
+ */
+export function rebaseClock(state, paths) {
+  const shift = state.clock ? Date.now() - state.clock : 0;
+  delete state.clock;
+  const g = state.game;
+  if (!g || !shift) return;
+  for (const path of paths) {
+    const keys = path.split('.'), last = keys.pop();
+    const o = keys.reduce((x, k) => x?.[k], g);
+    if (o?.[last]) o[last] += shift;
+  }
+  for (const ev of g.events || []) if (ev.at) ev.at += shift;
+}
 
 export class Room {
   /**
@@ -188,7 +212,7 @@ export class Room {
     if (this.role !== 'host' || this.closed || !name) return;
     if (Date.now() - (this._wonAt || 0) < 8000) return;
     this._wonAt = Date.now();
-    this.link.reportWin(name === 'You!' ? this.name : name);
+    this.link.reportWin(winnerNames(name, this.name));
   }
 
   async _onRole(role, old) {

@@ -57,3 +57,24 @@ assert.ok(!/\b(confirm|alert|prompt)\(/.test(src), 'no browser dialogs in the pa
 const order = ['id="top"', 'id="people"', 'id="board"', 'id="pick"'].map((k) => src.indexOf(k));
 assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), 'top bar, players, scores, games');
 console.log('party tests passed');
+
+// Leaderboard names: a shared win credits every winner in full, and "You" is the player's own name.
+import { winnerNames, rebaseClock, stampClock } from '../shared/net.js';
+assert.deepEqual(winnerNames('You!', 'Sunny'), ['Sunny']);
+assert.deepEqual(winnerNames('You & Ann & Bartholomew', 'Sunny'), ['Sunny', 'Ann', 'Bartholomew']);
+
+// A name that starts with an emoji keeps the whole emoji on its badge.
+assert.ok(playersHtml({ members: { h: { name: '🦊 Ravi', online: true, joined: 1 } }, requests: {}, me: 'h', hostUid: 'h', isHost: true }).includes('>🦊</span>'));
+
+// A new host whose clock runs differently keeps the same time left on every timer.
+{
+  const g = { turnStartedAt: 1000, endsAt: 0, auction: { ends: 5000 }, trade: null, events: [{ at: 900 }] };
+  const saved = stampClock({ phase: 'play', game: g });
+  assert.ok(Math.abs(saved.clock - Date.now()) < 1000);
+  const state = JSON.parse(JSON.stringify({ ...saved, clock: Date.now() - 60000 }));
+  rebaseClock(state, ['turnStartedAt', 'endsAt', 'auction.ends', 'trade.ends']);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1000, `${a} is not about ${b}`);
+  near(state.game.turnStartedAt, 61000); near(state.game.auction.ends, 65000); near(state.game.events[0].at, 60900);
+  assert.equal(state.game.endsAt, 0, 'no time limit stays no time limit');
+  assert.equal('clock' in state, false);
+}

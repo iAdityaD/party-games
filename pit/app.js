@@ -5,7 +5,7 @@ import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
-import { toast, askLeave, connectingHtml } from '../shared/ui.js';
+import { toast, askLeave, connectingHtml, screenShown, initial } from '../shared/ui.js';
 
 const GAME = 'pit';
 const SAVE_KEY = 'pg_pit_host';
@@ -355,7 +355,7 @@ function renderStatus() {
   if (!el) return;
   if (S.mode === 'solo' || !S.room) { el.innerHTML = ''; return; }
   const st = S.status || {};
-  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc((S.mode === 'host' ? 'Host · ' : '') + (st.text || ''))}</span>`;
+  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc(st.text || '')}</span>`;
 }
 
 function header() {
@@ -378,7 +378,7 @@ const nameOf = (v, id) => people(v).find((s) => s.id === id)?.name || 'Someone';
 const youOr = (v, id) => (id === v.you ? 'You' : nameOf(v, id));
 function avatar(v, id, cls = '') {
   const p = people(v).find((s) => s.id === id);
-  return `<span class="av ${cls}" style="--c:${colorOf(v, id)}">${p?.bot ? '🤖' : esc((p?.name || '?')[0].toUpperCase())}</span>`;
+  return `<span class="av ${cls}" style="--c:${colorOf(v, id)}">${p?.bot ? '🤖' : esc(initial(p?.name))}</span>`;
 }
 function setHtml(id, html) {
   const el = document.getElementById(id);
@@ -406,6 +406,7 @@ function render() {
       shown = key;
     }
   }
+  screenShown(screen);
   renderStatus();
   renderModal();
   if (screen === 'over' && S._celebrated !== v.game.gid) {
@@ -576,7 +577,7 @@ function updateBanner(v) {
     const t = Date.now() - S.fireAt;
     const outNow = me.out?.volley === g.last.volley;
     if (outNow && t > 1900) html = `<div class="banner"><b>${me.out.how === 'fell' ? 'Fell in' : 'Knocked out'}</b><small>${me.out.how === 'fell' ? 'You were on the ring when it dropped' : me.out.by === v.you ? 'Your own laser got you' : `Hit by ${esc(nameOf(v, me.out.by))}'s laser`}</small></div>`;
-    else if (me.alive && t > 1900) html = `<div class="banner good"><b>Survived</b><small>On to level ${g.volley + 1}</small></div>`;
+    else if (me.alive && t > 1900) html = `<div class="banner good"><b>Survived</b><small>${g.players.filter((p) => p.alive).length > 1 ? `On to level ${g.volley + 1}` : 'You are the last one standing'}</small></div>`;
   }
   setHtml('gBanner', html);
 }
@@ -765,7 +766,7 @@ function draw() {
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x1, y1, 4, 0, Math.PI * 2); ctx.fill();
       const fr = E.floorR(g.levels, g.dropped + (g.crack ? 1 : 0));
       const doomed = Math.hypot(k.x, k.y) > fr && g.crack;
-      token(x0, y0, pr, col, initial(v, v.you), 1, k.a, doomed ? '#ff3b5c' : '#fff');
+      token(x0, y0, pr, col, tokenLabel(v, v.you), 1, k.a, doomed ? '#ff3b5c' : '#fff');
     }
     // other players are hidden while everyone picks
   } else {
@@ -800,7 +801,7 @@ function draw() {
       if (hit && t > 1580) dead = true;
       const win = g.phase === 'over' && (g.winners || []).includes(p.id);
       if (win) { ctx.save(); ctx.shadowColor = '#ffc24d'; ctx.shadowBlur = 24; ctx.fillStyle = 'rgba(255, 194, 77, .25)'; ctx.beginPath(); ctx.arc(x, y, pr * 2, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
-      token(x, y, r, dead ? '#3b4656' : col, initial(v, p.id), alpha, dead ? null : p.a, p.id === v.you ? '#fff' : null);
+      token(x, y, r, dead ? '#3b4656' : col, tokenLabel(v, p.id), alpha, dead ? null : p.a, p.id === v.you ? '#fff' : null);
       if (dead) {
         if (t < 1900) { ctx.save(); ctx.globalAlpha = 1 - (t - 1580) / 320; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, pr * 1.8, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
         ctx.save(); ctx.strokeStyle = '#ff3b5c'; ctx.lineWidth = 3; ctx.beginPath();
@@ -811,9 +812,9 @@ function draw() {
   if (g.phase === 'fire') updateBanner(v);
 }
 
-function initial(v, id) {
+function tokenLabel(v, id) {
   const p = people(v).find((s) => s.id === id);
-  return p?.bot ? '' : (p?.name || '?')[0].toUpperCase();
+  return p?.bot ? '' : initial(p?.name);
 }
 function token(x, y, r, col, label, alpha = 1, aim = null, ring = null) {
   const ctx = canvasState.ctx;
@@ -900,7 +901,7 @@ document.addEventListener('click', async (e) => {
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
     case 'leave':
-      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return;
+      if (S.view?.phase === 'play' && !(await askLeave(S.mode))) return;
       leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Shooting Pit with me'); if (r === 'copied') toast('Link copied'); break; }
@@ -934,7 +935,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
 });
 window.addEventListener('beforeunload', (e) => {
-  if (S.mode === 'host' && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
+  if ((S.mode === 'host' || S.mode === 'solo') && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
 });
 
 (function boot() {

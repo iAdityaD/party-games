@@ -60,8 +60,39 @@ export function ask(o = {}) {
   });
 }
 
-/** Asked before leaving a game that is still going. */
-export const askLeave = () => ask({ icon: '🚪', title: 'Leave this game?', text: 'The game goes on without you, and a bot can take your turns.', yes: 'Leave', no: 'Stay', danger: true });
+const LEAVE_TEXT = {
+  solo: 'This game ends when you leave.',
+  host: "You're hosting, so this ends the game and takes everyone back to the party.",
+  client: 'The game goes on without you, and a bot can take your turns.',
+};
+/** Asked before leaving a game that is still going. mode: 'solo' (also pass and play), 'host' or 'client'. */
+export const askLeave = (mode = 'client') => ask({ icon: '🚪', title: 'Leave this game?', text: LEAVE_TEXT[mode] || LEAVE_TEXT.client, yes: 'Leave', no: 'Stay', danger: true });
+
+/** The letter on a player's round badge: the first whole character, so names that start with an emoji work. */
+export const initial = (name) => ([...String(name || '')][0] || '?').toUpperCase();
+
+let shownScreen = null;
+/** Call after drawing a screen: a new screen starts at the top, not where the last one was scrolled to. */
+export function screenShown(screen) {
+  if (shownScreen !== null && shownScreen !== screen) window.scrollTo(0, 0);
+  shownScreen = screen;
+}
+
+/**
+ * Show a game's own pop-up (rules, invite, results), or remove it when html is empty.
+ * Drawing the same pop-up again leaves it alone, so it doesn't blink or lose its scroll.
+ */
+export function showModal(html) {
+  const old = document.querySelector('.modal-bg');
+  if (html && old?._html === html) return;
+  old?.remove();
+  if (!html) return;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg._html = html;
+  bg.innerHTML = html;
+  document.body.appendChild(bg);
+}
 
 /** The screen a game page shows while it joins its party, instead of flashing its menu. */
 export function connectingHtml(code) {

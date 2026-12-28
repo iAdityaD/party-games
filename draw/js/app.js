@@ -4,7 +4,7 @@ import { Board } from './board.js';
 import { celebrate as sharedCelebrate } from '../../shared/celebrate.js';
 import { SETS, SET_IDS } from './words.js';
 import { seatsHtml, inviteBody, readyCount } from '../../shared/lobby.js';
-import { askLeave } from '../../shared/ui.js';
+import { askLeave, initial } from '../../shared/ui.js';
 const ALL_WORDS = [...new Set(SET_IDS.flatMap((id) => SETS[id].words))];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -97,9 +97,9 @@ function wireRoom(r) {
     else deliver(msg);
   });
   r.on('leave', (p) => game && game.onLeave(p));
-  r.on('promoted', () => {
+  r.on('promoted', (seq, o) => {
     becomeHost(view ? HostGame.fromView(view, hostOpts()) : null);
-    toast('You are the host now.', 4000);
+    if (!o?.arrived) toast('You are the host now.', 4000);
   });
   r.on('demoted', () => {
     if (game) game.stop();
@@ -210,7 +210,7 @@ $('#btnCreate').onclick = createRoom;
 $('#joinForm').onsubmit = (e) => { e.preventDefault(); joinRoom($('#codeInput').value); };
 $('#btnAccept').onclick = () => joinRoom($('#inviteCode').textContent);
 $('#btnPractice').onclick = startPractice;
-$('#codeInput').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+$('#codeInput').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 
 // ---------- share ----------
 async function share() {
@@ -233,7 +233,7 @@ document.addEventListener('click', (e) => {
   if (a.dataset.action === 'leave') {
     // Leaving a round that is going: ask first, in the game's own pop-up.
     const live = room && mode !== 'practice' && view && view.phase !== 'lobby' && view.phase !== 'over';
-    if (live) askLeave().then((yes) => { if (yes) leaveRoom(false); });
+    if (live) askLeave(mode).then((yes) => { if (yes) leaveRoom(false); });
     else leaveRoom(mode === 'practice');
   }
   if (a.dataset.action === 'invite') openModal('invite');
@@ -289,7 +289,7 @@ function onState(s) {
 }
 
 function playerChip(p, extra = '') {
-  return `<span class="avatar" style="--c:${p.color}">${esc(p.name[0] || '?').toUpperCase()}</span><span class="pname">${esc(p.name)}${p.pid === pid ? ' <em>(you)</em>' : ''}</span>${extra}`;
+  return `<span class="avatar" style="--c:${p.color}">${esc(initial(p.name))}</span><span class="pname">${esc(p.name)}${p.pid === pid ? ' <em>(you)</em>' : ''}</span>${extra}`;
 }
 
 // Same layout as every other game: players see a short summary, the I'm ready button and the
@@ -302,7 +302,7 @@ function renderLobby() {
   const seats = ps.map((p) => ({ id: p.pid, name: p.name, online: p.online, ready: p.ready, color: p.color }));
   const lv = { seats, you: pid, hostId: s.hostPid };
   $('#lobbyCount').textContent = `${online}/8`;
-  $('#lobbyPlayers').innerHTML = seatsHtml({ v: lv, isHost, total: seats.length, avatar: (p) => `<span class="avatar" style="--c:${esc(p.color)}">${esc(p.name[0] || '?').toUpperCase()}</span>` });
+  $('#lobbyPlayers').innerHTML = seatsHtml({ v: lv, isHost, total: seats.length, avatar: (p) => `<span class="avatar" style="--c:${esc(p.color)}">${esc(initial(p.name))}</span>` });
   const rc = readyCount(seats.filter((p) => p.online), s.hostPid);
   $('#lbCount').textContent = rc.of ? `${rc.ready} of ${rc.of} ready` : '';
   $('#lbCount').classList.toggle('all', rc.of > 0 && rc.ready === rc.of);
@@ -434,7 +434,7 @@ function renderOverlay(drawer, iDraw) {
     const winners = ranked.filter((p) => p.score === top);
     const iWon = winners.some((p) => p.pid === pid);
     html = `<div class="winner-banner">
-      <div class="winner-avatars">${winners.map((p) => `<div class="winner-one"><span class="crown" aria-hidden="true">👑</span><span class="avatar big" style="--c:${p.color}">${esc(p.name[0] || '?').toUpperCase()}</span></div>`).join('')}</div>
+      <div class="winner-avatars">${winners.map((p) => `<div class="winner-one"><span class="crown" aria-hidden="true">👑</span><span class="avatar big" style="--c:${p.color}">${esc(initial(p.name))}</span></div>`).join('')}</div>
       <div class="winner-name">${winners.map((p) => esc(p.name)).join(' &amp; ')}</div>
       <div class="winner-sub">${iWon ? (winners.length > 1 ? 'You tied for first' : 'You win') : winners.length > 1 ? 'tie for first' : 'wins'} with ${top} points!</div>
     </div><ol class="podium">${ranked.map((p, i) => `<li class="${p.score === top ? 'win' : ''}"><span class="medal">${((r) => medal[r] || '#' + (r + 1))(ranked.filter((q) => q.score > p.score).length)}</span>${playerChip(p)}<b>${p.score}</b></li>`).join('')}</ol>${isHost ? '<div class="choices"><button class="btn primary" data-again>Play again</button></div>' : '<p>Waiting for the host to start another game…</p>'}`;

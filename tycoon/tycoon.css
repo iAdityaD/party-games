@@ -368,7 +368,9 @@ details.rules li, .modal.rules li { margin: 6px 0; line-height: 1.4; }
 @media (max-height: 560px) and (min-aspect-ratio: 11/10) {
   header.bar { min-height: 40px; padding-top: max(4px, env(safe-area-inset-top)); }
   .stage { --bs: min(calc(100dvh - 50px), calc(100vw - var(--side) - 24px), 940px); }
-  .pchip { height: 36px; }
+  .pchip { height: 38px; }
+  .pchip .pn { font-size: 12px; }
+  .pchip .pm b { font-size: 15px; }
   .abtn { height: 42px; }
   .banner { min-height: 2.2em; font-size: 13px; }
 }
@@ -388,3 +390,9 @@ details.rules li, .modal.rules li { margin: 6px 0; line-height: 1.4; }
 .askbtns .btn { flex: 1; min-height: 50px; font-size: 16px; }
 .btn.askdanger { background: linear-gradient(180deg, #ff7a8a, #e0344c); color: #fff; box-shadow: 0 5px 0 #8a1426, 0 8px 18px #ff5d7344; font-family: var(--display); font-weight: 400; letter-spacing: .03em; }
 @media (prefers-reduced-motion: reduce) { .askic { animation: none; } }
+@media (max-aspect-ratio: 11/10) and (max-width: 400px) {
+  .players:not(.many) .pchip { gap: 3px; padding-right: 3px; }
+  .players:not(.many) .pchip .disc { --ds: 24px !important; }
+  .players:not(.many) .pchip .pn { font-size: 12px; }
+  .players:not(.many) .pchip .pm b { font-size: 14px; letter-spacing: 0; }
+}

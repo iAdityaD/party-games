@@ -84,3 +84,5 @@ html[data-lktheme="space"] #lkUnder .portal-ring { border-style: solid; border-w
   -webkit-mask: radial-gradient(circle, transparent 48%, #000 52%, #000 66%, transparent 72%); mask: radial-gradient(circle, transparent 48%, #000 52%, #000 66%, transparent 72%); }
 .fx.puff { border-radius: 50%; background: radial-gradient(circle, #fff 0, #ffcf8a 25%, #ff7a3caa 45%, transparent 70%); }
 @media (prefers-reduced-motion: reduce) { .sky .nebula, .sky .stars, .sky .stars i, .sky .shoot, #lkUnder .orbit, #lkUnder .accrete { animation: none !important; } .sky .shoot { display: none; } }
+/* The gold letters are see-through to show their gradient, so a text shadow would paint over them. */
+.hero h1 b, html[data-lktheme="space"] .hero h1 b { text-shadow: none; filter: drop-shadow(0 3px 0 #000); }
