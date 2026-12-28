@@ -97,8 +97,9 @@ function wireRoom(r) {
     else deliver(msg);
   });
   r.on('leave', (p) => game && game.onLeave(p));
+  r.on('back', (p) => game && game.onBack(p));
   r.on('promoted', (seq, o) => {
-    becomeHost(view ? HostGame.fromView(view, hostOpts()) : null);
+    becomeHost(view ? () => HostGame.fromView(view, hostOpts()) : o?.backup ? () => HostGame.restore(o.backup, hostOpts(), r.onlinePids()) : null);
     if (!o?.arrived) toast('You are the host now.', 4000);
   });
   r.on('demoted', () => {
@@ -109,12 +110,13 @@ function wireRoom(r) {
 }
 
 function hostOpts() {
-  return { myPid: pid, code: room.code, sendTo: (to, m) => (to === pid ? queueMicrotask(() => deliver(m)) : room.sendTo(to, m)) };
+  return { myPid: pid, code: room.code, sendTo: (to, m) => (to === pid ? queueMicrotask(() => deliver(m)) : room.sendTo(to, m)), save: (b) => room?.saveState(b) };
 }
 
-function becomeHost(g) {
+function becomeHost(make) {
   mode = 'host';
-  game = g || new HostGame(hostOpts());
+  if (game) game.stop();
+  game = make ? make() : new HostGame(hostOpts());
   game.onMessage(pid, { t: 'hello', pid, name: me.name, color: me.color });
   // Anyone already connected (handoff) says hello on connect.
 }
@@ -176,7 +178,9 @@ function leaveRoom(silent) {
   show('home');
 }
 
+window.addEventListener('pagehide', () => { if (game && mode === 'host' && !room?.navigating) game.flush(true); });
 window.addEventListener('beforeunload', (e) => {
+  if (mode === 'host') game?.flush(true);
   if (mode === 'host' && game && !room?.navigating && game.online().length > 1) { e.preventDefault(); e.returnValue = ''; }
 });
 

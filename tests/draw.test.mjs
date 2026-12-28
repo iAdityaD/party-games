@@ -52,4 +52,41 @@ assert.ok(r.s.players.every((p) => !p.ready));
 r.onMessage('a', { t: 'ready', on: true }); // not in the lobby any more
 assert.ok(r.s.players.every((p) => !p.ready));
 r.stop();
+
+// The host refreshes mid-turn: the game carries on from its backup.
+{
+  let saved = null;
+  const h = new HostGame({ myPid: 'h', code: 'B', sendTo: () => {}, save: (b) => { saved = JSON.stringify(b); } });
+  h.onMessage('h', { t: 'hello', name: 'Host', color: '#ff6b35' });
+  for (const [id, name] of [['a', 'Ann'], ['b', 'Bob'], ['c', 'Cy']]) h.onMessage(id, { t: 'hello', name, color: '#3a86ff' });
+  h.onMessage('h', { t: 'settings', custom: ['blue whale', 'red kite', 'top hat'] });
+  for (const id of ['a', 'b', 'c']) h.onMessage(id, { t: 'ready', on: true });
+  h.onMessage('h', { t: 'start' });
+  h.onMessage('h', { t: 'pick', i: 0 });
+  h.word = 'elephant';
+  h.onMessage('h', { t: 'op', op: { k: 'l', s: 's1', c: '#22223b', w: 8, p: [1, 1, 5, 5] } });
+  h.onMessage('a', { t: 'chat', text: 'elephant', id: 'g1' });
+  h.onMessage('b', { t: 'chat', text: 'elefant', id: 'g2' });
+  h.deadline -= 20000; h.turnStart -= 20000;
+  const left = h.view('b').remaining, score = h.player('a').score;
+  h.flush(true);
+  h.stop();
+  const out = [];
+  const n = HostGame.restore(JSON.parse(saved), { myPid: 'h', code: 'B', sendTo: (to, m) => out.push([to, m]) }, ['a', 'b']);
+  assert.equal(n.s.phase, 'drawing');
+  assert.equal(n.view('h').word, 'elephant');
+  assert.equal(n.view('b').hint, 'ele__ant');
+  assert.ok(Math.abs(n.view('b').remaining - left) < 500, 'the same time is left');
+  assert.equal(n.player('a').score, score);
+  assert.ok(n.guessed.has('a'));
+  assert.equal(n.s.settings.custom.length, 3);
+  assert.ok(out.some(([to, m]) => to === 'b' && m.t === 'ops' && m.ops.length === 1), 'the drawing goes back out');
+  assert.equal(n.player('c').online, false);
+  n.onBack('c');
+  assert.equal(n.player('c').online, true);
+  n.onMessage('b', { t: 'chat', text: 'elephant', id: 'g3' });
+  n.onMessage('c', { t: 'chat', text: 'elephant', id: 'g4' });
+  assert.equal(n.s.phase, 'reveal', 'the turn still ends when everyone has it');
+  n.stop();
+}
 console.log('draw tests passed');
