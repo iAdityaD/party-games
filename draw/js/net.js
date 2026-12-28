@@ -34,6 +34,7 @@ export class Room {
     this.successorRank = () => -1; // kept for the app; the database decides the line now
     this._online = new Map(); // pid -> uid, players currently online
     this.navigating = false;
+    this._held = []; // messages that arrive before the host's game is back
     this._onWin = (e) => {
       const n = e.detail?.name;
       if (this.role !== 'host' || !n || Date.now() - (this._wonAt || 0) < 8000) return;
@@ -56,7 +57,8 @@ export class Room {
         members: (m) => this._onMembers(m),
         inbox: (uid, msg) => {
           const m = this.link.members[uid];
-          if (m?.cid && this.role === 'host') this.emit('message', m.cid, msg);
+          if (!m?.cid || this.role !== 'host') return;
+          if (this._held) this._held.push([m.cid, msg]); else this.emit('message', m.cid, msg);
         },
         mail: (msg) => { if (this.role === 'client') this.emit('message', 'host', msg); },
         status: (st) => this._onStatus(st),
@@ -82,7 +84,14 @@ export class Room {
     const game = this.link.meta?.game;
     if (game !== GAME) { this.go(gameUrl(game || 'lobby', this.code)); return never(); }
     this._ready = true;
-    if (this.role === 'host') this.emit('promoted', this.seq, { arrived: true });
+    // The host opened (or refreshed) the page: carry on from the backup, if this round has one.
+    const backup = this.role === 'host' ? await this.link.readState() : null;
+    if (this.destroyed) return;
+    const held = this._held;
+    this._held = null;
+    if (this.role !== 'host') return;
+    this.emit('promoted', this.seq, { arrived: true, backup });
+    for (const [from, msg] of held) this.emit('message', from, msg);
   }
 
   /** Go to another page of the party. */
@@ -128,7 +137,9 @@ export class Room {
     const now = new Map();
     for (const [uid, m] of Object.entries(all || {})) if (uid !== me && m?.online && m.cid) now.set(m.cid, uid);
     for (const pid of this._online.keys()) if (!now.has(pid)) this.emit('leave', pid);
+    const back = [...now.keys()].filter((pid) => !this._online.has(pid));
     this._online = now;
+    for (const pid of back) this.emit('back', pid);
   }
 
   _onStatus({ up, hostAway }) {
@@ -151,6 +162,9 @@ export class Room {
   send(msg) { if (this.role === 'client') this.link.send(msg); }
   sendTo(pid, msg) { const u = this._uidOf(pid); if (u && this.role === 'host') this.link.mail(u, msg); }
   broadcast(msg, exceptPid) { for (const pid of this._online.keys()) if (pid !== exceptPid) this.sendTo(pid, msg); }
+  /** Host: store the game, so a refresh doesn't lose it. */
+  saveState(state) { if (this.role === 'host') this.link.writeViews({}, state); }
+  onlinePids() { return [...this._online.keys()]; }
   isOnline(pid) { return this._online.has(pid); }
 
   destroy() {

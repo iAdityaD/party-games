@@ -7,6 +7,8 @@ export const MAX_PLAYERS = 8;
 const CHOOSE_MS = 15000;
 const REVEAL_MS = 6000;
 const LOBBY_PRUNE_MS = 120000;
+const SAVE_EVERY_MS = 1000;
+const SAVE_MAX = 900000; // the database takes up to 1,000,000 characters
 
 const norm = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 const squash = (s) => norm(s).replace(/ /g, '');
@@ -47,10 +49,13 @@ const rememberWord = (w) => {
 };
 
 export class HostGame {
-  constructor({ myPid, code, sendTo }) {
+  constructor({ myPid, code, sendTo, save }) {
     this.myPid = myPid;
     this.code = code;
     this.sendTo = sendTo; // (pid, msg) -> void, including to the host itself
+    this.save = save || null; // (backup) -> void: keeps a copy the host picks up after a refresh
+    this.dirty = false;
+    this.savedAt = 0;
     this.s = {
       phase: 'lobby',
       settings: { rounds: 3, drawTime: 80, sets: [...DEFAULT_SETS], custom: [], customOnly: false },
@@ -76,6 +81,49 @@ export class HostGame {
     this.ops = [];
     this.used = new Set();
     this.timer = setInterval(() => this._tick(), 400);
+  }
+
+  /** Everything needed to carry on after the host refreshes the page. Times are kept as time left. */
+  backup() {
+    const now = Date.now();
+    const b = {
+      s: this.s, nextOrder: this.nextOrder, word: this.word, choices: this.choices, revealed: [...this.revealed],
+      left: this.deadline - now, elapsed: now - this.turnStart, guessed: [...this.guessed],
+      near: [...this.near].map(([pid, set]) => [pid, [...set]]), drawerGain: this.drawerGain, ops: this.ops, used: [...this.used],
+    };
+    // A drawing too big to store is left out; the turn itself still carries on.
+    return JSON.stringify(b).length > SAVE_MAX ? { ...b, ops: [] } : b;
+  }
+
+  /** The host is back after a refresh: carry on from its backup. online: ids of the players here now. */
+  static restore(b, opts, online = []) {
+    const g = new HostGame(opts);
+    const now = Date.now(), here = new Set([opts.myPid, ...online]);
+    g.s = b.s;
+    g.s.players = b.s.players.map((p) => (here.has(p.pid) ? { ...p, online: true } : { ...p, online: false, away: p.away || now }));
+    g.nextOrder = b.nextOrder;
+    g.word = b.word;
+    g.choices = b.choices;
+    g.revealed = new Set(b.revealed);
+    g.deadline = now + Math.max(b.left, 3000);
+    g.turnStart = now - b.elapsed;
+    g.guessed = new Map(b.guessed);
+    g.near = new Map(b.near.map(([pid, idx]) => [pid, new Set(idx)]));
+    g.drawerGain = b.drawerGain;
+    g.ops = b.ops;
+    g.used = new Set(b.used);
+    g._checkTurn();
+    g._broadcastOps();
+    g.syncAll();
+    return g;
+  }
+
+  /** Write the backup if something changed (at most once a second, or at once with force). */
+  flush(force = false) {
+    if (!this.save || !this.dirty || (!force && Date.now() - this.savedAt < SAVE_EVERY_MS)) return;
+    this.dirty = false;
+    this.savedAt = Date.now();
+    this.save(this.backup());
   }
 
   // Rebuild a game from the last state a client saw, after the host vanished.
@@ -153,6 +201,12 @@ export class HostGame {
     }
   }
 
+  /** A player's phone is online again. They may not say hello if they never noticed the host was gone. */
+  onBack(pid) {
+    const p = this.player(pid);
+    if (p && !p.online) this._hello(pid, p);
+  }
+
   onLeave(pid) {
     const p = this.player(pid);
     if (!p || !p.online) return;
@@ -190,6 +244,7 @@ export class HostGame {
   _op(pid, op) {
     if (this.s.phase !== 'drawing' || pid !== this.s.drawerPid || !validOp(op)) return;
     this.ops = reduceOps(this.ops, op);
+    this.dirty = true;
     for (const p of this.online()) if (p.pid !== pid) this.sendTo(p.pid, { t: 'op', op });
   }
 
@@ -227,6 +282,7 @@ export class HostGame {
         if (mine.size > before) {
           if (!d || d > 1) this._system(`Some letters of "${text}" are right. They are filled in for you.`, pid, 'close');
           this.sendTo(pid, { t: 'state', s: this.view(pid) });
+          this.dirty = true;
         }
       }
       return;
@@ -381,6 +437,7 @@ export class HostGame {
   }
 
   _tick() {
+    this.flush();
     const s = this.s;
     const now = Date.now();
     if (s.phase === 'choosing' && now > this.deadline) {
@@ -438,5 +495,5 @@ export class HostGame {
     return v;
   }
 
-  syncAll() { for (const p of this.online()) this.sendTo(p.pid, { t: 'state', s: this.view(p.pid) }); }
+  syncAll() { this.dirty = true; for (const p of this.online()) this.sendTo(p.pid, { t: 'state', s: this.view(p.pid) }); }
 }
