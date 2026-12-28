@@ -218,3 +218,13 @@ svg.board .stx { font-family: var(--font); }
 .cpbar { width: 70%; height: 6px; border-radius: 99px; background: #0000001f; overflow: hidden; }
 .cpbar i { display: block; height: 100%; background: var(--pc, #ffd23f); transform-origin: 0 50%; border-radius: inherit; }
 .cardbox { overflow: hidden; }
+
+/* A phone held sideways: the board fills the height, players and the die sit beside it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .screen.game { display: grid; grid-template-columns: auto minmax(200px, 300px); grid-template-rows: auto auto 1fr; justify-content: center; align-items: start; gap: 8px 16px; padding-top: 6px; }
+  .boardwrap { grid-column: 1; grid-row: 1 / 4; width: calc(100dvh - 64px); }
+  .players { grid-column: 2; grid-row: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 5px; }
+  .tray { grid-column: 2; grid-row: 2; }
+  .choice { grid-column: 2; grid-row: 3; max-height: 100%; overflow-y: auto; }
+}
+@media (max-width: 400px) { .pchip { gap: 3px; padding-right: 3px; } .pchip .pk { width: 24px; height: 24px; } .pchip .psw { display: none; } }

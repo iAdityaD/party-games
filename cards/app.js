@@ -1,9 +1,9 @@
 import * as E from './engine.js';
-import { Room, getClientId, normalizeCode } from '../shared/net.js';
+import { Room, getClientId, normalizeCode, stampClock, rebaseClock } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
-import { toast, askLeave, connectingHtml, paint } from '../shared/ui.js';
+import { toast, askLeave, connectingHtml, paint, screenShown, showModal, initial } from '../shared/ui.js';
 
 const GAME = 'cards';
 const SAVE_KEY = 'pg_cards_host';
@@ -292,13 +292,14 @@ function startSolo(bots) {
 const roomHandlers = {
   onAction: (cid, a) => hostAction(cid, a),
   getView: (cid) => makeView(cid),
-  exportState: () => S.hs,
+  exportState: () => stampClock(S.hs),
   onJoin, onLeave, canJoin,
   onState: (view) => { S.view = view; render(); },
   onStatus: (st) => { S.status = st; renderStatus(); },
   onReject: (reason) => { toast(reason, 4000); leaveRoom(); },
   onPromote: (state, o) => {
     S.mode = 'host';
+    rebaseClock(state, ['turnStartedAt', 'catchAt']);
     S.hs = state;
     S.hs.hostId = S.myId;
     const now = Date.now();
@@ -410,6 +411,7 @@ function render() {
   else $app.innerHTML = header(S.mode === 'solo' ? '' : shareBtn()) + gameHtml(v);
   S.screen = screen;
   layoutHand();
+  screenShown(screen);
   renderStatus();
   renderModal();
   animateGame(screen === 'game' ? v : null);
@@ -461,7 +463,7 @@ function lobbyHtml(v) {
     facts: [['Stacking', v.settings.stacking ? 'On' : 'Off']],
     settings: `<div class="optblock"><div class="optlab"><b>Stacking</b><span class="muted">+2 on +2, +4 on +4 passes it on</span></div>
       <div class="chips" role="group" aria-label="Stacking"><button class="chipbtn wide ${v.settings.stacking ? 'on' : ''}" data-act="stacking" data-v="1" aria-pressed="${!!v.settings.stacking}">On</button><button class="chipbtn wide ${!v.settings.stacking ? 'on' : ''}" data-act="stacking" data-v="0" aria-pressed="${!v.settings.stacking}">Off</button></div></div>`,
-    players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${s.bot ? '🤖' : esc(s.name[0] || '?').toUpperCase()}</span>` },
+    players: { total, min: 2, max: E.MAX_PLAYERS, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${s.bot ? '🤖' : esc(initial(s.name))}</span>` },
     start: {
       ok: n >= 2,
       label: n < 2 ? 'Need 2 players' : '▶ Start game',
@@ -519,7 +521,7 @@ function gameHtml(v) {
     const ci = g.players.indexOf(p);
     return `<div class="seat2 ${p.id === g.turn ? 'turn' : ''} ${seatsOnline[p.id] === false ? 'away' : ''}" data-pid="${esc(p.id)}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--glow:${avColor(ci)}">
       ${seatFan(p.count)}
-      <div class="av2" ${p.id === g.turn && !p.bot ? 'data-timer' : ''} style="background:${avColor(ci)}">${esc((p.name[0] || '?').toUpperCase())}<span class="cnt2">${p.count}</span></div>
+      <div class="av2" ${p.id === g.turn && !p.bot ? 'data-timer' : ''} style="background:${avColor(ci)}">${esc(initial(p.name))}<span class="cnt2">${p.count}</span></div>
       <div class="nm2">${esc(p.name)}</div>
       <div class="tags2">${p.bot ? '<span class="tag">BOT</span>' : ''}${seatsOnline[p.id] === false ? '<span class="tag off">AWAY</span>' : ''}${p.clash && p.count <= 2 ? '<span class="badge-clash">CLASH!</span>' : ''}</div>
     </div>`;
@@ -553,7 +555,7 @@ function gameHtml(v) {
   const handHtml = hand.map((c) => cardHtml(c, myTurn ? (playable.has(c.id) ? 'ok' : 'dim') : '')).join('');
 
   return `<div class="screen game2">
-    <div class="arena" id="arena">
+    <div class="arena ${k > 4 ? 'many' : ''}" id="arena">
       <div class="felt2" style="--felt:${felt}"><div class="cycle ${g.dir < 0 ? 'ccw' : 'cw'} ${dirFlip ? 'flip' : ''}" aria-label="Play direction: ${g.dir < 0 ? 'counter-clockwise' : 'clockwise'}">${CYCLE_SVG}</div></div>
       ${seats}
       <div class="center2">
@@ -713,9 +715,13 @@ function animateGame(v) {
   S.anim.topCard = g.top;
 }
 
+/** The color picker only makes sense while it's your turn and you still hold that wild card. */
+function wildStillOn(v) {
+  const g = v?.game;
+  return !!g && v.phase === 'play' && g.turn === v.you && !!g.hand?.some((c) => c.id === S.pendingWild);
+}
 function renderModal() {
-  document.querySelector('.modal-bg')?.remove();
-  document.querySelector('.confetti')?.remove();
+  if (S.pendingWild && !wildStillOn(S.view)) S.pendingWild = null;
   const v = S.view;
   let html = '';
   if (S.modal === 'rules') {
@@ -738,7 +744,7 @@ function renderModal() {
       setTimeout(() => celebrate(mine ? 'You!' : (w?.name || ''), { sub: mine ? 'You win the round!' : 'wins the round!', duration: 3000 }), 450);
       setTimeout(renderModal, 3700);
     }
-    if (Date.now() < S._celebrateUntil) return;
+    if (Date.now() < S._celebrateUntil) return showModal('');
     const isHost = S.mode === 'host' || S.mode === 'solo';
     const standings = v.game.players.slice().sort((a, b) => a.count - b.count)
       .map((p) => `<div class="row"><span class="grow">${esc(p.name)}${p.id === v.you ? ' (you)' : ''}</span><b>${p.count} left</b></div>`).join('');
@@ -748,33 +754,12 @@ function renderModal() {
       <button class="btn ghost" data-act="leave">Leave</button></div>`;
 
   }
-  if (!html) return;
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  bg.innerHTML = html;
-  document.body.appendChild(bg);
-}
-
-function confetti(key) {
-  if (S._confettiFor === key) return;
-  S._confettiFor = key;
-  const c = document.createElement('div');
-  c.className = 'confetti';
-  const cols = Object.values(FELT);
-  for (let i = 0; i < 70; i++) {
-    const p = document.createElement('i');
-    p.style.left = Math.random() * 100 + 'vw';
-    p.style.background = cols[i % 4];
-    p.style.animationDuration = 1.8 + Math.random() * 2 + 's';
-    p.style.animationDelay = Math.random() * .6 + 's';
-    c.appendChild(p);
-  }
-  document.body.appendChild(c);
-  setTimeout(() => c.remove(), 5000);
+  showModal(html);
 }
 
 // ---------- events ----------
 document.addEventListener('click', async (e) => {
+  if (e.target.classList?.contains('modal-bg') && (S.modal || S.pendingWild)) { S.modal = null; S.pendingWild = null; renderModal(); return; }
   const cardEl = e.target.closest('#fanhand .card.ok');
   if (cardEl) {
     const id = cardEl.dataset.id;
@@ -796,7 +781,7 @@ document.addEventListener('click', async (e) => {
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
-    case 'leave': if (S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return; leaveRoom(); break;
+    case 'leave': if (S.view?.phase === 'play' && !(await askLeave(S.mode))) return; leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Color Clash with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
@@ -817,6 +802,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (S.modal || S.pendingWild)) { S.modal = null; S.pendingWild = null; renderModal(); return; }
   if (e.key !== 'Enter') return;
   if (e.target.id === 'joinCode') joinRoom(e.target.value);
   if (e.target.id === 'name') { S.name = e.target.value.trim(); localStorage.setItem(NAME_KEY, S.name); }
@@ -825,7 +811,7 @@ document.addEventListener('input', (e) => { if (e.target.id === 'name') { S.name
 
 // Host: warn before closing the tab mid-game.
 window.addEventListener('beforeunload', (e) => {
-  if (S.mode === 'host' && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
+  if ((S.mode === 'host' || S.mode === 'solo') && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ---------- boot ----------

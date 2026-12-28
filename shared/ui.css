@@ -54,8 +54,14 @@ header.bar .btn.small:is([data-act=leave], .helpbtn, .iconbtn, #mutebtn, #animbt
 @media (max-width: 520px) {
   header.bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
   #status .pill { font-size: 0; gap: 0; padding: 7px; }
-  header.bar .btn.small { height: 34px; min-width: 34px; padding: 0 10px; }
-  header.bar .btn.small:is([data-act=leave], .helpbtn, .iconbtn, #mutebtn, #animbtn, #themebtn), header.bar a.btn.small { width: 34px; padding: 0; }
+  header.bar .btn.small { height: 40px; min-width: 40px; padding: 0 10px; }
+  header.bar .btn.small:is([data-act=leave], .helpbtn, .iconbtn, #mutebtn, #animbtn, #themebtn), header.bar a.btn.small { width: 40px; padding: 0; }
+}
+
+@media (max-width: 380px) { header.bar { gap: 2px; padding-left: 6px; padding-right: 6px; } }
+/* A phone held sideways: a slim top bar, so the game gets the height. */
+@media (max-height: 500px) and (orientation: landscape) {
+  header.bar { min-height: 40px; padding-top: max(2px, env(safe-area-inset-top)); padding-bottom: 2px; }
 }
 
 /* ---------- in-page pop-ups (shared/ui.js ask) ---------- */
@@ -97,7 +103,7 @@ header.bar .btn.small:is([data-act=leave], .helpbtn, .iconbtn, #mutebtn, #animbt
 .toast { background: #000c; backdrop-filter: blur(8px); border: 1px solid var(--line); padding: 9px 14px; border-radius: 12px; font-size: 14px; animation: tin .2s ease; text-align: center; }
 @keyframes tin { from { transform: translateY(-8px); opacity: 0; } }
 .modal-bg { position: fixed; inset: 0; background: #0009; backdrop-filter: blur(4px); display: grid; place-items: center; z-index: 50; padding: 16px; }
-.modal { width: min(440px, 100%); max-height: 90vh; overflow: auto; }
+.modal { width: min(440px, 100%); max-height: 90vh; max-height: calc(100dvh - 32px); overflow: auto; }
 .qr { background: #fff; border-radius: 12px; padding: 8px; width: 180px; height: 180px; margin: 0 auto; }
 .qr svg { width: 100%; height: 100%; display: block; }
 .code-big { font-size: 34px; font-weight: 900; letter-spacing: .18em; text-align: center; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
@@ -159,3 +165,5 @@ details.rules > summary { list-style: none; cursor: pointer; display: flex; alig
 details.rules > summary::-webkit-details-marker { display: none; }
 details.rules > summary::after { content: "+"; flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; border: 1px solid var(--line); background: var(--bg2); transition: transform .2s; }
 details.rules[open] > summary::after { transform: rotate(45deg); }
+/* Player-count buttons (plain numbers) share one row on narrow phones. */
+@media (max-width: 400px) { .chips:not(.colorchips):has(> .chipbtn:nth-child(7)) { gap: 4px; flex-wrap: nowrap; } .chips:not(.colorchips):has(> .chipbtn:nth-child(7)) .chipbtn { flex: 1 1 0; min-width: 0; padding: 0; justify-content: center; } }

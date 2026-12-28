@@ -12,6 +12,7 @@
 //          broadcast(msg, exceptPid), isOnline(pid), destroy()
 
 import { Link, partyUrl, gameUrl, normalizePartyCode } from '../../shared/fire.js';
+import { winnerNames } from '../../shared/net.js';
 
 const GAME = 'draw';
 
@@ -37,7 +38,7 @@ export class Room {
       const n = e.detail?.name;
       if (this.role !== 'host' || !n || Date.now() - (this._wonAt || 0) < 8000) return;
       this._wonAt = Date.now();
-      this.link?.reportWin(n);
+      this.link?.reportWin(winnerNames(n, this.name));
     };
     window.addEventListener('pg:win', this._onWin);
   }
@@ -81,7 +82,7 @@ export class Room {
     const game = this.link.meta?.game;
     if (game !== GAME) { this.go(gameUrl(game || 'lobby', this.code)); return never(); }
     this._ready = true;
-    if (this.role === 'host') this.emit('promoted', this.seq);
+    if (this.role === 'host') this.emit('promoted', this.seq, { arrived: true });
   }
 
   /** Go to another page of the party. */

@@ -4,7 +4,7 @@ import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
-import { toast, askLeave, connectingHtml } from '../shared/ui.js';
+import { toast, askLeave, connectingHtml, screenShown, initial } from '../shared/ui.js';
 
 const GAME = 'emoji';
 const SAVE_KEY = 'pg_emoji_host';
@@ -440,7 +440,7 @@ function renderStatus() {
   if (!el) return;
   if (S.mode === 'solo' || !S.room) { el.innerHTML = ''; return; }
   const st = S.status || {};
-  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc((S.mode === 'host' ? 'Host · ' : '') + (st.text || ''))}</span>`;
+  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc(st.text || '')}</span>`;
 }
 
 function header() {
@@ -475,12 +475,16 @@ function render() {
       shownScreen = key;
     }
   }
+  screenShown(screen);
   renderStatus();
   renderModal();
   if (screen === 'over' && S._celebrated !== v.gid) {
     S._celebrated = v.gid;
-    const top = [...v.seats].sort((a, b) => b.score - a.score)[0];
-    if (top) setTimeout(() => celebrate(top.id === v.you ? 'You!' : top.name, { sub: v.seats.length === 1 ? `${top.score} points!` : (top.id === v.you ? 'You win!' : 'wins!') }), 300);
+    const win = winnersOf(v);
+    const iWon = win.some((s) => s.id === v.you);
+    const names = win.length === 1 && iWon ? 'You!' : win.map((s) => s.name).join(' & ');
+    const sub = v.seats.length === 1 ? `${win[0]?.score} points!` : win.length > 1 ? 'share the win!' : iWon ? 'You win!' : 'wins!';
+    if (win.length) setTimeout(() => celebrate(names, { sub }), 300);
   }
 }
 
@@ -564,7 +568,7 @@ function lobbyHtml(v) {
       ['Seconds each', String(st.time)],
     ],
     settings: settingsHtml(v, true),
-    players: { total: MAX_PLAYERS, steppers: false, openSeats: false, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${esc((s.name[0] || '?').toUpperCase())}</span>` },
+    players: { total: MAX_PLAYERS, steppers: false, openSeats: false, avatar: (s, i) => `<span class="av" style="background:${avColor(i)}">${esc(initial(s.name))}</span>` },
     start: { ok: !!st.sets.length, label: st.sets.length ? '▶ Start game' : 'Pick a movie set' },
   });
 }
@@ -640,7 +644,7 @@ function renderGame(v) {
   if (reveal) {
     const isHost = S.mode === 'host' || S.mode === 'solo';
     gKey = 'reveal' + r.key;
-    gHtml = `<div class="nextbar">${r.solved.length ? `🎉 ${r.solved.map((s) => `<b style="color:${colorOf(v, s.id)}">${esc(s.id === me ? 'You' : nameOf(v, s.id))}</b> +${s.pts}`).join(', ')}` : '😶 Nobody got this one'}
+    gHtml = `<div class="nextbar">${r.solved.length ? `🎉 ${r.solved.map((s) => `<b style="color:${colorOf(v, s.id)}">${esc(s.id === me ? 'You' : nameOf(v, s.id))}</b> +${s.pts}`).join(', ')}` : v.seats.length > 1 ? '😶 Nobody got this one' : r.youPassed ? '🏳️ You skipped this one' : "⏰ Time's up"}
       <span class="grow"></span>${isHost ? `<button class="btn small primary" data-act="next">${r.last ? 'Results' : 'Next'} (<span data-nextin></span>)</button>` : `<span class="muted">Next in <span data-nextin></span>s</span>`}</div>`;
   } else if (mySolve) {
     gKey = 'solved' + r.key;
@@ -686,20 +690,29 @@ function renderGame(v) {
   const solvedIds = new Set(r.solved.map((s) => s.id));
   const passed = new Set(r.passed);
   setHtml('gScores', [...v.seats].map((s, i) => ({ ...s, i: v.seats.indexOf(s) })).sort((a, b) => b.score - a.score).map((s) =>
-    `<span class="sc ${solvedIds.has(s.id) ? 'got' : ''} ${s.online ? '' : 'off'}"><span class="av" style="background:${avColor(s.i)}">${esc((s.name[0] || '?').toUpperCase())}</span>${esc(s.id === me ? 'You' : s.name)} <b>${s.score}</b>${solvedIds.has(s.id) ? ' ✔' : passed.has(s.id) ? ' 🏳️' : ''}</span>`).join(''));
+    `<span class="sc ${solvedIds.has(s.id) ? 'got' : ''} ${s.online ? '' : 'off'}"><span class="av" style="background:${avColor(s.i)}">${esc(initial(s.name))}</span>${esc(s.id === me ? 'You' : s.name)} <b>${s.score}</b>${solvedIds.has(s.id) ? ' ✔' : passed.has(s.id) ? ' 🏳️' : ''}</span>`).join(''));
   shownScreen = 'game';
 }
 
+/** Everyone on the top score. Nobody wins a game where nobody scored. */
+function winnersOf(v) {
+  const top = Math.max(0, ...v.seats.map((s) => s.score));
+  return top > 0 ? v.seats.filter((s) => s.score === top) : [];
+}
 function overHtml(v) {
   const ranked = [...v.seats].sort((a, b) => b.score - a.score);
   const isHost = S.mode === 'host' || S.mode === 'solo';
   const medals = ['🥇', '🥈', '🥉'];
   const solo = v.seats.length === 1;
+  const win = winnersOf(v);
+  const title = win.length ? winnerNameHtml(win.length === 1 && win[0].id === v.you ? 'You' : win.map((s) => s.name).join(' & '))
+    : `<h2 class="nowin">${solo ? 'No luck this time' : 'Nobody scored'}</h2>`;
+  const place = (s) => ranked.filter((q) => q.score > s.score).length; // tied players share a place
   return `<div class="screen center">
     <div class="panel col over">
-      <div class="crownline">${ranked[0] ? winnerNameHtml(ranked[0].id === v.you ? 'You' : ranked[0].name) : ''}</div>
+      <div class="crownline">${title}</div>
       ${solo ? `<p class="bigscore"><b>${ranked[0].score}</b> points from ${v.total} puzzles</p>` : ''}
-      <div class="col" style="gap:8px">${solo ? '' : ranked.map((s, i) => `<div class="seat"><span class="rank">${medals[i] || i + 1}</span><span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span><b>${s.score}</b></div>`).join('')}</div>
+      <div class="col" style="gap:8px">${solo ? '' : ranked.map((s) => `<div class="seat"><span class="rank">${(win.length && medals[place(s)]) || place(s) + 1}</span><span class="nm">${esc(s.name)}${s.id === v.you ? ' <span class="muted">(you)</span>' : ''}</span><b>${s.score}</b></div>`).join('')}</div>
       ${isHost ? `<button class="btn primary" data-act="again">Play again</button><button class="btn" data-act="toLobby">Change sets</button>` : '<p class="muted" style="text-align:center;margin:0">Waiting for the host to start the next game…</p>'}
       <button class="btn ghost" data-act="leave">Leave</button>
     </div>
@@ -731,7 +744,7 @@ document.addEventListener('click', async (e) => {
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
     case 'leave':
-      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return;
+      if (S.view?.phase === 'play' && !(await askLeave(S.mode))) return;
       leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Emoji Movie Guess with me'); if (r === 'copied') toast('Link copied'); break; }
@@ -765,7 +778,7 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'name') { S.name = e.target.value.trim().slice(0, 16); localStorage.setItem(NAME_KEY, S.name); } });
 window.addEventListener('beforeunload', (e) => {
-  if (S.mode === 'host' && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
+  if ((S.mode === 'host' || S.mode === 'solo') && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
 });
 
 // Reopen a room this device was hosting, or show the menu.

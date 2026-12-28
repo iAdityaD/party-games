@@ -1,11 +1,11 @@
 import * as E from './engine.js';
 import { S as SQ, makeGeom, boardSvg, knightSvg, KNIGHT_SCALE, shade, THEMES } from './board.js';
 import { sfx, muted, setMuted } from './sfx.js';
-import { Room, getClientId, normalizeCode } from '../shared/net.js';
+import { Room, getClientId, normalizeCode, stampClock, rebaseClock } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
-import { toast, askLeave, connectingHtml, paint } from '../shared/ui.js';
+import { toast, askLeave, connectingHtml, paint, screenShown, showModal } from '../shared/ui.js';
 
 const GAME = 'ludo';
 const SAVE_KEY = 'pg_ludo_host';
@@ -432,13 +432,14 @@ function passPanel() {
 const roomHandlers = {
   onAction: (cid, a) => hostAction(cid, a),
   getView: (cid) => makeView(cid),
-  exportState: () => S.hs,
+  exportState: () => stampClock(S.hs),
   onJoin, onLeave, canJoin,
   onState: (view) => { S.view = view; askMyColor(view); render(); },
   onStatus: (st) => { S.status = st; renderStatus(); },
   onReject: (reason) => { toast(reason, 4000); leaveRoom(); },
   onPromote: (state, o) => {
     S.mode = 'host';
+    rebaseClock(state, ['turnStartedAt', 'waitUntil']);
     S.hs = state;
     S.hs.hostId = S.myId;
     const now = Date.now();
@@ -536,7 +537,7 @@ function renderStatus() {
   if (!el) return;
   if (S.mode === 'solo' || !S.room) { el.innerHTML = ''; return; }
   const st = S.status || {};
-  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc((S.mode === 'host' ? 'Host · ' : '') + (st.text || ''))}</span>`;
+  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc(st.text || '')}</span>`;
 }
 
 function header(extra = '') {
@@ -568,6 +569,7 @@ function render() {
     else paint($app, header(shareBtn()) + lobbyHtml(v));
   }
   S.screen = screen;
+  screenShown(screen);
   renderStatus();
   renderModal();
 }
@@ -576,7 +578,7 @@ function menuHtml() {
   const code = normalizeCode(new URLSearchParams(location.search).get('room'));
   const hero = [0, 1, 2, 3].map((c, i) => `<span class="hk" style="--i:${i}">${miniKnight(c, 64)}</span>`).join('');
   return `<div class="screen">
-    <div class="hero"><div class="hknights">${hero}</div><h1>Ludo <b>Knights</b></h1><p class="muted" style="margin:6px 0 0">Roll, march, and duel your way to the keep. 1 to 8 players.</p></div>
+    <div class="hero"><div class="hknights">${hero}</div><h1>Ludo <b>Knights</b></h1><p class="muted" style="margin:6px 0 0">Roll, march, and duel your way to the keep. 2 to 8 players, bots included.</p></div>
     <div class="panel col" data-mode="online solo">
       <label class="muted" for="name" style="font-weight:700">Your name</label>
       <input class="field" id="name" maxlength="16" placeholder="e.g. Sunny" value="${esc(S.name)}" autocomplete="nickname">
@@ -1348,7 +1350,6 @@ async function animHome(pi, j, color) {
 
 // ---------- modals ----------
 function renderModal() {
-  document.querySelector('.modal-bg')?.remove();
   const v = S.view;
   let html = '';
   if (S.modal === 'rules') {
@@ -1359,7 +1360,7 @@ function renderModal() {
     html = `<div class="modal panel col lb-invite" style="text-align:center">${inviteBody({ code: S.room.code, qr: qrSvg(url) })}</div>`;
   } else if (v?.game && v.phase === 'over' && v.game.winner) {
     const g = v.game;
-    if (S.qLen) { setTimeout(renderModal, 300); return; }
+    if (S.qLen) { setTimeout(renderModal, 300); return showModal(''); }
     const w = g.players.find((p) => p.id === g.winner);
     const mine = isMe(g.winner, v);
     if (S._celebrated !== g.gid) {
@@ -1368,7 +1369,7 @@ function renderModal() {
       setTimeout(() => celebrate(mine ? 'You!' : (w?.name || ''), { sub: mine ? 'You conquered the keep!' : 'conquered the keep!', duration: 3000 }), 300);
       setTimeout(renderModal, 3700);
     }
-    if (Date.now() < S._celebrateUntil) return;
+    if (Date.now() < S._celebrateUntil) return showModal('');
     const isHost = S.mode === 'host' || S.mode === 'solo';
     const rows = E.standings(g).map((p, i) => `<div class="row standing">${miniKnight(p.color, 28)}<span class="grow">${i + 1}. ${esc(p.name)}${isMe(p.id, v) ? ' (you)' : ''}</span><b>${p.home}/${g.pc} home</b></div>`).join('');
     html = `<div class="modal panel col winner"><h2 style="font-size:40px;margin:0;text-align:center">${winnerNameHtml(w?.name || '')}</h2><p style="text-align:center;margin:0;font-weight:800">${mine ? 'You conquered the keep!' : 'conquered the keep!'}</p>
@@ -1376,11 +1377,7 @@ function renderModal() {
       ${isHost ? `<button class="btn primary" data-act="again">Play again</button>${S.mode === 'host' ? '<button class="btn" data-act="toLobby">Back to lobby</button>' : ''}` : '<p class="muted" style="text-align:center;margin:0">Waiting for the host to start the next game…</p>'}
       <button class="btn ghost" data-act="leave">Leave</button></div>`;
   }
-  if (!html) return;
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  bg.innerHTML = html;
-  document.body.appendChild(bg);
+  showModal(html);
 }
 
 // ---------- events ----------
@@ -1413,6 +1410,7 @@ function movePiece(j) {
 }
 
 document.addEventListener('click', async (e) => {
+  if (e.target.classList?.contains('modal-bg') && S.modal) { S.modal = null; renderModal(); return; }
   if (e.target.closest('#boardwrap')) {
     const j = pickPiece(e.clientX, e.clientY);
     if (j != null) { movePiece(j); return; }
@@ -1438,7 +1436,7 @@ document.addEventListener('click', async (e) => {
     case 'create': createRoom(); break;
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
-    case 'leave': if ((S.mode !== 'solo' || S.pass) && S.view?.phase === 'play' && !(await askLeave())) return; leaveRoom(); break;
+    case 'leave': if (S.view?.phase === 'play' && !(await askLeave(S.mode))) return; leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Ludo Knights with me'); if (r === 'copied') toast('Link copied'); break; }
     case 'copy': toast((await copyText(S.room.shareUrl())) ? 'Link copied' : 'Could not copy'); break;
@@ -1464,6 +1462,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.modal) { S.modal = null; renderModal(); return; }
   if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
   if ((e.key === ' ' || e.key === 'Enter') && S.screen === 'game' && !e.target.closest('input,select,button')) {
     const db = document.getElementById('diebtn');
@@ -1476,7 +1475,7 @@ document.addEventListener('input', (e) => {
   if (pi != null) { S.passNames[Number(pi)] = e.target.value.slice(0, 16); localStorage.setItem(PASS_KEY, JSON.stringify(S.passNames)); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.qLen) S.skip = true; });
-window.addEventListener('beforeunload', (e) => { if (S.mode === 'host' && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if ((S.mode === 'host' || S.mode === 'solo') && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- boot ----------
 render();

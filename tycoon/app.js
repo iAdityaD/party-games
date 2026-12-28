@@ -1,11 +1,11 @@
 import * as E from './engine.js';
 import * as B from './bots.js';
 import { sfx, muted, setMuted } from './sfx.js';
-import { Room, getClientId, normalizeCode } from '../shared/net.js';
+import { Room, getClientId, normalizeCode, stampClock, rebaseClock } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
-import { toast, connectingHtml, paint } from '../shared/ui.js';
+import { toast, connectingHtml, paint, screenShown } from '../shared/ui.js';
 
 const GAME = 'tycoon';
 const NAME_KEY = 'pg_name';
@@ -364,13 +364,14 @@ function setPassCount(n) {
 const roomHandlers = {
   onAction: (cid, a) => hostAction(cid, a),
   getView: (cid) => makeView(cid),
-  exportState: () => S.hs,
+  exportState: () => stampClock(S.hs),
   onJoin, onLeave, canJoin,
   onState: (view) => { S.view = view; render(); },
   onStatus: (st) => { S.status = st; renderStatus(); },
   onReject: (reason) => { toast(reason, 4000); leaveRoom(); },
   onPromote: (state, o) => {
     S.mode = 'host';
+    rebaseClock(state, ['startedAt', 'endsAt', 'actAt', 'auction.ends', 'trade.ends']);
     S.hs = state;
     S.hs.hostId = S.myId;
     if (!o?.resumed) toast('You are the host now.', 3500);
@@ -431,7 +432,7 @@ function renderStatus() {
   if (!el) return;
   if (S.mode === 'solo' || !S.room) { el.innerHTML = ''; return; }
   const st = S.status || {};
-  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc((S.mode === 'host' ? 'Host · ' : '') + (st.text || ''))}</span>`;
+  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc(st.text || '')}</span>`;
 }
 function header(extra = '') {
   const g = S.view?.game;
@@ -462,6 +463,7 @@ function render() {
   }
   document.body.classList.toggle('ingame', screen === 'game');
   S.screen = screen;
+  screenShown(screen);
   renderStatus();
   renderModal();
 }
@@ -1550,7 +1552,7 @@ document.addEventListener('click', async (e) => {
       const go = () => { S.modal = null; S.ask = null; leaveRoom(); };
       if (S.view?.phase !== 'play') { go(); break; }
       const host = S.mode === 'host';
-      ask({ icon: '🚪', title: 'Leave this game?', text: host ? 'You are hosting, so the next player takes over the table.' : S.mode === 'solo' ? 'This game ends when you leave.' : 'A bot plays for you until you come back.', yes: 'Leave', no: 'Stay', danger: true, onYes: go });
+      ask({ icon: '🚪', title: 'Leave this game?', text: host ? "You're hosting, so this ends the game and takes everyone back to the party." : S.mode === 'solo' ? 'This game ends when you leave.' : 'A bot plays for you until you come back.', yes: 'Leave', no: 'Stay', danger: true, onYes: go });
       break;
     }
     case 'askYes': { const q = S.ask; S.modal = null; S.ask = null; renderModal(); if (q && (!q.still || q.still())) q.onYes?.(); break; }
@@ -1621,7 +1623,7 @@ document.addEventListener('input', (e) => {
   if (pi != null) { S.passNames[Number(pi)] = e.target.value.slice(0, 16); localStorage.setItem(PASS_KEY, JSON.stringify(S.passNames)); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.qLen) { S.skip = true; stopAnims(); } });
-window.addEventListener('beforeunload', (e) => { if (S.mode === 'host' && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { if ((S.mode === 'host' || S.mode === 'solo') && !S.room?.navigating && S.hs?.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- boot ----------
 render();

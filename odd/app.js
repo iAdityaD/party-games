@@ -6,7 +6,7 @@ import { Room, getClientId, normalizeCode } from '../shared/net.js';
 import { shareLink, copyText, qrSvg, keepAwake } from '../shared/share.js';
 import { lobbyHtml as sharedLobby, inviteBody, inviteButton, setReady, clearReady, allReady } from '../shared/lobby.js';
 import { celebrate, winnerNameHtml } from '../shared/celebrate.js';
-import { toast, askLeave, connectingHtml } from '../shared/ui.js';
+import { toast, askLeave, connectingHtml, screenShown, initial } from '../shared/ui.js';
 
 const GAME = 'odd';
 const SAVE_KEY = 'pg_odd_host';
@@ -392,7 +392,7 @@ function renderStatus() {
   if (!el) return;
   if (S.mode === 'solo' || !S.room) { el.innerHTML = ''; return; }
   const st = S.status || {};
-  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc((S.mode === 'host' ? 'Host · ' : '') + (st.text || ''))}</span>`;
+  el.innerHTML = `<span class="pill ${st.level || ''}"><span class="dot"></span>${esc(st.text || '')}</span>`;
 }
 
 function header() {
@@ -414,7 +414,7 @@ const nameOf = (v, id) => (v.game?.players || v.seats).find((s) => s.id === id)?
 const youOr = (v, id) => (id === v.you ? 'You' : nameOf(v, id));
 function avatar(v, id, cls = '') {
   const p = (v.game?.players || v.seats).find((s) => s.id === id);
-  return `<span class="av ${cls}" style="--c:${colorOf(v, id)}">${p?.bot ? '🤖' : esc((p?.name || '?')[0].toUpperCase())}</span>`;
+  return `<span class="av ${cls}" style="--c:${colorOf(v, id)}">${p?.bot ? '🤖' : esc(initial(p?.name))}</span>`;
 }
 const starsTxt = (n) => (n === null || n === undefined ? '–' : n.toFixed(1));
 
@@ -445,6 +445,7 @@ function render() {
       shown = key;
     }
   }
+  screenShown(screen);
   renderStatus();
   renderModal();
   if (screen === 'over' && S._celebrated !== v.game.gid) {
@@ -832,7 +833,7 @@ document.addEventListener('click', async (e) => {
     case 'join': joinRoom(document.getElementById('joinCode').value); break;
     case 'joinInvite': joinRoom(t.dataset.code); break;
     case 'leave':
-      if (S.mode && S.mode !== 'solo' && S.view?.phase === 'play' && !(await askLeave())) return;
+      if (S.view?.phase === 'play' && !(await askLeave(S.mode))) return;
       leaveRoom(); break;
     case 'share': S.modal = 'invite'; renderModal(); break;
     case 'shareNative': { const r = await shareLink(S.room.shareUrl(), 'Play Odd One Out with me'); if (r === 'copied') toast('Link copied'); break; }
@@ -888,7 +889,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'joinCode') joinRoom(e.target.value);
 });
 window.addEventListener('beforeunload', (e) => {
-  if (S.mode === 'host' && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
+  if ((S.mode === 'host' || S.mode === 'solo') && !S.room?.navigating && S.view?.phase === 'play') { e.preventDefault(); e.returnValue = ''; }
 });
 
 (function boot() {
