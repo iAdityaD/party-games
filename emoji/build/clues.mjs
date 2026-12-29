@@ -140,15 +140,24 @@ export function buildCatalog(facts, now = new Date().getFullYear()) {
   return sets;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , from = 'facts.json', to = 'emoji/build/candidates', draw = 'draw/js/movies.js'] = process.argv;
-  const sets = buildCatalog(JSON.parse(readFileSync(from, 'utf8')));
+/**
+ * A movie that was in the catalog stays in it, at the rank it had, even when this week's top list
+ * is full without it. Wikipedia's page views jump around, and a checked movie must not vanish for that.
+ */
+export function keepOld(fresh, old) {
+  const ids = new Set(Object.values(fresh).flat().map((m) => m.i));
+  return Object.fromEntries(Object.entries(fresh).map(([k, list]) => {
+    const left = (old[k] || []).map((m, rank) => ({ m, rank })).filter(({ m }) => !ids.has(m.i));
+    const names = new Set(left.map(({ m }) => slim(m.t)));
+    const out = list.filter((m) => !names.has(slim(m.t))); // the movie that had the name first keeps it
+    for (const { m, rank } of left) out.splice(rank, 0, m);
+    return [k, out];
+  }));
+}
+
+/** Write the candidates, and the names for Doodle Draw. */
+export function save(sets, to, draw) {
   mkdirSync(to, { recursive: true });
-  // If a source had a bad day, keep last week's catalog.
-  for (const [k, list] of Object.entries(sets)) {
-    const old = existsSync(`${to}/${k}.json`) ? JSON.parse(readFileSync(`${to}/${k}.json`, 'utf8')).length : 25;
-    if (list.length < old * 0.8) throw new Error(`Only ${list.length} movies in ${k}, there were ${old}: not replacing the catalog`);
-  }
   for (const [k, list] of Object.entries(sets)) {
     writeFileSync(`${to}/${k}.json`, '[\n' + list.map((m) => JSON.stringify(m)).join(',\n') + '\n]\n');
     console.log(`${k}: ${list.length} movies, ${list.filter((m) => m.n).length} with title clues, ${list.filter((m) => m.s).length} with story clues`);
@@ -157,4 +166,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const names = (k) => sets[k].filter((m) => m.t.length <= 26 && /^[\x20-\x7e]+$/.test(m.t)).slice(0, 250).map((m) => m.t);
   const lines = ['hollywood', 'hindi', 'telugu'].map((k) => `  ${k}: ${JSON.stringify(names(k))},`);
   writeFileSync(draw, `// Movie names for Doodle Draw, most famous first. Written by emoji/build/clues.mjs; don't edit by hand.\nexport const MOVIES = {\n${lines.join('\n')}\n};\n`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , from = 'facts.json', to = 'emoji/build/candidates', draw = 'draw/js/movies.js'] = process.argv;
+  const fresh = buildCatalog(JSON.parse(readFileSync(from, 'utf8')));
+  const old = Object.fromEntries(Object.keys(fresh).map((k) => [k, existsSync(`${to}/${k}.json`) ? JSON.parse(readFileSync(`${to}/${k}.json`, 'utf8')) : []]));
+  // If a source had a bad day, keep last week's catalog.
+  for (const [k, list] of Object.entries(fresh)) {
+    const least = Math.min(old[k].length || 25, SOURCES[k].keep) * 0.8;
+    if (list.length < least) throw new Error(`Only ${list.length} movies in ${k}, there were ${old[k].length}: not replacing the catalog`);
+  }
+  save(keepOld(fresh, old), to, draw);
 }

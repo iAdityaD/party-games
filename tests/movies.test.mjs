@@ -2,7 +2,7 @@
 // The articles here are short made-up samples, not real catalog data.
 import assert from 'node:assert/strict';
 import { parseArticle, meaning, lemma } from '../emoji/build/wikitext.mjs';
-import { buildCatalog, titleEmojis, otherNames } from '../emoji/build/clues.mjs';
+import { buildCatalog, keepOld, titleEmojis, otherNames } from '../emoji/build/clues.mjs';
 import { WORDS } from '../emoji/build/dictionary.mjs';
 import { approved, pending, readVerdict } from '../emoji/build/verify.mjs';
 import { drawClue, FIRST, EXTRA } from '../emoji/clue.js';
@@ -65,6 +65,11 @@ assert.equal(boat.t, 'Boatname');
 assert.deepEqual(new Set(boat.s.slice(0, 4).map((x) => x[0])), new Set(['🚢', '🧊', '🎻', '💎']));
 assert.equal(boat.c, '2000 · Star One · directed by Dee');
 assert.ok(cat.hindi[0].a.includes('Qwe') && !cat.hindi[1].a.includes('Qwe'), 'only the first of a series gets the short name');
+// A refresh adds movies and never drops one, and a name stays with the movie that had it.
+const kept = keepOld({ hindi: [{ i: 'a', t: 'A' }, { i: 'c', t: 'C' }, { i: 'b2', t: 'B' }], tamil: [{ i: 'm', t: 'M' }] },
+  { hindi: [{ i: 'a', t: 'A' }, { i: 'b', t: 'B' }, { i: 'm', t: 'M' }, { i: 'z', t: 'Z' }], tamil: [] });
+assert.deepEqual(kept.hindi.map((m) => m.i), ['a', 'b', 'c', 'z']);
+assert.deepEqual(kept.tamil.map((m) => m.i), ['m'], 'a movie that changed set is not listed twice');
 const looks = new Set();
 const rich = cat.hollywood.find((m) => m.t === 'Richname');
 for (let i = 0; i < 200; i++) {

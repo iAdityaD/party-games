@@ -46,7 +46,7 @@ Under the hood:
 3. **Check** (`emoji/build/verify.mjs`): every clue starts as pending. `node emoji/build/verify.mjs next 100` prints the next batch, `apply` records which emojis fit each movie in `emoji/build/verified.json`, and only those are published to `emoji/data/`. `stats` shows the count.
 4. **Play** (`emoji/catalog.js`, `emoji/clue.js`): the game loads `emoji/data/` and draws a random handful of the checked emojis each time.
 
-The **Refresh the movie catalog** workflow repeats steps 1 and 2 every Monday. New movies wait as pending until they are checked. Text from Wikipedia is not copied: only titles, names, dates and single words are kept.
+The **Refresh the movie catalog** workflow repeats steps 1 and 2 every Monday. New movies wait as pending until they are checked, and a movie already in the list is never dropped. Text from Wikipedia is not copied: only titles, names, dates and single words are kept.
 
 ## Firebase setup
 
